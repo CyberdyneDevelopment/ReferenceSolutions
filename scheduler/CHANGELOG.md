@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-22
+
+### Fixed
+
+- **Fixed: every restore failed on a new advisory of YamlDotNet (FDW-10298).** `YamlDotNet` 18.1.2 is pinned, the patched release for GHSA-r5w3-c3gf-w53h (high: deeply nested YAML can exhaust the stack). `FastEndpoints.Swagger` 8.1.0 brings 16.3.0 through NSwag and NJsonSchema.Yaml, and NuGet audit refused it (NU1903).
+
+- **The schema file declares `workflow.EvaluationRule` in the table's column order (FDW-10044).** `PolicyId` and `EvaluationId` come last, `PolicyId` first, as FDW-9504 left them in the databases repository. No field is added, removed or renamed.
+
+### Changed
+
+- **`configurationSchema.json` declares the organization of a data set, a pipeline and a connection (FDW-9999).** `data.DataSet`, `pipe.Pipeline` and `conn.Connection` have the new last field `OrganizationId`, and `pipe.GraphPipelineConfiguration.OrgId` is removed. **Upgrade:** run `scripts/migrations/FDW-9999.sql` of the databases repository before this version starts; without it every read of these tables fails.
+
+## [1.8.1] - 2026-12-07
+
+### Changed
+- **A host's operational store is read from its server tier, not set in code (FDW-9891, FDW 1.9.0).** `server-config/hst/PipelineRuns.json` and `HostPipelineRunsConfiguration.json` state `OpsDb` with `HostsRuns` and `HostsQueuedRuns` false: the scheduler runs no pipelines, and a host with no row does not start. `server-config/pipe/PipelineJobDispatch.json` and `PipelineJobDispatchConfiguration.json` state `PipelineJobClient` as the connection a schedule that states none sends its fires over. `sched.ScheduleConfiguration` is declared with its new `DispatchConnectionName` column.
+- **The release tier restores each Fdw package at its exact released version (FDW-9129).** `Directory.Packages.props` no longer floats `Fdw.*` on `FdwReleaseVersion` (`1.8.*` cannot find the packages a release left at an older version: NU1102 on RST main). For `FDW_TIER=release` it imports `FdwReleasePins.props`, which a cut generates from FDW's release record with `releasepins.py`, with no Exists condition, and the target `FdwReleasePinsCoverEveryPackage` refuses a release restore that leaves any `Fdw.*` id without a version. The file is part of a release commit; internal has none. Also removed: the PackageVersion lines of Fdw packages that no longer exist and nothing here references (Fdw.Configuration.MsSql, Fdw.DependencyInjection, Fdw.Orchestration, Fdw.Orchestration.Pipelines.Abstractions, Fdw.Services.Authentication.OpenIddict, Fdw.Services.SecretManagers.EnvironmentVariable, Fdw.Services.SecretManagers.MsSql, Fdw.ServiceTypes).
+
+## [1.8.0] - 2026-12-03
+
+### Changed
+- **A HashiCorp Vault secret manager states its request timeout (FDW-8562).** `configurationSchema.json` declares `sec.HashiCorpVaultSecretManagerConfiguration.RequestTimeoutSeconds` (nullable). The database change (databases FDW-8562) is published before this host starts. A row that states none now waits 30 seconds for a Vault call, where it waited 100; see the reference-servicetypes changelog.
+- **An Azure Key Vault secret manager states where its client secret is (FDW-8561, security).** `configurationSchema.json` declares `sec.AzureKeyVaultSecretManagerConfiguration.ClientSecretManagerName` and `ClientSecretKeyName`. The database change (databases FDW-8561) is published before this host starts. A row that still states `ClientSecret` or `CertificatePassword` is refused; the upgrade steps are in the databases and reference-servicetypes changelogs.
+
+## [Before 1.8.0] (main's Unreleased, never cut into a section)
+
+### Changed
+- **A copy on a slot reads its databases from its slot file (FDW-8427, FDW-5716).** `configurationSchema.json` names the `PlatformConfiguration` and `AuthDb` databases `${databases__devConfigurationDb}` and `${databases__devAuthDb}`, which the framework resolves from the file `APP_SLOT_FILE` points at (or from an environment variable of that name). Before, both copies of the app opened the same literal databases, so a standby copy used the live ones. **What changes for whoever starts the host:** it must be started with `APP_SLOT_FILE` set (the service manager does it on VM 104) or with `databases__devConfigurationDb` and `databases__devAuthDb` set; with neither, it refuses to start and says which names it needs. There is no default database name. The server and port stay literal in the file.
+- `configurationSchema.json` declares `usr.UsersConfiguration.AudienceTenantId`, a nullable unique identifier: the tenant a user serves (FDW-8366). There are two rules. **The database:** upgrade it first, because a read that does not choose its own columns selects every declared field, on any FDW pack. That is read from the code and has not been run; the column proof on dev is its first run. **The declaration:** from the FDW pack that carries FDW-8366, a host that declares the users table and not this column does not start (USERS-61004). That check reads only the declaration, never the database.
+- The configurationSchema.json declares the Evaluation containers under their new names (FDW-7479, part of the Evaluation change of FDW 1.7.0; FDW-7476, FDW-7478): workflow.Evaluation, EvaluationConfiguration, EvaluationRule, EvaluationRuleNotification, EvaluationFilterGroup, EvaluationFilterCondition and EvaluationParameter, and the link containers of each subject kind (`ThresholdId` is `EvaluationId`). **Breaking: a database that keeps its data must run `FDW-7478.sql` (databases `scripts/migrations`) before this host starts**, or its first read of an Evaluation container fails; the permissions `thresholds:read` and `thresholds:write` are `evaluations:read` and `evaluations:write` (the seed renames them in place, so a role keeps them).
+
+- `configurationSchema.json` no longer declares the `pipe.WaitThreshold` and `pipe.WaitThresholdRule` containers: the thresholds on waiting runs are threshold types now (FDW-3975), and the level routes answer the mode only. The tables stay in ConfigurationDb for one release.
+
+- The host registers no service itself (FDW-3960). `Program.cs` no longer calls `AddAuthorization()`, which FDW's Authorization service type already registers, or `AddRateLimiter(_ => { })`, an empty options delegate that defined no policy: the endpoints service type (`FdwReferenceEndpoints`) already registers the limiter with its policies through `AddFrameworkRateLimiting` and places `UseRateLimiter` in the pipeline. A service the scheduler turns out to need is registered by the FDW service type that needs it.
+- `configurationSchema.json` declares the `conn.ConnectionDisabled` container (FDW-3951): the connection provider reads the disabled state of a connection through it each time it resolves one, so a host that resolves connections must declare it. The table is in databases (deploy the database before this host).
+
+## [1.4.4] - 2026-10-30
+
+The reference scheduler host for FractalDataWorks 1.4.4; the framework changes are in FractalDataWorks' changelog. Its `configurationSchema.json` declares the new and changed configuration columns of 1.4.4.
+
+### Breaking
+
+- The promotion API is removed: every `/promotion` route (environments, requests, approve, reject, compare and execute) answers 404, and the promotion tables in the quality schema, their configuration classes and providers, and the hosts' declarations for them are dropped.
+- Each pipeline states how many of its runs may run at once (`MaxParallelRuns`, at least 1) and what happens to a run triggered while that many are active (`OverflowBehavior`: `Queue`, the run waits its turn, or `Refuse`, the run ends as failed with reason `RunRefused`.
+- Removed with it: `POST /calculation-entities/validate-formula`, `ICalculationApiClient.ValidateFormula` and `GetFunctions`, the Formula step executor, the Fdw.Expressions package, the Formula editor client types and the console's FormulaTokenizer; CALCULATIONS-21024 and CALCULATIONS-21025 are retired.
+- Pipeline wait thresholds are new configuration, and every configuration database a host of this version reads must carry it before the host starts: three tables, `pipe.WaitThresholdLevel` (one row per owner that states a level: the server, a pipeline or a schedule, with its mode Inherit, Own or None), `pipe.WaitThreshold` and `pipe.WaitThresholdRule`, declared in every host's `configurationSchema.json`, and the server's level row, which databases-seed writes with mode None (no alert, today's behaviour).
+- A pipeline destination states what it writes, as a source does: `targetKind` File writes one file and Files writes one file per value of the destination's split field, each holding only that value's rows, with the required `truncateFirst` deciding whether an existing file is replaced or added to.
+- A connection or secret manager that states no command timeout no longer gets 30 seconds from the code or the column: it takes the required server setting `DefaultCommandTimeoutSeconds`, and is not built where neither is present (SETTINGS-62030 to 62033 name it). The SQL Server, PostgreSQL and SQLite connection columns and the SQL Server and SQLite secret manager columns lose their `DEFAULT 30`. A host's bootstrap connections state their own `CommandTimeoutSeconds` in `configurationSchema.json`.
+
+### Added
+
+- A person who belongs to more than one organization marks one as default, and a sign-in issues a token already acting in it.
+- A person's dark mode is kept as light, dark or follow-my-computer, and a person who never chose reads as not chosen.
+- A pipeline load target is picked from a type collection: a container, a data set, a file, or an array of files.
+- A pipeline can delay a run triggered past its limit: start after a set delay, or at a set time.
+
+### Fixed
+
+- POST /catalog/annotations/{AnnotationId}/resolve saves the note unchanged and answers it as resolved.
+- Run history cannot be read: the ETL host never sets PipelineServiceTypes.OperationalConnection, so every history read answers 500.
+
 ## [0.9.6] - 2026-03-17
 
 ### Changed

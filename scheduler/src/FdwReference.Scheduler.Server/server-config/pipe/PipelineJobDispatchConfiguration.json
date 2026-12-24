@@ -1,0 +1,9 @@
+[
+  {
+    "RowId": 1,
+    "PipelineJobDispatchRowId": 1,
+    "DefaultConnectionName": "PipelineJobClient",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

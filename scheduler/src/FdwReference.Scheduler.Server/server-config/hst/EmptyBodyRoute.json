@@ -1,0 +1,20 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-000d-7000-a000-000000000001",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/pipelines/",
+    "Suffix": "/execute",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 3,
+    "Id": "019f8a10-000d-7000-a000-000000000003",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/access-requests/",
+    "Suffix": "/approve",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

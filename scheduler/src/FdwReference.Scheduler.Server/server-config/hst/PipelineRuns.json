@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "Id": "653a0ff9-cd65-43cb-9ba2-5a0c265e7761",
+    "Name": "FdwReference.Scheduler.Server",
+    "Domain": "PipelineRuns",
+    "Implementation": "Host",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

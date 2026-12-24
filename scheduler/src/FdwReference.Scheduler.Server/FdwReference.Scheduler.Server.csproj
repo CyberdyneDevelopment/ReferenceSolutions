@@ -1,0 +1,99 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <!-- Enable generator debugging -->
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
+    <!-- Disable XML doc generation for this sample application -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fdw.Services.Identity.JwtAssertion" />
+    <PackageReference Include="Fdw.Services.Identity.ClientCredentials" />
+    <PackageReference Include="Fdw.UI.Themes.Registration" />
+    <PackageReference Include="FdwReferenceHosts.ForwardedHeaders.Registration" />
+    <PackageReference Include="FdwReferenceHosts.OutboundIdentity.Registration" />
+    <PackageReference Include="FdwReferenceLogging.Serilog.Registration" />
+    <PackageReference Include="FdwReferenceSchedulers.EtlDispatch.Registration" />
+    <PackageReference Include="Fdw.Services.Authentication" />
+    <PackageReference Include="Fdw.Services.TokenManagers" />
+    <PackageReference Include="FdwReferenceConnections.FileSystem.Registration" />
+    <PackageReference Include="FdwReferenceConnections.MsSql.DataVault.Registration" />
+    <PackageReference Include="FdwReferenceConnections.PostgreSql.Registration" />
+    <PackageReference Include="FdwReferenceConnections.Sqlite.Registration" />
+    <PackageReference Include="FdwReferenceMultitenancy.Sql.Registration" />
+    <PackageReference Include="FdwReferenceNotifications.Console.Registration" />
+    <PackageReference Include="FdwReferenceSecretManagers.EnvironmentVariable.Registration" />
+    <PackageReference Include="FdwReferenceSecretManagers.MsSql.Registration" />
+    <PackageReference Include="FdwReferenceAuthentication.TokenProviders" />
+    <PackageReference Include="FdwReferenceConnections.Http.Registration" />
+    <!-- Why: the SERVICE-TYPE package, not the aggregation. A package reference IS a
+     registration, so this is how the host declares it wants MsSql connections
+     registered; it brings FdwReferenceConnections.MsSql (the aggregation) transitively. -->
+    <PackageReference Include="FdwReferenceConnections.MsSql.Registration" />
+    <PackageReference Include="FdwReferenceDataPaths.Templates" />
+    <PackageReference Include="FdwReferenceSchedules.Endpoints" />
+    <PackageReference Include="FdwReferenceTags.Endpoints" />
+    <!-- Why the SERVICE-TYPE registration package: QuartzSchedulerType carries
+         [ServiceTypeOption(typeof(SchedulerTypes), "Quartz")] and does the whole wiring in its own
+         Registration/Initialization phases — AddQuartz, the scheduling factory, the typed
+         implementation-configuration provider, and the reconciliation hosted service. A package
+         reference IS the registration intent; this host must never construct a scheduling service
+         itself, which is what it used to do with the now-deleted DefaultSchedulingService. -->
+    <PackageReference Include="FdwReferenceSchedulers.Quartz.Registration" />
+    <!-- Why: MSBuildWorkspace arrives transitively through the Roslyn connection and pins
+         Microsoft.Build.Framework + Microsoft.NET.StringTools. Microsoft.Build.Locator refuses
+         (MSBL001) any Microsoft.Build.* reference not marked runtime-excluded, because a second
+         copy of MSBuild's assemblies at run time breaks its resolver. -->
+    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.StringTools" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Serilog.Sinks.Grafana.Loki" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Source Generators -->
+    <PackageReference Include="Fdw.Services.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.Collections.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- Serilog -->
+    <PackageReference Include="Serilog.Enrichers.Span" />
+    <PackageReference Include="Serilog.Extensions.Logging" />
+    <PackageReference Include="Serilog.Settings.Configuration" />
+
+    <!-- OpenTelemetry -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Exporter.Console" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+
+
+    <!-- Fdw Core -->
+    <PackageReference Include="Fdw.Configuration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.MessageLogging.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.Data.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- Fdw Client Packages -->
+    <!-- Why: PipelineJobHttpClient, the dispatch client this host sends pipeline runs to the ETL
+         server with. -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="configurationSchema.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The ServerConfiguration store. configurationSchema.json declares it as a FileSystem
+         connection rooted at server-config, and AuthenticationServiceTypes reads the trusted
+         issuers out of it during the register phase, resolved against AppContext.BaseDirectory.
+         Unshipped, the host registers no authentication scheme and refuses to start. -->
+    <Content Update="server-config\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,5 +1,20 @@
 <Project>
+  <!-- Why: import the parent public/Directory.Build.props so test projects inherit the same
+       configuration as src. Without this, MSBuild stops at the nearest Directory.Build.props and the
+       test projects lose it. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
   <PropertyGroup>
-    <NoWarn>$(NoWarn);CS1591</NoWarn> <!-- Suppress XML documentation warnings for test projects -->
+    <!-- Suppress XML documentation warnings for test projects -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Suppress the verbose pruning output -->
+    <NuGetPruneVerbosity>quiet</NuGetPruneVerbosity>
+  </PropertyGroup>
+  <!-- Test projects show warnings but do not fail on them: public/Directory.Build.props sets
+       TreatWarningsAsErrors=true for Release, and these override it for everything under tests. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
+    <CodeAnalysisTreatWarningsAsErrors>false</CodeAnalysisTreatWarningsAsErrors>
   </PropertyGroup>
 </Project>

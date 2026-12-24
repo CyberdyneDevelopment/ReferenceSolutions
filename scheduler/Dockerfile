@@ -25,5 +25,5 @@ USER fdw
 COPY --from=build /app/publish .
 EXPOSE 5004
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD curl -sf http://localhost:5004/health || exit 1
+    CMD curl -sf http://<local-address>/health || exit 1
 ENTRYPOINT ["dotnet", "Reference.Scheduler.Server.dll"]

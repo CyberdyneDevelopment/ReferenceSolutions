@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "OutboundIdentityRowId": 1,
+    "IdentityName": "scheduler-dispatch-jwtassertion",
+    "Audience": "mMqma4Y4MBHr1crvWaNs6nu6sk8eoEZtuUL0bKrR",
+    "Scopes": "openid profile email",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

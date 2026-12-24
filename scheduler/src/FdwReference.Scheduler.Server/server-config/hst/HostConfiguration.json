@@ -1,0 +1,14 @@
+[
+  {
+    "RowId": 1,
+    "HostRowId": 1,
+    "Enabled": true,
+    "Email": "support@cyberdynedevelopment.dev",
+    "Phone": null,
+    "PortalUrl": null,
+    "ExpectedResponseTimeHours": 24,
+    "Instructions": "If this error persists, please contact support with the Request ID above.",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

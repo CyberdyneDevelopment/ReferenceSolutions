@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0017-7000-a000-000000000001",
+    "Name": "DataGateway",
+    "Domain": "DataGateway",
+    "Implementation": "Main",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

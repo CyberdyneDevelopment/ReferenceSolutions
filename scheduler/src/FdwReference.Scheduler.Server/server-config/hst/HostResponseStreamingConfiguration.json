@@ -1,0 +1,10 @@
+[
+  {
+    "RowId": 1,
+    "ResponseStreamingRowId": 1,
+    "MaxRows": 1000000,
+    "MaxConcurrentStreams": 4,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

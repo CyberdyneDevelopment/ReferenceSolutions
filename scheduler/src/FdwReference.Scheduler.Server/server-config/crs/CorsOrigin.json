@@ -1,0 +1,34 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0005-7000-a000-000000000001",
+    "HostCorsConfigurationRowId": 1,
+    "Origin": "https://<local-address>",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 2,
+    "Id": "019f8a10-0005-7000-a000-000000000002",
+    "HostCorsConfigurationRowId": 1,
+    "Origin": "http://<local-address>",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 3,
+    "Id": "019f8a10-0005-7000-a000-000000000003",
+    "HostCorsConfigurationRowId": 1,
+    "Origin": "https://<internal-host>",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 4,
+    "Id": "019f8a10-0005-7000-a000-000000000004",
+    "HostCorsConfigurationRowId": 1,
+    "Origin": "https://<internal-host>",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

@@ -1,0 +1,101 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0007-7000-a000-000000000001",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "Content-Type",
+    "IsExposed": false,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 2,
+    "Id": "019f8a10-0007-7000-a000-000000000002",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "Authorization",
+    "IsExposed": false,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 3,
+    "Id": "019f8a10-0007-7000-a000-000000000003",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "X-Requested-With",
+    "IsExposed": false,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 4,
+    "Id": "019f8a10-0007-7000-a000-000000000004",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "X-Tenant-Id",
+    "IsExposed": false,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 5,
+    "Id": "019f8a10-0007-7000-a000-000000000005",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "X-Correlation-Id",
+    "IsExposed": false,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 6,
+    "Id": "019f8a10-0008-7000-a000-000000000001",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "X-Correlation-Id",
+    "IsExposed": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 7,
+    "Id": "019f8a10-0008-7000-a000-000000000002",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "X-Request-Id",
+    "IsExposed": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 8,
+    "Id": "019f8a10-0008-7000-a000-000000000003",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "WWW-Authenticate",
+    "IsExposed": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 9,
+    "Id": "019f8a10-0008-7000-a000-000000000004",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "X-RateLimit-Limit",
+    "IsExposed": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 10,
+    "Id": "019f8a10-0008-7000-a000-000000000005",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "X-RateLimit-Remaining",
+    "IsExposed": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 11,
+    "Id": "019f8a10-0008-7000-a000-000000000006",
+    "HostCorsConfigurationRowId": 1,
+    "HeaderName": "X-RateLimit-Reset",
+    "IsExposed": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

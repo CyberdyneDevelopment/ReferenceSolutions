@@ -1,0 +1,10 @@
+[
+  {
+    "RowId": 1,
+    "SecurityHeadersRowId": 1,
+    "AllowFraming": false,
+    "EnableDefaultCsp": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]
