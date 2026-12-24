@@ -1,0 +1,14 @@
+[
+  {
+    "RowId": 1,
+    "AuthenticationServiceRowId": 2,
+    "Audience": "mMqma4Y4MBHr1crvWaNs6nu6sk8eoEZtuUL0bKrR",
+    "Roles": "ServicePipelineRunner",
+    "AcceptedClaims": "none",
+    "Description": "The scheduler's dispatch identity: an Authentik fdw-scheduler-service token, minted from its SPIRE JWT-SVID (FDW-994).",
+    "IsCurrent": true,
+    "IsDeleted": false,
+    "Enabled": true,
+    "Authority": "https://<internal-host>/application/o/fdw-scheduler-service/"
+  }
+]

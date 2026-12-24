@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "Id": "1f3fe110-cfab-4654-baf2-b68fcc850fb7",
+    "Name": "FdwReference.Etl.Server",
+    "Domain": "PipelineRuns",
+    "Implementation": "Host",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

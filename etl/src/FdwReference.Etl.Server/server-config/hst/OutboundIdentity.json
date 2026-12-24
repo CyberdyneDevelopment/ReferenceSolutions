@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0027-7000-a000-000000000002",
+    "Name": "OutboundIdentity",
+    "Domain": "OutboundIdentity",
+    "Implementation": "Host",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

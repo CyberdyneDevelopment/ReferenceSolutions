@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0025-7000-a000-000000000001",
+    "Name": "AuthChallenge",
+    "Domain": "AuthChallenge",
+    "Implementation": "Host",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

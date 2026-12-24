@@ -1,0 +1,18 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-000a-7000-a000-000000000001",
+    "HostResponseBufferingConfigurationRowId": 1,
+    "PathPrefix": "/hubs/",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 2,
+    "Id": "019f8a10-000a-7000-a000-000000000002",
+    "HostResponseBufferingConfigurationRowId": 1,
+    "PathPrefix": "/health",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

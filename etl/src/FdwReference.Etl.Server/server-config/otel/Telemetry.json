@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0013-7000-a000-000000000001",
+    "Name": "Telemetry",
+    "Domain": "Telemetry",
+    "Implementation": "OpenTelemetry",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

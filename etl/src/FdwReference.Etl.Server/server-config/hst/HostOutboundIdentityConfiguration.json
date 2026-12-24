@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "OutboundIdentityRowId": 1,
+    "IdentityName": "etl-relay-jwtassertion",
+    "Audience": "exfQPRZfLE3dL4E0uRWivRH9oPyJuY7UFNXAe6hx",
+    "Scopes": "openid profile email",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "CorsRowId": 1,
+    "Enabled": true,
+    "AllowCredentials": true,
+    "PreflightMaxAgeSeconds": 600,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

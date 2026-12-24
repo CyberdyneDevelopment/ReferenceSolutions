@@ -14,7 +14,7 @@ This project demonstrates how to build a production-ready ETL pipeline server us
 
 ## Prerequisites
 
-- [.NET 10.0 SDK](https://dotnet.microsoft.com/download) (preview)
+- [.NET SDK 10.0.300 or a later 10.0 feature band](https://dotnet.microsoft.com/download) (the version this project is built with)
 - SQL Server (for data storage)
 
 ## Getting Started
@@ -27,7 +27,7 @@ dotnet build -c Release
 dotnet test
 
 # Run the ETL server
-dotnet run --project src/Reference.Etl.Server
+dotnet run --project src/FdwReference.Etl.Server
 ```
 
 ## Related Projects

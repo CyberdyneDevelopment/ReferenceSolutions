@@ -1,0 +1,23 @@
+[
+  {
+    "RowId": 1,
+    "LoggingRowId": 1,
+    "MinimumLevel": "Information",
+    "OutputTemplate": "[{Timestamp:HH:mm:ss} {Level:u3}] [{SourceContext}] {Message:lj} {Properties:j}{NewLine}{Exception}",
+    "WriteToConsole": true,
+    "LokiUri": "http://<local-address>",
+    "LokiApplicationLabel": "fdw-etl",
+    "SeqServerUrl": null,
+    "FilePath": null,
+    "WriteToAzureAppService": false,
+    "EnrichFromLogContext": true,
+    "EnrichWithSpan": true,
+    "EnrichWithMachineName": true,
+    "EnrichWithEnvironmentName": true,
+    "EnrichWithThreadId": true,
+    "EnrichWithProcessId": true,
+    "ApplicationName": "FdwReference.Etl.Server",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

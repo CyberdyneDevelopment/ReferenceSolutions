@@ -1,0 +1,24 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0000-7000-a000-000000000001",
+    "Name": "FdwAuthority",
+    "Domain": "AuthenticationService",
+    "Implementation": "LocalKey",
+    "Enabled": true,
+    "Authority": "https://<internal-host>/",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 2,
+    "Id": "019f8a10-0000-7000-a000-000000000002",
+    "Name": "SchedulerDispatch",
+    "Domain": "AuthenticationService",
+    "Implementation": "JwtBearer",
+    "Enabled": true,
+    "Authority": "https://<internal-host>/application/o/fdw-scheduler-service/",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

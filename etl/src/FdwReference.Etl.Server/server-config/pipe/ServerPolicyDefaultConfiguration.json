@@ -1,0 +1,15 @@
+[
+  {
+    "RowId": 1,
+    "ServerPolicyDefaultRowId": 1,
+    "StepFailurePolicy": "HaltStage",
+    "StageFailurePolicy": "HaltProject",
+    "MaxParallelPipelines": 4,
+    "RequireApprovalToRun": false,
+    "AllowResume": false,
+    "AllowCrossTenant": false,
+    "ResiliencyPolicyId": null,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]
