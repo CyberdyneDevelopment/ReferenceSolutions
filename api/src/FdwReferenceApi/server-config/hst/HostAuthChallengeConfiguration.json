@@ -1,0 +1,12 @@
+[
+  {
+    "RowId": 1,
+    "AuthChallengeRowId": 1,
+    "UnauthorizedCode": "Unauthorized",
+    "UnauthorizedMessage": "Authentication is required to access this resource.",
+    "ForbiddenCode": "Forbidden",
+    "ForbiddenMessage": "You do not have permission to access this resource.",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

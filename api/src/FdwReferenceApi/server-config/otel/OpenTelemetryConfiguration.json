@@ -1,0 +1,13 @@
+[
+  {
+    "RowId": 1,
+    "TelemetryRowId": 1,
+    "ServiceName": "FdwReferenceApi",
+    "TracingEnabled": true,
+    "MetricsEnabled": true,
+    "ExportToConsole": false,
+    "CollectorEndpoint": null,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

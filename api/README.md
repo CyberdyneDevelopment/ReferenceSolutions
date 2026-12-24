@@ -15,7 +15,7 @@ This project demonstrates how to build a production-ready API using FractalDataW
 
 ## Prerequisites
 
-- [.NET 10.0 SDK](https://dotnet.microsoft.com/download) (preview)
+- [.NET SDK 10.0.300 or a later 10.0 feature band](https://dotnet.microsoft.com/download) (the version this project is built with)
 - SQL Server (for data storage)
 
 ## Getting Started
@@ -66,7 +66,7 @@ In Azure, the ConfigDb connection uses Entra authentication (no password), so AK
 -- Parent: cfg.SecretManager
 DECLARE @AkvId UNIQUEIDENTIFIER = NEWID();
 
-INSERT INTO cfg.SecretManager (Id, Name, ServiceOptionType, Description)
+INSERT INTO cfg.SecretManager (Id, Name, Implementation, Description)
 VALUES (
     @AkvId,
     'ProductionKeyVault',

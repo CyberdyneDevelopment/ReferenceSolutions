@@ -1,0 +1,9 @@
+[
+  {
+    "RowId": 1,
+    "ForwardedHeadersRowId": 1,
+    "ForwardedForHeaderName": "CF-Connecting-IP",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "AuthenticationServiceRowId": 3,
+    "RequiredUserKeyPermission": null,
+    "RequiredAgentKeyPermission": null,
+    "IsCurrent": true,
+    "IsDeleted": false,
+    "Enabled": true
+  }
+]

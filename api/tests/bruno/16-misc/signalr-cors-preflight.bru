@@ -1,0 +1,31 @@
+meta {
+  name: SignalR negotiate preflight admits the console origin and the SignalR client headers
+  type: http
+  seq: 20
+}
+
+options {
+  url: {{hubBaseUrl}}/hubs/pipelines/negotiate?negotiateVersion=1
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://localhost:5007
+  Access-Control-Request-Method: POST
+  Access-Control-Request-Headers: authorization,content-type,x-signalr-user-agent
+}
+
+assert {
+  res.status: eq 204
+  res.headers.access-control-allow-origin: eq http://localhost:5007
+  res.headers.access-control-allow-credentials: eq true
+  res.headers.access-control-allow-headers: contains X-SignalR-User-Agent
+}
+
+docs {
+  The browser SignalR client sends X-SignalR-User-Agent on negotiate. A preflight that does not
+  allow it is refused by the browser, which is how /hubs/pipelines/negotiate failed from the
+  console (FDW-1061). Hubs and REST share one CORS policy, so the header list is the only thing
+  that differs for a hub.
+}

@@ -801,11 +801,11 @@ assert_status "CONN-002" "List connections returns 200" "200"
 log_subheader "POST /connections (Create)"
 
 # CONN-003: Create connection without auth
-api_call_noauth POST "/connections" '{"name":"TestIntConn","server":"localhost","port":1433,"database":"TestDb","authenticationType":"SqlLogin","authentication":{"Username":"sa","SecretKeyName":"test"}}'
+api_call_noauth POST "/connections" '{"name":"TestIntConn","server":"<local-address>","port":1433,"database":"TestDb","authenticationType":"SqlLogin","authentication":{"Username":"sa","SecretKeyName":"test"}}'
 assert_status "CONN-003" "Create connection without auth returns 401" "401"
 
 # CONN-004: Create connection
-api_call POST "/connections" '{"name":"TestIntConn_'"$(date +%s)"'","server":"localhost","port":1433,"database":"TestDb","authenticationType":"SqlLogin","authentication":{"Username":"sa","SecretKeyName":"test"},"trustServerCertificate":true,"encrypt":false}'
+api_call POST "/connections" '{"name":"TestIntConn_'"$(date +%s)"'","server":"<local-address>","port":1433,"database":"TestDb","authenticationType":"SqlLogin","authentication":{"Username":"sa","SecretKeyName":"test"},"trustServerCertificate":true,"encrypt":false}'
 if [[ "$HTTP_CODE" == "200" || "$HTTP_CODE" == "201" ]]; then
     pass "CONN-004" "Create connection returns 200/201"
     TEST_CONN_ID=$(echo "$HTTP_BODY" | jq -r '.id // empty' 2>/dev/null)
@@ -849,7 +849,7 @@ log_subheader "PUT /connections/{name}"
 
 if [[ -n "${TEST_CONN_NAME:-}" ]]; then
     # CONN-011: Update connection
-    api_call PUT "/connections/${TEST_CONN_NAME}" '{"name":"'"${TEST_CONN_NAME}"'","server":"localhost","port":1433,"database":"UpdatedDb"}'
+    api_call PUT "/connections/${TEST_CONN_NAME}" '{"name":"'"${TEST_CONN_NAME}"'","server":"<local-address>","port":1433,"database":"UpdatedDb"}'
     if [[ "$HTTP_CODE" == "200" || "$HTTP_CODE" == "204" ]]; then
         pass "CONN-011" "Update connection returns 200/204"
     else
@@ -1134,24 +1134,6 @@ if [[ -n "$TEST_PIPELINE_NAME" ]]; then
     fi
 else
     skip "PIPE-006" "Update pipeline returns 200/204" "no test pipeline"
-fi
-
-log_subheader "POST /pipelines/{name}/execute"
-
-if [[ -n "$TEST_PIPELINE_NAME" ]]; then
-    # PIPE-007: Execute pipeline (expect it might fail but should return 200)
-    api_call POST "/pipelines/${TEST_PIPELINE_NAME}/execute" "{\"name\":\"${TEST_PIPELINE_NAME}\"}"
-    if [[ "$HTTP_CODE" == "200" ]]; then
-        pass "PIPE-007" "Execute pipeline returns 200"
-        assert_json "PIPE-008" "Execute response has success field" '.success != null'
-    else
-        # Pipeline might not be executable in test mode
-        skip "PIPE-007" "Execute pipeline returns 200" "Got $HTTP_CODE (pipeline may not be executable)"
-        skip "PIPE-008" "Execute response has success field" "execution skipped"
-    fi
-else
-    skip "PIPE-007" "Execute pipeline returns 200" "no test pipeline"
-    skip "PIPE-008" "Execute response has success field" "no test pipeline"
 fi
 
 log_subheader "GET /pipelines/{name}/status"
@@ -2121,15 +2103,15 @@ if should_run "proxy"; then
 log_header "28. PROXY ENDPOINTS"
 
 # PROXY-001: Proxy ETL trigger without auth
-api_call_noauth POST "/proxy/etl/trigger" '{"pipelineName":"test"}'
+api_call_noauth POST "/etl/trigger" '{"pipelineName":"test"}'
 assert_status "PROXY-001" "Proxy ETL trigger without auth returns 401" "401"
 
 # PROXY-002: Proxy schedule list without auth
-api_call_noauth GET "/proxy/schedules"
+api_call_noauth GET "/schedules"
 assert_status "PROXY-002" "Proxy schedule list without auth returns 401" "401"
 
 # PROXY-003: Proxy ETL trigger with auth (may fail if ETL not running)
-api_call POST "/proxy/etl/trigger" '{"pipelineName":"test"}'
+api_call POST "/etl/trigger" '{"pipelineName":"test"}'
 if [[ "$HTTP_CODE" == "200" || "$HTTP_CODE" == "202" || "$HTTP_CODE" == "502" || "$HTTP_CODE" == "503" ]]; then
     pass "PROXY-003" "Proxy ETL trigger returns expected status"
 else

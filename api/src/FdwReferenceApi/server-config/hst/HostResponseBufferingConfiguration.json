@@ -1,0 +1,10 @@
+[
+  {
+    "RowId": 1,
+    "ResponseBufferingRowId": 1,
+    "Enabled": false,
+    "MaxBufferBytes": 4194304,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

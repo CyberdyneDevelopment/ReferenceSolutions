@@ -5,7 +5,7 @@
 #   ./get-token.sh <username> <password> [server] [scope]
 #
 # Defaults:
-#   server  — https://localhost:5007
+#   server  — https://<local-address>
 #   scope   — fdw.api offline_access
 #
 # Exit codes:
@@ -23,7 +23,7 @@ set -euo pipefail
 # ── Arguments ──
 USERNAME="${1:-}"
 PASSWORD="${2:-}"
-SERVER="${3:-https://localhost:5007}"
+SERVER="${3:-https://<local-address>}"
 SCOPE="${4:-fdw.api offline_access}"
 
 if [[ -z "$USERNAME" || -z "$PASSWORD" ]]; then

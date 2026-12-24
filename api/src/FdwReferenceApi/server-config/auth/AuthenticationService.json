@@ -1,0 +1,54 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0000-7000-a000-000000000001",
+    "Name": "FdwAuthority",
+    "Domain": "AuthenticationService",
+    "Implementation": "LocalKey",
+    "Enabled": true,
+    "Authority": "https://<internal-host>",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 2,
+    "Id": "019f8a10-0000-7000-a000-000000000002",
+    "Name": "ConsoleSession",
+    "Domain": "AuthenticationService",
+    "Implementation": "Session",
+    "Enabled": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 3,
+    "Id": "019f8a10-0000-7000-a000-000000000003",
+    "Name": "ApiKeys",
+    "Domain": "AuthenticationService",
+    "Implementation": "ApiKey",
+    "Enabled": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 4,
+    "Id": "019f8a10-0000-7000-a000-000000000004",
+    "Name": "ApiReferenceSession",
+    "Domain": "AuthenticationService",
+    "Implementation": "Session",
+    "Enabled": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 5,
+    "Id": "019f8a10-0000-7000-a000-000000000005",
+    "Name": "EtlRelay",
+    "Domain": "AuthenticationService",
+    "Implementation": "JwtBearer",
+    "Enabled": true,
+    "Authority": "https://<internal-host>/application/o/fdw-etl-service/",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

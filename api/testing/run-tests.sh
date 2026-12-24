@@ -70,7 +70,7 @@ reset_database() {
         docker cp "$SCRIPT_DIR/data/e2e-seed.sql" "$container_name:/tmp/e2e-seed.sql"
         docker exec -e SQLCMDPASSWORD="${SA_PASSWORD:?SA_PASSWORD required}" "$container_name" \
             /opt/mssql-tools18/bin/sqlcmd \
-            -S localhost -U sa -C -i /tmp/e2e-seed.sql
+            -S <local-address> -U sa -C -i /tmp/e2e-seed.sql
         local seed_rc=$?
         if [[ $seed_rc -ne 0 ]]; then
             echo -e "${YELLOW}WARNING: E2E seed data failed (exit code $seed_rc)${NC}"

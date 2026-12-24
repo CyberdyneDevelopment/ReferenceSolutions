@@ -2,7 +2,7 @@
 # lib/common.sh — E2E test framework: colors, counters, HTTP helpers, results output
 
 # ── Configuration ──
-BASE_URL="${API_BASE_URL:-http://localhost:5000/api/v1}"
+BASE_URL="${API_BASE_URL:-http://<local-address>/api/v1}"
 TMPDIR="${TMPDIR:-/tmp}"
 E2E_STATUS="$TMPDIR/e2e_status"
 E2E_BODY="$TMPDIR/e2e_body"

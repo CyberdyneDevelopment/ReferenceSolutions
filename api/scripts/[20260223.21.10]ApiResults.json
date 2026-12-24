@@ -641,7 +641,7 @@
       "passed": false,
       "response_time_ms": 0,
       "db_verified": false,
-      "details": "Expected '192.168.1.100', got 'localhost'\n"
+      "details": "Expected '192.168.1.100', got '<local-address>'\n"
     },
     {
       "id": "CONN-008",

@@ -1,17 +1,29 @@
-<Project>
+﻿<Project>
   <!--
     Reference API - Package Management
 
     All Fdw.* packages come from the configured private package feed.
 
-    For local development with freshly-built packages:
-      dotnet build -c Debug-Local
   -->
   <PropertyGroup>
     <!-- Fdw version - pinned for stable builds -->
     <!-- Why: FDW-439 — IDataSetConfigurationProvider/IDataSetFactory moved to Data.DataSets assembly;
          IDataSetProvider now returns IDataSet runtime. Requires 1.2.0-rc.1.8+. -->
-    <FdwVersion>1.0.0-rc.1.*</FdwVersion>
+    <!-- FDW-3357: the tier decides which FDW build this repo restores, and the pipeline states the tier
+         (FDW_TIER = internal, develop or release); it is never written in a tracked file, because a merge would
+         carry internal's choice into develop. internal and develop float on their own tier's builds, so one
+         feed or several never serve another tier's. release (main, prerelease/*) restores each Fdw package at the
+         exact version of the last release, from FdwReleasePins.props (FDW-9129, imported at the end of this file). No default tier: when FDW_TIER is unset the target below fails the restore. -->
+    <FdwLine>1.8</FdwLine>
+    <FdwVersion Condition="'$(FDW_TIER)' == 'internal' Or '$(FDW_TIER)' == 'develop'">$(FdwLine).*-$(FDW_TIER).*</FdwVersion>
+    <!-- The reference-side packages move in lockstep with the framework; the endpoint packages
+         this app consumes are built from the same tree it used to contain. -->
+    <!-- FDW-4784 step D: FdwReference* is packed by reference-servicetypes in the tier form (N-internal.<date>.<count> on internal, N-develop... on develop),
+         so on those tiers the host floats on the line and the tier, as for Fdw.*; the release tier floats FdwReferenceReleaseVersion on the line:
+         reference-servicetypes gives all its packages one version per release, and they are not in FDW's release record (FDW-9129 pins Fdw.* only). -->
+    <FdwReferenceReleaseVersion>[1.10.0]</FdwReferenceReleaseVersion>
+    <FdwReferenceVersion Condition="'$(FDW_TIER)' == 'internal' Or '$(FDW_TIER)' == 'develop'">$(FdwLine).*-$(FDW_TIER).*</FdwReferenceVersion>
+    <FdwReferenceVersion Condition="'$(FDW_TIER)' == 'release'">$(FdwReferenceReleaseVersion)</FdwReferenceVersion>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Why: without this, a PackageVersion cannot override a TRANSITIVE dependency, so a
          vulnerable package pulled in by something else (e.g. AngleSharp via bunit) can only be
@@ -19,35 +31,34 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
   </PropertyGroup>
-  <!-- Override FdwVersion with locally-packed version for -Local configurations -->
-  <Import Project="$(LocalNugetFolder)/FdwVersion.props" Condition="$(Configuration.EndsWith('-Local')) AND Exists('$(LocalNugetFolder)/FdwVersion.props')" />
+  <Target Name="FdwTierMustBeStated" BeforeTargets="Restore" Condition="'$(FDW_TIER)' != 'internal' And '$(FDW_TIER)' != 'develop' And '$(FDW_TIER)' != 'release'">
+    <Error Code="FDWTIER" Text="FDW_TIER is '$(FDW_TIER)': it must be internal, develop or release, and is not assumed. The pipeline sets it from the branch; on a machine, set it in your environment (internal or develop) before restoring." />
+  </Target>
   <ItemGroup>
     <!-- Fdw Core -->
     <PackageVersion Include="Fdw.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Collections" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Collections.SourceGenerators" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Configuration.Writers.Abstractions" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Configuration.Writers" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.DependencyInjection" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Expressions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Messages" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Registration.SourceGenerators" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Results" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Schema.Clients" Version="1.0.0-rc.1*" />
+    <PackageVersion Include="Fdw.Schema.Clients" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Security.Hashing" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Authentication.Endpoints" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Data.Clients" Version="1.0.0-rc.1*" />
+    <PackageVersion Include="Fdw.Services.Data.Clients" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Data.Graphs" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Etl.Projects.Nodes.Registration" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.ExternalIdentityProviders" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Identity.JwtAssertion" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Messaging.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Quality" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Registration" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Registration.SourceGenerators" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Users.Clients" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="Fdw.ServiceTypes" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Users.Clients" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.SourceGenerators" Version="$(FdwVersion)" />
     <!-- Fdw Configuration -->
     <PackageVersion Include="Fdw.Configuration" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Configuration.Abstractions" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Configuration.MsSql" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Configuration.SourceGenerators" Version="$(FdwVersion)" />
     <!-- Fdw Data -->
     <PackageVersion Include="Fdw.Data" Version="$(FdwVersion)" />
@@ -69,7 +80,6 @@
     <PackageVersion Include="Fdw.Services.Authorization" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Authorization.Abstractions" Version="$(FdwVersion)" />
     <!-- Authentication.Jwt / Jwt.MsSql deleted in auth-cutover; OpenIddict provider replaces them. -->
-    <PackageVersion Include="Fdw.Services.Authentication.OpenIddict" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Credentials" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Credentials.Sql" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Connections" Version="$(FdwVersion)" />
@@ -77,12 +87,8 @@
     <PackageVersion Include="Fdw.Services.Connections.MsSql" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Connections.Http" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Connections.PostgreSql" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Connections.FileSystem" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Connections.FileSystem.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Connections.RoslynWorkspace" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Connections.RoslynWorkspace.Abstractions" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Audit" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Audit.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Data" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Data.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.DataVault" Version="$(FdwVersion)" />
@@ -95,16 +101,14 @@
     <PackageVersion Include="Fdw.Services.Messaging" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Messaging.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Users" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.TokenManagers" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Users.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.SecretManagers" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.SecretManagers.Abstractions" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.SecretManagers.EnvironmentVariable" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.SecretManagers.Endpoints" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.SecretManagers.MsSql" Version="$(FdwVersion)" />
     <!-- Fdw Multitenancy -->
     <PackageVersion Include="Fdw.Services.Multitenancy" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Multitenancy.Abstractions" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Multitenancy.Sql" Version="$(FdwVersion)" />
     <!-- Fdw ETL -->
     <PackageVersion Include="Fdw.Services.Etl" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Etl.Abstractions" Version="$(FdwVersion)" />
@@ -122,7 +126,6 @@
     <PackageVersion Include="Fdw.Services.Transformations.Abstractions" Version="$(FdwVersion)" />
     <!-- Fdw Calculations -->
     <PackageVersion Include="Fdw.Calculations.Abstractions" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Calculations.Contracts" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Calculations.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Calculations.SignalR" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Calculations" Version="$(FdwVersion)" />
@@ -134,9 +137,7 @@
     <PackageVersion Include="Fdw.MessageLogging.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.MessageLogging.SourceGenerators" Version="$(FdwVersion)" />
     <!-- Fdw Hosting -->
-    <PackageVersion Include="Fdw.Hosting" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Hosting.Abstractions" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Hosting.MsSql" Version="$(FdwVersion)" />
     <!-- Fdw Web -->
     <PackageVersion Include="Fdw.Web.Api" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Web.Clients.Abstractions" Version="$(FdwVersion)" />
@@ -145,11 +146,8 @@
     <PackageVersion Include="Fdw.Web.Analytics.Clients" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Web.Analytics.Clients.Abstractions" Version="$(FdwVersion)" />
     <!-- Fdw Client Packages -->
-    <PackageVersion Include="Fdw.Services.Pipelines.Clients.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Pipelines.Clients" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Scheduling.Clients.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Scheduling.Clients" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Services.Scheduling.Components" Version="$(FdwVersion)" />
     <!-- Fdw Domain Endpoints -->
     <PackageVersion Include="Fdw.Configuration.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Connections.Endpoints" Version="$(FdwVersion)" />
@@ -162,17 +160,49 @@
     <PackageVersion Include="Fdw.Services.Quality.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Catalog.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Schema.Endpoints" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.Web.Search.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Settings.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Notifications.Endpoints" Version="$(FdwVersion)" />
-    <PackageVersion Include="ReferenceNotifications.Console" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceSecretManagers.MsSql" Version="1.0.0-rc.1*" />
+    <PackageVersion Include="FdwReferenceApps.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.AssuranceLevels" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.AuthorizeIssuance.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.AuthorizeSignInMethod.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.BakePermissions.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.PasswordCredential.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.ResolvePrincipal.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.TenantSwitch.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceDocumentRecords.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.Cors" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.Cors.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.EmptyBody" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.EmptyBody.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.ForwardedHeaders" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.ForwardedHeaders.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.ResponseBuffering" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.ResponseBuffering.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.ResponseStreaming" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.ResponseStreaming.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.SecurityHeaders" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.SecurityHeaders.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.OidcRedirect" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.OidcRedirect.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHosts.SqlServerEndpoint.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.Console" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.Email" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.Email.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.System" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.System.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.Teams" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.Teams.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.Webhook" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.Webhook.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSamples.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSchedulers.Quartz.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSecretManagers.MsSql" Version="$(FdwReferenceVersion)" />
     <PackageVersion Include="Fdw.UI.Themes" Version="$(FdwVersion)" />
-    <PackageVersion Include="Fdw.UI.Themes.Clients.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.UI.Themes.Clients" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.UI.Themes.Endpoints" Version="$(FdwVersion)" />
     <!-- Fdw UI Domain Clients -->
-    <PackageVersion Include="Fdw.UI.Pipelines.Clients.Abstractions" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.UI.Pipelines.Clients.Models" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.UI.Pipelines.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.UI.Lineage.Clients.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.UI.Schema.Clients.Abstractions" Version="$(FdwVersion)" />
@@ -183,6 +213,23 @@
     <!-- Fdw Types -->
     <PackageVersion Include="Fdw.Types.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Types.MsSql" Version="$(FdwVersion)" />
+    <!-- Why these are listed: CentralPackageTransitivePinningEnabled only lifts a transitively
+         resolved package to this float if the package has an entry here. Without one it stays
+         at whatever floor the package that pulled it in declared, which silently shipped stale
+         assemblies alongside current ones. Every Fdw package this app resolves needs a line. -->
+    <PackageVersion Include="Fdw.Services.Workspaces" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Workspaces.Endpoints" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Hosts" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Hosts.Abstractions" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Identity" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Identity.Abstractions" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Identity.ClientCredentials" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Identity.Endpoints" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Logging" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Logging.Abstractions" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Notifications.System" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Telemetry" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.Telemetry.Abstractions" Version="$(FdwVersion)" />
     <!-- Why: Build.Locator (MSBL001) requires the MSBuild assemblies to be compile-only so
          they load from the host SDK at runtime, not the package. Mirrors FDW's metadata. -->
     <PackageVersion Include="Microsoft.NET.StringTools" Version="18.6.3">
@@ -193,19 +240,45 @@
       <ExcludeAssets>runtime</ExcludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageVersion>
-    <PackageVersion Include="ReferenceAuthentication.OpenIddict" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceAuthentication.TokenProviders" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceDataPaths.Templates" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceHosting.Middleware" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceConnections.MsSql" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceConnections.MsSql.ServiceType" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceConnections.MsSql.DataVault" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceCredentials.Sql" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceMultitenancy.Sql" Version="1.0.0-rc.1*" />
-    <PackageVersion Include="ReferenceSecretManagers.EnvironmentVariable" Version="1.0.0-rc.1*" />
+    <PackageVersion Include="FdwReferenceAuthentication.OpenIddict" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceLogging.Serilog" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceLogging.Serilog.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceTelemetry.OpenTelemetry" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceTelemetry.OpenTelemetry.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceEndpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceHost" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceData.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceMessaging.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAlerts.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceInbox.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceTypeCollections.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceUiFeedback.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceOperations.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceCatalog.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuthentication.TokenProviders" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceDataPaths.Templates" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConnections.DocumentRecords" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConnections.MsSql" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConnections.FileSystem.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConnections.MsSql.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConnections.Http.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConnections.MsSql.DataVault.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConnections.Sqlite.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConnections.PostgreSql.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceCredentials.Sql.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceMultitenancy.Sql" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSecretManagers.EnvironmentVariable" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSecretManagers.EnvironmentVariable.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSecretManagers.AzureKeyVault.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSecretManagers.HashiCorpVault.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSecretManagers.Sqlite.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSecretManagers.UserSecrets.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSecretManagers.MsSql.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceMultitenancy.Sql.Registration" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNotifications.Console.Registration" Version="$(FdwReferenceVersion)" />
     <PackageVersion Include="Serilog.Enrichers.Span" Version="3.1.0" />
     <!-- Override transitive 8.0.0 from Azure.Core to match .NET 10 inbox assembly -->
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="Serilog.Sinks.Grafana.Loki" Version="8.3.2" />
   </ItemGroup>
   <ItemGroup>
@@ -237,7 +310,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Build & Versioning -->
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.300" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.303" />
   </ItemGroup>
   <ItemGroup>
     <!-- Analyzers -->
@@ -246,5 +319,65 @@
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="17.14.15" />
     <PackageVersion Include="Roslynator.Analyzers" Version="4.15.0" />
     <PackageVersion Include="SecurityCodeScan.VS2019" Version="5.6.7" />
+    <PackageVersion Include="FdwReferenceAgentActions.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceAnalytics.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceAudit.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceAuth.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceCalculations.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceConfiguration.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceConnections.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceDataSets.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceDataStores.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceDdl.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceEscalation.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceExecution.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceFieldMappings.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceHealth.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceLineage.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceMessages.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceNfl.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceNodes.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceNotifications.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferencePipelines.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceProjects.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferencePromotion.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceProxy.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceDataTests.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceQuality.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceRoles.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceSchema.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceSecretManagers.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceSessionState.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceTags.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="FdwReferenceWorkspaces.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceSettings.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceShared.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceTenants.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceTransformations.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceUsers.Endpoints" Version="$(FdwReferenceVersion)" />
+    <PackageVersion Include="ReferenceVisualization.Endpoints" Version="$(FdwReferenceVersion)" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 10.0.13: the patched release for CVE-2026-84008 and its sibling advisories (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7,
+         GHSA-7hqp-7c5m-4vq6, GHSA-c399-9853-6jmj, GHSA-r955-8q5j-3h83). Nothing here references them directly; transitive
+         pinning holds every path to them, so the Release restore passes NuGet audit. -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.13" />
+    <!-- 1.6.31: patched for GHSA-7pxr-59rr-hqj2 (denial of service via YAML alias expansion), which made NuGet audit refuse
+         the Release restore (1.6.29 and below). Nothing here references it directly; transitive pinning holds every path. -->
+    <PackageVersion Include="Microsoft.OpenApi.Readers" Version="1.6.31" />
+    <!-- 18.1.2: patched for GHSA-r5w3-c3gf-w53h (stack exhaustion on recursive YAML nodes), which made NuGet audit refuse the restore. FastEndpoints.Swagger
+         brings 16.3.0 through NSwag and NJsonSchema.Yaml, and no release of those takes the fix yet; transitive pinning holds every path to it. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
+  <!-- FDW-9129: the release tier's Fdw versions, one exact version per package (a release rebuilds only the packages that changed, so they
+       differ), from FdwReleasePins.props. fractaldataworks public/tools/versioning/releasepins.py generates it from FDW's release record at
+       every cut. No Exists condition: a release restore without the file fails. -->
+  <Import Project="FdwReleasePins.props" Condition="'$(FDW_TIER)' == 'release'" />
+  <Target Name="FdwReleasePinsCoverEveryPackage" BeforeTargets="Restore" Condition="'$(FDW_TIER)' == 'release'">
+    <ItemGroup>
+      <_FdwUnpinned Include="@(PackageVersion)" Condition="$([System.String]::Copy('%(PackageVersion.Identity)').StartsWith('Fdw.')) And '%(PackageVersion.Version)' == ''" />
+    </ItemGroup>
+    <Error Condition="'@(_FdwUnpinned)' != ''" Code="FDWPIN" Text="FDW_TIER is release and FdwReleasePins.props gives no version for @(_FdwUnpinned): generate it again from the release record (releasepins.py generate), which refuses an id the release does not have." />
+  </Target>
 </Project>

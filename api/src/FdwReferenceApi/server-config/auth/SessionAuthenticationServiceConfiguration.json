@@ -1,0 +1,24 @@
+[
+  {
+    "RowId": 1,
+    "AuthenticationServiceRowId": 2,
+    "CookieName": "fdw_session",
+    "SameSite": "Strict",
+    "CsrfProtection": "OriginCheck",
+    "AllowedOrigins": "https://<internal-host> https://<internal-host>",
+    "IsCurrent": true,
+    "IsDeleted": false,
+    "Enabled": true
+  },
+  {
+    "RowId": 2,
+    "AuthenticationServiceRowId": 4,
+    "CookieName": "fdw_reference_session",
+    "SameSite": "Strict",
+    "CsrfProtection": "OriginCheck",
+    "AllowedOrigins": "https://<internal-host> https://<internal-host>",
+    "IsCurrent": true,
+    "IsDeleted": false,
+    "Enabled": true
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "Id": "9cf8f5b5-606f-4069-bb9c-372e41bb82a4",
+    "Name": "PipelineJobDispatch",
+    "Domain": "PipelineJobDispatch",
+    "Implementation": "PipelineJobDispatch",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

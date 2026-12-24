@@ -1,0 +1,56 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-0019-7000-a000-000000000001",
+    "SerilogLoggingRowId": 1,
+    "SourceContext": "Microsoft",
+    "Level": "Warning",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 2,
+    "Id": "019f8a10-0019-7000-a000-000000000002",
+    "SerilogLoggingRowId": 1,
+    "SourceContext": "Microsoft.Hosting.Lifetime",
+    "Level": "Information",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 3,
+    "Id": "019f8a10-0019-7000-a000-000000000003",
+    "SerilogLoggingRowId": 1,
+    "SourceContext": "Microsoft.AspNetCore.Hosting.Diagnostics",
+    "Level": "Warning",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 4,
+    "Id": "019f8a10-0019-7000-a000-000000000004",
+    "SerilogLoggingRowId": 1,
+    "SourceContext": "Microsoft.AspNetCore.Routing",
+    "Level": "Warning",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 5,
+    "Id": "019f8a10-0019-7000-a000-000000000005",
+    "SerilogLoggingRowId": 1,
+    "SourceContext": "System",
+    "Level": "Warning",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 6,
+    "Id": "019f8a10-0019-7000-a000-000000000006",
+    "SerilogLoggingRowId": 1,
+    "SourceContext": "OpenTelemetry",
+    "Level": "Warning",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

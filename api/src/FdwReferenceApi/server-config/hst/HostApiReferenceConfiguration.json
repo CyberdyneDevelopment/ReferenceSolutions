@@ -1,0 +1,12 @@
+[
+  {
+    "RowId": 1,
+    "ApiReferenceRowId": 1,
+    "RoutePath": "/api/v1/scalar",
+    "FallbackFontFamilyMono": "JetBrains Mono, monospace",
+    "FallbackBorderRadius": 6,
+    "FallbackThemeName": "None",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

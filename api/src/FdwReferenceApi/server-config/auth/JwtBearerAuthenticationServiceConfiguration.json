@@ -1,0 +1,14 @@
+[
+  {
+    "RowId": 1,
+    "AuthenticationServiceRowId": 5,
+    "Audience": "exfQPRZfLE3dL4E0uRWivRH9oPyJuY7UFNXAe6hx",
+    "Roles": "PipelineEventPublisher",
+    "AcceptedClaims": "none",
+    "Description": "The ETL host's relay identity: an Authentik fdw-etl-service token, minted from its SPIRE JWT-SVID, allowed only to publish pipeline events (FDW-5233).",
+    "IsCurrent": true,
+    "IsDeleted": false,
+    "Enabled": true,
+    "Authority": "https://<internal-host>/application/o/fdw-etl-service/"
+  }
+]

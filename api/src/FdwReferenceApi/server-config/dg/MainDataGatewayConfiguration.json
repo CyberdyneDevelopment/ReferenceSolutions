@@ -1,0 +1,10 @@
+[
+  {
+    "RowId": 1,
+    "DataGatewayRowId": 1,
+    "IsEnabled": true,
+    "EnableCache": true,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

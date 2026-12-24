@@ -1,0 +1,105 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <AssemblyName>FdwReferenceApi</AssemblyName>
+    <RootNamespace>FdwReferenceApi</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1305;CA1873</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Reference.Api.Tests" />
+    <PackageReference Include="Fdw.Services.Data.Graphs" />
+    <PackageReference Include="Fdw.Services.Etl.Projects.Nodes.Registration" />
+    <PackageReference Include="Fdw.Services.Identity.JwtAssertion" />
+    <PackageReference Include="Fdw.Services.Pipelines.Clients" />
+    <PackageReference Include="Fdw.Services.Scheduling.Clients" />
+    <PackageReference Include="Fdw.Web.Analytics.Clients" />
+    <PackageReference Include="FdwReferenceAgentActions.Endpoints" />
+    <PackageReference Include="FdwReferenceApps.Endpoints" />
+    <PackageReference Include="FdwReferenceAuth.Endpoints" />
+    <PackageReference Include="FdwReferenceAuthentication.AssuranceLevels" />
+    <PackageReference Include="FdwReferenceAuthentication.AuthorizeIssuance.Registration" />
+    <PackageReference Include="FdwReferenceAuthentication.AuthorizeSignInMethod.Registration" />
+    <PackageReference Include="FdwReferenceAuthentication.BakePermissions.Registration" />
+    <PackageReference Include="FdwReferenceAuthentication.OidcRedirect.Registration" />
+    <PackageReference Include="FdwReferenceAuthentication.ResolvePrincipal.Registration" />
+    <PackageReference Include="FdwReferenceCalculations.Endpoints" />
+    <PackageReference Include="FdwReferenceCatalog.Endpoints" />
+    <PackageReference Include="FdwReferenceConfiguration.Endpoints" />
+    <PackageReference Include="FdwReferenceConnections.DocumentRecords" />
+    <PackageReference Include="FdwReferenceData.Endpoints" />
+    <PackageReference Include="FdwReferenceDataTests.Endpoints" />
+    <PackageReference Include="FdwReferenceDocumentRecords.Endpoints" />
+    <PackageReference Include="FdwReferenceHosts.ResponseStreaming.Registration" />
+    <PackageReference Include="FdwReferenceHosts.SqlServerEndpoint.Registration" />
+    <PackageReference Include="FdwReferenceLogging.Serilog.Registration" />
+    <PackageReference Include="FdwReferenceNotifications.Email.Registration" />
+    <PackageReference Include="FdwReferenceNotifications.System.Registration" />
+    <PackageReference Include="FdwReferenceNotifications.Teams.Registration" />
+    <PackageReference Include="FdwReferenceNotifications.Webhook.Registration" />
+    <PackageReference Include="FdwReferenceSamples.Endpoints" />
+    <PackageReference Include="FdwReferenceSecretManagers.AzureKeyVault.Registration" />
+    <PackageReference Include="FdwReferenceSecretManagers.EnvironmentVariable.Registration" />
+    <PackageReference Include="FdwReferenceSecretManagers.HashiCorpVault.Registration" />
+    <PackageReference Include="FdwReferenceSecretManagers.Sqlite.Registration" />
+    <PackageReference Include="FdwReferenceSecretManagers.UserSecrets.Registration" />
+    <PackageReference Include="FdwReferenceTelemetry.OpenTelemetry.Registration" />
+    <PackageReference Include="FdwReferenceHosts.Cors.Registration" />
+    <PackageReference Include="FdwReferenceHosts.EmptyBody.Registration" />
+    <PackageReference Include="FdwReferenceHosts.ForwardedHeaders.Registration" />
+    <PackageReference Include="FdwReferenceHosts.ResponseBuffering.Registration" />
+    <PackageReference Include="FdwReferenceHosts.SecurityHeaders.Registration" />
+    <PackageReference Include="FdwReferenceAlerts.Endpoints" />
+    <PackageReference Include="FdwReferenceInbox.Endpoints" />
+    <PackageReference Include="FdwReferenceMessaging.Endpoints" />
+    <PackageReference Include="FdwReferenceNfl.Endpoints" />
+    <PackageReference Include="FdwReferenceOperations.Endpoints" />
+    <PackageReference Include="FdwReferenceProxy.Endpoints" />
+    <PackageReference Include="FdwReferenceQuality.Endpoints" />
+    <PackageReference Include="FdwReferenceTags.Endpoints" />
+    <PackageReference Include="FdwReferenceTypeCollections.Endpoints" />
+    <PackageReference Include="FdwReferenceUiFeedback.Endpoints" />
+    <PackageReference Include="FdwReferenceSessionState.Endpoints" />
+    <PackageReference Include="FdwReferenceWorkspaces.Endpoints" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fdw.Services.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.StringTools" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="FdwReferenceDataPaths.Templates" />
+    <PackageReference Include="Fdw.Services.TokenManagers" />
+    <PackageReference Include="FdwReferenceConnections.MsSql.DataVault.Registration" />
+    <PackageReference Include="FdwReferenceConnections.Sqlite.Registration" />
+    <PackageReference Include="FdwReferenceCredentials.Sql.Registration" />
+    <PackageReference Include="FdwReferenceSecretManagers.MsSql.Registration" />
+    <PackageReference Include="FdwReferenceMultitenancy.Sql.Registration" />
+    <PackageReference Include="FdwReferenceNotifications.Console.Registration" />
+    <PackageReference Include="Serilog.Enrichers.Span" />
+    <PackageReference Include="Serilog.Extensions.Logging" />
+    <PackageReference Include="Serilog.Settings.Configuration" />
+    <PackageReference Include="Serilog.Sinks.Grafana.Loki" />
+
+    <PackageReference Include="Fdw.MessageLogging.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.Data.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.Collections.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.Configuration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="configurationSchema.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="server-config\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+  </ItemGroup>
+
+</Project>

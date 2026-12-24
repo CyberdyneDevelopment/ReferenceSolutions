@@ -1,0 +1,25 @@
+[
+  {
+    "RowId": 1,
+    "SqlServerEndpointRowId": 1,
+    "ListenAddress": "<local-address>",
+    "Port": 0,
+    "PortSource": "SlotFile",
+    "ServerName": "reference-api-internal",
+    "ProductVersion": "16.0.4135.4",
+    "Edition": "Standard Edition (64-bit)",
+    "EngineEdition": 2,
+    "Collation": "SQL_Latin1_General_CP1_CI_AS",
+    "Language": "us_english",
+    "DatabaseName": "Workspaces",
+    "LoginFlowName": "PasswordSession",
+    "SecretManagerName": "MsSqlSecrets",
+    "CertificateSecretName": "SqlServerEndpointCertificate",
+    "CertificatePasswordSecretName": "SqlServerEndpointCertificatePassword",
+    "MaximumMessageBytes": 4194304,
+    "MaximumConnections": 32,
+    "LoginTimeoutSeconds": 30,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

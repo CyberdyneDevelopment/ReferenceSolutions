@@ -1,0 +1,83 @@
+[
+  {
+    "RowId": 1,
+    "Id": "019f8a10-000d-7000-a000-000000000001",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/pipelines/",
+    "Suffix": "/execute",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 3,
+    "Id": "019f8a10-000d-7000-a000-000000000003",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/access-requests/",
+    "Suffix": "/approve",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 4,
+    "Id": "019f8a10-000d-7000-a000-000000000004",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/hubs",
+    "Suffix": "/negotiate",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 5,
+    "Id": "019f8a10-000d-7000-a000-000000000005",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/users/",
+    "Suffix": "/require-password-change",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 6,
+    "Id": "019f8a10-000d-7000-a000-000000000006",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/ui-feedback/",
+    "Suffix": "/acknowledge",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 7,
+    "Id": "019f8a10-000d-7000-a000-000000000007",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/ui-feedback/",
+    "Suffix": "/resolve",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 8,
+    "Id": "019f8a10-000d-7000-a000-000000000008",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/ui-feedback/",
+    "Suffix": "/reopen",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 9,
+    "Id": "019f8a10-000d-7000-a000-000000000009",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/messages/",
+    "Suffix": "/read",
+    "IsCurrent": true,
+    "IsDeleted": false
+  },
+  {
+    "RowId": 10,
+    "Id": "019f8a10-000d-7000-a000-000000000010",
+    "HostEmptyBodyConfigurationRowId": 1,
+    "Prefix": "/api/v1/ui-feedback/",
+    "Suffix": "/agree",
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

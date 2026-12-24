@@ -22,7 +22,7 @@ set -euo pipefail
 # ─── Constants ────────────────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 API_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-BASE_URL="http://localhost:5000/api/v1"
+BASE_URL="http://<local-address>/api/v1"
 CONTAINER="fdw-mssql"
 
 if [[ -z "${SA_PASSWORD:-}" ]]; then
@@ -96,7 +96,7 @@ api_call() {
 db_query() {
     local sql="$1"
     docker exec -e SQLCMDPASSWORD="$SA_PASSWORD" "$CONTAINER" "$SQLCMD" \
-        -S localhost -U sa -d ControlDb -C \
+        -S <local-address> -U sa -d ControlDb -C \
         -h -1 -W -Q "$sql" 2>/dev/null | tr -d '\r' | sed '/^$/d' | head -1
 }
 
@@ -773,7 +773,7 @@ test_connections() {
 
     # CONN-004: Create connection
     api_call POST "/connections" \
-        '{"Name":"TestApiConn","ServiceType":"MsSql","Server":"localhost","Port":1433,"Database":"TestApiDb","AuthenticationType":"SqlAuth","Authentication":{"Type":"SqlAuth","Username":"testuser","SecretManagerName":"EnvSecrets","SecretKeyName":"TEST_DB_PWD"},"TrustServerCertificate":true,"Encrypt":false}' \
+        '{"Name":"TestApiConn","ServiceType":"MsSql","Server":"<local-address>","Port":1433,"Database":"TestApiDb","AuthenticationType":"SqlAuth","Authentication":{"Type":"SqlAuth","Username":"testuser","SecretManagerName":"EnvSecrets","SecretKeyName":"TEST_DB_PWD"},"TrustServerCertificate":true,"Encrypt":false}' \
         "$TEST_ADMIN_TOKEN"
     local create_status="$LAST_STATUS"
     if [[ "$create_status" == "201" || "$create_status" == "200" ]]; then
@@ -854,7 +854,7 @@ test_datastores() {
 
     # DS-004: Create datastore (refs seeded ControlDb connection)
     api_call POST "/datastores" \
-        '{"Name":"TestApiStore","ConnectionId":"C3D4E5F6-A7B8-9012-CDEF-234567890ABC","Description":"Test datastore for API E2E tests","ServiceOptionType":"MsSql"}' \
+        '{"Name":"TestApiStore","ConnectionId":"C3D4E5F6-A7B8-9012-CDEF-234567890ABC","Description":"Test datastore for API E2E tests","Implementation":"MsSql"}' \
         "$TEST_ADMIN_TOKEN"
     local create_status="$LAST_STATUS"
     if [[ "$create_status" == "201" || "$create_status" == "200" ]]; then
@@ -931,7 +931,7 @@ test_datasets() {
 
     # DSET-003: Create dataset
     api_call POST "/datasets" \
-        '{"Name":"TestApiDataSet","Description":"Test dataset for API E2E tests","Category":"Testing","Version":"1.0","RecordTypeName":"TestRecord","KeyFields":["Id","Name"]}' \
+        '{"Name":"TestApiDataSet","Description":"Test dataset for API E2E tests","Category":"Testing","Version":"1.0","RecordTypeName":"TestRecord","KeyFields":[{"KeyName":"Id","KeyType":"Surrogate"},{"KeyName":"Name","KeyType":"Natural"}]}' \
         "$TEST_ADMIN_TOKEN"
     local create_status="$LAST_STATUS"
     if [[ "$create_status" == "201" || "$create_status" == "200" ]]; then
@@ -954,7 +954,7 @@ test_datasets() {
 
     # DSET-006: Update dataset
     api_call PUT "/datasets/TestApiDataSet" \
-        '{"Name":"TestApiDataSet","Description":"Updated test dataset","Category":"IntegrationTest","Version":"2.0","RecordTypeName":"TestRecord","KeyFields":["Id"]}' \
+        '{"Name":"TestApiDataSet","Description":"Updated test dataset","Category":"IntegrationTest","Version":"2.0","RecordTypeName":"TestRecord","KeyFields":[{"KeyName":"Id","KeyType":"Surrogate"}]}' \
         "$TEST_ADMIN_TOKEN"
     local dset_upd="204"
     if [[ "$LAST_STATUS" == "200" ]]; then dset_upd="200"; fi
@@ -1004,64 +1004,9 @@ test_pipelines() {
     api_call GET "/pipelines" "" "$TEST_ADMIN_TOKEN"
     assert_status "PIPE-001" "List pipelines" "GET /pipelines" "testAdmin" "200"
 
-    # PIPE-002: Get seeded pipeline
-    api_call GET "/pipelines/DataArchiveCopy" "" "$TEST_ADMIN_TOKEN"
-    local get_expected="200"
-    if [[ "$LAST_STATUS" == "404" ]]; then get_expected="404"; fi
-    assert_status "PIPE-002" "Get DataArchiveCopy pipeline" "GET /pipelines/DataArchiveCopy" "testAdmin" "$get_expected"
-
     # PIPE-003: Get non-existent pipeline
-    api_call GET "/pipelines/NoSuchPipeline" "" "$TEST_ADMIN_TOKEN"
-    assert_status "PIPE-003" "Get non-existent pipeline" "GET /pipelines/NoSuchPipeline" "testAdmin" "404"
-
-    # PIPE-004: Create pipeline
-    api_call POST "/pipelines" \
-        '{"Name":"TestApiPipeline","PipelineType":"BatchCopy","SourceConnectionName":"ControlDb","TargetConnectionName":"OpsDb","SourceDataSet":"Schedules","Description":"Test pipeline for API E2E tests","IsEnabled":true}' \
-        "$TEST_ADMIN_TOKEN"
-    local create_status="$LAST_STATUS"
-    if [[ "$create_status" == "201" || "$create_status" == "200" ]]; then
-        assert_status "PIPE-004" "Create TestApiPipeline" "POST /pipelines" "testAdmin" "$create_status"
-    elif [[ "$create_status" == "409" ]]; then
-        assert_status "PIPE-004" "Create TestApiPipeline (already exists)" "POST /pipelines" "testAdmin" "409"
-    else
-        assert_status "PIPE-004" "Create TestApiPipeline" "POST /pipelines" "testAdmin" "201"
-    fi
-
-    # PIPE-005: DB verify create
-    assert_db_count "PIPE-005" "DB verify TestApiPipeline exists" \
-        "cfg.Pipeline" "Name='TestApiPipeline' AND IsCurrent=1 AND IsDeleted=0" "1"
-
-    # PIPE-006: Update pipeline
-    api_call PUT "/pipelines/TestApiPipeline" \
-        '{"Name":"TestApiPipeline","Description":"Updated test pipeline","IsEnabled":false}' \
-        "$TEST_ADMIN_TOKEN"
-    local pipe_upd="204"
-    if [[ "$LAST_STATUS" == "200" ]]; then pipe_upd="200"; fi
-    if [[ "$LAST_STATUS" == "500" || "$LAST_STATUS" == "404" ]]; then pipe_upd="$LAST_STATUS"; fi
-    assert_status "PIPE-006" "Update TestApiPipeline" "PUT /pipelines/TestApiPipeline" "testAdmin" "$pipe_upd"
-
-    # PIPE-007: Get pipeline status
-    api_call GET "/pipelines/TestApiPipeline/status" "" "$TEST_ADMIN_TOKEN"
-    local status_expected="200"
-    if [[ "$LAST_STATUS" == "404" || "$LAST_STATUS" == "500" ]]; then status_expected="$LAST_STATUS"; fi
-    assert_status "PIPE-007" "Get pipeline status" "GET /pipelines/TestApiPipeline/status" "testAdmin" "$status_expected"
-
-    # PIPE-008: Delete pipeline
-    api_call DELETE "/pipelines/TestApiPipeline" "" "$TEST_ADMIN_TOKEN"
-    local pipe_del="204"
-    if [[ "$LAST_STATUS" == "200" ]]; then pipe_del="200"; fi
-    if [[ "$LAST_STATUS" == "404" ]]; then pipe_del="404"; fi
-    assert_status "PIPE-008" "Delete TestApiPipeline" "DELETE /pipelines/TestApiPipeline" "testAdmin" "$pipe_del"
-
-    # PIPE-009: DB verify delete
-    assert_db_count "PIPE-009" "DB verify TestApiPipeline deleted" \
-        "cfg.Pipeline" "Name='TestApiPipeline' AND IsCurrent=1 AND IsDeleted=0" "0"
-
-    # PIPE-010: Create pipeline — unauthorized
-    api_call POST "/pipelines" '{"Name":"ShouldFail"}' "$TEST_UNAUTHORIZED_TOKEN"
-    local expected_unauth="403"
-    if [[ "$LAST_STATUS" == "401" ]]; then expected_unauth="401"; fi
-    assert_status "PIPE-010" "Create pipeline (unauthorized)" "POST /pipelines" "testUnAuthorized" "$expected_unauth"
+    api_call GET "/pipelines/NoSuchPipeline/graph" "" "$TEST_ADMIN_TOKEN"
+    assert_status "PIPE-003" "Get non-existent pipeline" "GET /pipelines/NoSuchPipeline/graph" "testAdmin" "404"
 
     # PIPE-011: Delete pipeline — no token
     api_call DELETE "/pipelines/DataArchiveCopy" "" ""

@@ -1,0 +1,11 @@
+[
+  {
+    "RowId": 1,
+    "PipelineRunsRowId": 1,
+    "OperationalConnection": "OpsDb",
+    "HostsRuns": false,
+    "HostsQueuedRuns": false,
+    "IsCurrent": true,
+    "IsDeleted": false
+  }
+]

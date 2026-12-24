@@ -19,7 +19,7 @@
 #   source "$(dirname "${BASH_SOURCE[0]}")/token-harness.sh"
 
 # ── Default server ──
-TOKEN_HARNESS_DEFAULT_SERVER="${TOKEN_HARNESS_DEFAULT_SERVER:-https://localhost:5007}"
+TOKEN_HARNESS_DEFAULT_SERVER="${TOKEN_HARNESS_DEFAULT_SERVER:-https://<local-address>}"
 
 # ── Internal helper ──
 _th_err() { echo "[token-harness] ERROR: $*" >&2; }
