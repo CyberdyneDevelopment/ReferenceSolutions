@@ -56,8 +56,7 @@ public sealed class ConsoleNotificationService : INotificationService
     {
         if (string.IsNullOrWhiteSpace(request.Message))
         {
-            NotificationLogger.EmptyMessage(_logger);
-            return GenericResult.Failure(NotificationResultCodes.ByName("EmptyMessage"));
+            return GenericResult.Failure(NotificationResultCodes.ByName("EmptyMessage"), _logger);
         }
 
         return GenericResult.Success();
@@ -87,14 +86,17 @@ public sealed class ConsoleNotificationService : INotificationService
         {
             return GenericResult<T>.Failure(
                 NotificationResultCodes.ByName("UnsupportedCommand"),
+                _logger,
                 ResultDetails.Create().With("CommandType", command.GetType().Name));
         }
 
         var result = await Send(request, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
-            return GenericResult<T>.Failure(
+            return GenericResult<T>.Chain(
                 NotificationResultCodes.ByName("SendFailed"),
+                result,
+                _logger,
                 ResultDetails.Create().With("Message", result.FailureReason().Message));
         }
 
@@ -105,6 +107,7 @@ public sealed class ConsoleNotificationService : INotificationService
 
         return GenericResult<T>.Failure(
             NotificationResultCodes.ByName("UnexpectedResultType"),
+            _logger,
             ResultDetails.Create().With("ExpectedType", typeof(T).Name));
     }
 
@@ -115,14 +118,17 @@ public sealed class ConsoleNotificationService : INotificationService
         {
             return GenericResult.Failure(
                 NotificationResultCodes.ByName("UnsupportedCommand"),
+                _logger,
                 ResultDetails.Create().With("CommandType", command.GetType().Name));
         }
 
         var result = await Send(request, cancellationToken).ConfigureAwait(false);
         return result.IsSuccess
             ? GenericResult.Success()
-            : GenericResult.Failure(
+            : GenericResult.Chain(
                 NotificationResultCodes.ByName("SendFailed"),
+                result,
+                _logger,
                 ResultDetails.Create().With("Message", result.FailureReason().Message));
     }
 

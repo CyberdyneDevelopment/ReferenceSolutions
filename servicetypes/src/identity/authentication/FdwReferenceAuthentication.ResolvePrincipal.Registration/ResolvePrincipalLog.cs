@@ -50,7 +50,8 @@ internal static partial class ResolvePrincipalLog
     /// <param name="provisionerName">The configured provisioner that created the principal.</param>
     /// <param name="principalId">The newly created local principal.</param>
     [MessageLogging(EventId = 91260, Level = LogLevel.Information,
-        Message = "Subject asserted by '{issuer}' had no binding; provisioner '{provisionerName}' created principal {principalId}")]
+        Message = "Subject asserted by '{issuer}' had no binding; provisioner '{provisionerName}' created principal {principalId}",
+        TypeCode = new[] { 'R', 'E', 'S', 'O', 'L', 'V', 'E', 'P', 'R', 'I', 'N', 'C', 'I', 'P', 'A', 'L' })]
     internal static partial IGenericMessage PrincipalProvisioned(
         ILogger logger, string issuer, string provisionerName, Guid principalId);
 
@@ -59,7 +60,8 @@ internal static partial class ResolvePrincipalLog
     /// <param name="issuer">The authority that asserted the subject.</param>
     /// <param name="provisionerName">The provisioner name the binding named.</param>
     [MessageLogging(EventId = 91261, Level = LogLevel.Error,
-        Message = "Subject asserted by '{issuer}' is bound to provisioner '{provisionerName}', which did not resolve to a registered provisioner")]
+        Message = "Subject asserted by '{issuer}' is bound to provisioner '{provisionerName}', which did not resolve to a registered provisioner",
+        TypeCode = new[] { 'R', 'E', 'S', 'O', 'L', 'V', 'E', 'P', 'R', 'I', 'N', 'C', 'I', 'P', 'A', 'L' })]
     internal static partial IGenericMessage ProvisionerNotResolved(
         ILogger logger, string issuer, string provisionerName);
 

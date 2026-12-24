@@ -118,6 +118,9 @@ public sealed class TransferPlayerEndpoint : Endpoint<TransferPlayerRequest, Pla
             .DataStore(src.DataStoreName)
             .Path(src.PathValue)
             .Where("Id", req.PlayerId)
+            // Only what a transfer changes (FDW-8698): the player was read with the fields a plain read returns, so writing the record back whole
+            // would set any withheld field to its default.
+            .Sets(nameof(PlayerRecord.TeamId), nameof(PlayerRecord.ModifyDate), nameof(PlayerRecord.ModifyBy), nameof(PlayerRecord.ModifyOnBehalfOf))
             .Value(updated);
 
         var updateResult = await _dataGateways.ByName("Main").Execute<int>(updateCommand, ct);

@@ -11,7 +11,7 @@ namespace FdwReferenceNotifications.Teams;
 [ExcludeFromCodeCoverage]
 [GenerateMapper]
 [ManagedConfiguration(ServiceCategory = "Notification", ServiceType = "Teams")]
-public sealed partial class TeamsNotificationConfiguration : INotificationImplementationConfiguration
+public sealed partial class TeamsNotificationConfiguration : INotificationImplementationConfiguration, IDescribedConfiguration
 {
     /// <inheritdoc/>
     public Guid Id { get; set; }
@@ -44,8 +44,15 @@ public sealed partial class TeamsNotificationConfiguration : INotificationImplem
     /// <summary>Gets or sets the key the secret manager resolves the webhook URL from.</summary>
     public string? SecretKeyName { get; set; }
 
-    /// <summary>Gets or sets what the notification is for.</summary>
-    /// <remarks>Kept on the domain row with the other fields every notification type has; the type's own table does not hold it.</remarks>
+    /// <inheritdoc/>
+    /// <remarks>Kept on the domain row with the secret reference; only a platform administrator states the reference (FDW-9223).</remarks>
+    public Guid? SecretReferenceStatedBy { get; set; }
+
+    /// <summary>Gets or sets what the notification is for, or <see langword="null"/> when none is stated.</summary>
+    /// <remarks>
+    /// Kept in the descriptions table under the type Notification (FDW-7203), never on the notification's rows. The notification provider writes and fills it only for a
+    /// configuration that states <see cref="IDescribedConfiguration"/>, which is why this one does (FDW-9831): without it a saved text is not written and a read leaves it empty.
+    /// </remarks>
     public string? Description { get; set; }
 
     // ========================================

@@ -37,6 +37,11 @@ public sealed class SqlMultitenancyType : MultitenancyTypeBase<ISqlMultitenancyF
         displayName: "SQL Multi-Tenancy",
         description: "Real tenant store: SQL-resolved tenants, organizations, and org-tier access grants")
     {
+        // The tenant and organization providers this option registers are built at start, and a refused attach stops the host (FDW-8314). The base declares them where it
+        // registers them (RegisterTenants, RegisterOrganizations), so a host that chose another option (the ETL host and the scheduler choose SingleTenant) is asked only for
+        // what that option registers. The collection asks after this option's Initialize below, because the organization provider's factory reads the tenant row through the
+        // domain that body has just attached the Sql implementation to (FDW-8391).
+
         // Why: forces the SqlTenantConfiguration singleton so the settings.SqlTenantProviderConfiguration
         // gateway read (and its loud failure on a missing row) happens in the post-Build
         // fail-fast phase, not lazily on the first request.
@@ -48,7 +53,7 @@ public sealed class SqlMultitenancyType : MultitenancyTypeBase<ISqlMultitenancyF
                 .Register(Name, services.GetRequiredService<ISqlTenantProviderImplementationConfigurationProvider>());
             if (!registered.IsSuccess) return registered.ToNewResult<IHost>();
 
-            _ = services.GetRequiredService<SqlTenantConfiguration>();
+            _ = services.GetRequiredService<SqlTenantConfigurationSource>().Current;
             return GenericResult<IHost>.Success(host);
         });
 
@@ -76,16 +81,18 @@ public sealed class SqlMultitenancyType : MultitenancyTypeBase<ISqlMultitenancyF
             // available); Initialize forces resolution in the post-Build fail-fast phase so a missing row
             // surfaces at startup, matching the sanctioned sync-over-async seam used by
             // ConfigurationGatewayDataStoreProvider.Initialize.
-            builder.Services.TryAddSingleton(ResolveTenantConfiguration);
+            // FDW-9172 (h925): the singleton holds the read, not the row, so resolving it (and every provider that takes its place from it) reads nothing; a host's container is
+            // resolved before the store is there (a composition test, the Endpoints phase mapping its routes). The row is read the first time it is asked for, a read that
+            // fails is not kept, and Initialize asks once so a host with no row stops at start. A value that needs the row (a scoped provider, a test) resolves it from the source.
+            builder.Services.TryAddSingleton(sp => new SqlTenantConfigurationSource(() => ResolveTenantConfiguration(sp)));
+            builder.Services.TryAddTransient(sp => sp.GetRequiredService<SqlTenantConfigurationSource>().Current);
 
-            builder.Services.AddScoped<ITenantProvider, SqlTenantProvider>();
+            // The tenants are a configuration domain, read and written by the same code on every host (FDW-9987); this option says where the rows are.
+            RegisterTenants(builder.Services, PlaceOfTenantTables, TablesOfTenants);
+            builder.Services.AddScoped<ITenantWriter, TenantWriter>();
+            builder.Services.AddScoped<IOrganizationWriter, OrganizationWriter>();
 
-            // Why beside the provider: the writes are the other half of the same tenants table (FDW-1578), and a tenant is read back
-            // through ITenantProvider before it is changed.
-            builder.Services.AddScoped<ITenantWriter, SqlTenantWriter>();
-            builder.Services.AddScoped<IOrganizationWriter, SqlOrganizationWriter>();
-
-            // Why beside the tenant tables: a feature is switched on for a tenant in the table SqlTenantProvider reads its features from
+            // Why beside the tenant tables: a feature is switched on for a tenant in the table TenantProvider reads its features from
             // (TenantFeaturesTableName), so the switches take the store, path and that table from SqlTenantConfiguration; the table of
             // the features a tenant switched on for its organizations sits beside it (FDW-1580).
             builder.Services.AddScoped<IFeatureEnablement>(sp =>
@@ -132,39 +139,8 @@ public sealed class SqlMultitenancyType : MultitenancyTypeBase<ISqlMultitenancyF
                 sp.GetRequiredService<IOrganizationScope>(),
                 sp.GetService<ILogger<RetentionKeeper>>()));
 
-            // Why: IOrganizationProvider reads tenant.Organization for org resolution and default-org
-            // lookup. Registered here (not in Authorization) because it belongs to the multitenancy
-            // domain and requires SqlTenantConfiguration for DataStore/path names.
-            builder.Services.TryAddScoped<IOrganizationProvider>(sp =>
-                new SqlOrganizationProvider(
-                    sp.GetRequiredService<IConfigurationGatewayProvider>(),
-                    sp.GetRequiredService<SqlTenantConfiguration>(),
-                    sp.GetService<ILogger<SqlOrganizationProvider>>()));
-
-            // Why: organizations are an FDW configuration domain (FDW-1010): tenant.Organization is the
-            // domain row and tenant.OrganizationConfiguration its implementation row, read on the same
-            // data store and schema as the other tenant tables, so both providers take their place from
-            // SqlTenantConfiguration -- the one SqlOrganizationProvider reads. GET /organizations lists
-            // the domain rows through the domain provider.
-            builder.Services.TryAddSingleton<IOrganizationImplementationConfigurationProvider>(sp =>
-            {
-                var tenant = sp.GetRequiredService<SqlTenantConfiguration>();
-                return new OrganizationImplementationConfigurationProvider(
-                    sp.GetRequiredService<ILogger<OrganizationImplementationConfigurationProvider>>(),
-                    sp.GetRequiredService<IConfigurationGatewayProvider>(),
-                    tenant.DataStoreName!, tenant.PathName!, "OrganizationConfiguration");
-            });
-            builder.Services.TryAddSingleton<OrganizationConfigurationProvider>(sp =>
-            {
-                var tenant = sp.GetRequiredService<SqlTenantConfiguration>();
-                var domain = new OrganizationConfigurationProvider(
-                    sp.GetRequiredService<ILogger<OrganizationConfigurationProvider>>(),
-                    sp.GetRequiredService<IConfigurationGatewayProvider>(),
-                    tenant.DataStoreName!, tenant.PathName!, "Organization");
-                domain.Register("Organization", sp.GetRequiredService<IOrganizationImplementationConfigurationProvider>());
-                return domain;
-            });
-            builder.Services.TryAddSingleton<IOrganizationConfigurationProvider>(sp => sp.GetRequiredService<OrganizationConfigurationProvider>());
+            // The organizations are a configuration domain, read and written by the same code on every host (FDW-9990); this option says where the rows are.
+            RegisterOrganizations(builder.Services, PlaceOfTenantTables);
             // TenantOrgAccessConfigurationProvider selects its own gateway now, so it takes the
             // gateway provider. Singleton — it holds no per-request state.
             builder.Services.TryAddSingleton<TenantOrgAccessConfigurationProvider>();
@@ -199,6 +175,21 @@ public sealed class SqlMultitenancyType : MultitenancyTypeBase<ISqlMultitenancyF
 
     /// <summary>Phase 2: register the always-on contexts plus the SQL-backed tenant/org/org-access providers.</summary>
 
+
+    // The store and schema the tenant tables live in, as the row states them; read when a row of an organization is first asked for (FDW-9172).
+    private static ConfigurationPlace PlaceOfTenantTables(IServiceProvider sp)
+    {
+        var tenant = sp.GetRequiredService<SqlTenantConfigurationSource>().Current;
+        return new ConfigurationPlace(tenant.DataStoreName!, tenant.PathName!);
+    }
+
+    // The tables that hold what a tenant has beside its own record, as the row states them; read when a tenant is first asked for.
+    private static TenantTables TablesOfTenants(IServiceProvider sp)
+    {
+        var tenant = sp.GetRequiredService<SqlTenantConfigurationSource>().Current;
+        return new TenantTables(
+            tenant.DataStoreName!, tenant.PathName!, tenant.TenantFeaturesTableName!, tenant.TenantRolesTableName!, tenant.UserTenantsTableName!);
+    }
 
     // Why: extracted from the Registration phase body — the ImplementationConfigurationProviderBase.Get() read is
     // blocked-on synchronously exactly once (forced by Initialize, the post-Build fail-fast phase; see

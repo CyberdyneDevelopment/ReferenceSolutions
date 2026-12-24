@@ -37,7 +37,8 @@ public sealed class TeamsNotificationServiceTests
         new(
             NullLogger<TeamsNotificationService>.Instance,
             CreateHttpClientFactory(handler).Object,
-            configuration);
+            configuration,
+            new AllowEveryAddress());
 
     private static NotificationRequest CreateRequest(string? recipient = "https://example.com/webhook") =>
         NotificationRequest.Create("Teams")

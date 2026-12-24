@@ -44,6 +44,9 @@ public sealed class EmptyBodyHostType
             displayName: "Empty Body",
             description: "The routes on this host whose requests may arrive without a body", defaultPathName: "hst", defaultContainerName: "HostEmptyBodyConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<EmptyBodyConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(

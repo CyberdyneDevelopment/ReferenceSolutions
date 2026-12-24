@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using Fdw.Services.Authentication.Abstractions.Methods;
 using Fdw.Services.Users;
 using Fdw.Services.Users.Endpoints;
 using Microsoft.Extensions.Logging;
@@ -15,10 +14,8 @@ public class CreateApiKeyEndpoint : CreateApiKeyEndpointBase
     /// <inheritdoc />
     public CreateApiKeyEndpoint(
         IUserConfigurationProvider userProvider,
-        IPersonalAccessTokenService tokenService,
-        IAgentKeyService agentKeyService,
         ILogger<CreateApiKeyEndpoint> logger)
-        : base(logger, userProvider, tokenService, agentKeyService)
+        : base(logger, userProvider)
     {
     }
 

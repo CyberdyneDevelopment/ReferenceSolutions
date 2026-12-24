@@ -21,7 +21,7 @@ internal static class UpstreamPassThrough
     /// <param name="response">The upstream response.</param>
     /// <param name="body">The upstream body, already read.</param>
     /// <param name="cancellationToken">A token to cancel the write.</param>
-    /// <returns>A task that completes when the body has been written.</returns>
+    /// <returns>A task that completes when the body, if there is one, has been written.</returns>
     internal static async Task Relay(
         HttpContext httpContext, HttpResponseMessage response, string body, CancellationToken cancellationToken = default)
     {
@@ -32,6 +32,9 @@ internal static class UpstreamPassThrough
         // Why StartAsync first: an empty upstream body writes nothing, and a response that has not
         // started would let the endpoint pipeline send its own default in place of the relayed status.
         await httpContext.Response.StartAsync(cancellationToken).ConfigureAwait(false);
-        await httpContext.Response.WriteAsync(body, cancellationToken).ConfigureAwait(false);
+
+        // Why an empty body is not written: Kestrel throws on any write to a 204 or 304, an empty one too (FDW-10109).
+        if (body.Length > 0)
+            await httpContext.Response.WriteAsync(body, cancellationToken).ConfigureAwait(false);
     }
 }

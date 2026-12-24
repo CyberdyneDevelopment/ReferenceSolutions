@@ -42,6 +42,9 @@ public sealed class ForwardedHeadersHostType
             displayName: "Forwarded Headers",
             description: "Which proxy networks this host trusts X-Forwarded-* from", defaultPathName: "hst", defaultContainerName: "HostForwardedHeadersConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<ForwardedHeadersConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(

@@ -2,8 +2,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Notifications.Abstractions;
+using Fdw.Services.Outbound;
+using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Web.RestEndpoints.Crud;
+using Fdw.Web.RestEndpoints.Security;
 using FdwReferenceNotifications.Webhook;
 using Microsoft.Extensions.Logging;
 
@@ -65,7 +69,22 @@ public class UpdateWebhookNotificationEndpoint : CrudUpdateEndpointBase<WebhookN
             return current.ToNewResult<WebhookNotificationDetail>();
         }
 
-        WebhookNotificationMapper.Apply(request, record);
+        // Only a platform administrator changes which secret the service sends; naming the stored one again keeps it as it was (FDW-9223).
+        var stated = SecretReferenceRoute.Admit(
+            request.Name, SecretReference.Of(record), record.SecretReferenceStatedBy, WebhookNotificationMapper.Reference(request),
+            User, Resolve<ISystemRoleConfiguration>(), Logger);
+        if (stated.IsFailure)
+        {
+            return stated.ToNewResult<WebhookNotificationDetail>();
+        }
+
+        var reachable = await WebhookNotificationMapper.Reachable(request, Resolve<IOutboundAddressPolicy>(), ct).ConfigureAwait(false);
+        if (reachable.IsFailure)
+        {
+            return reachable.ToNewResult<WebhookNotificationDetail>();
+        }
+
+        WebhookNotificationMapper.Apply(request, record, stated.Value);
         var saved = await _provider
             .Update(record, WebhookNotificationMapper.Domain, WebhookNotificationMapper.Implementation, request.Name, ct)
             .ConfigureAwait(false);

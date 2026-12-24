@@ -74,11 +74,10 @@ public sealed class SerilogLoggingType
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(ISerilogLoggingFactory), typeof(SerilogLoggingFactory), ServiceLifetime.Singleton));
 
-            // Why NullLogger and not ILoggerFactory: this provider is reachable from the AddSerilog
-            // callback below, which runs DURING logger construction. Asking the container for a
-            // logger here would re-enter that callback -- the cycle that leaves the host parked
-            // forever rather than throwing, because DI's StackGuard turns the recursion into
-            // cross-thread waits. Nothing inside logger construction may resolve a logger.
+            // Why NullLogger and not ILoggerFactory: this provider reads the logging system's own rows.
+            // Nothing in logger construction reads it today (see below); a callback that did must not
+            // resolve a logger here, because that re-enters the construction and the host waits on
+            // itself, with no exception and no log line.
             builder.Services.AddSingleton<ISerilogLoggingConfigurationProvider, SerilogLoggingConfigurationProvider>(sp => new SerilogLoggingConfigurationProvider(
                 NullLogger<SerilogLoggingConfigurationProvider>.Instance,
                 sp.GetRequiredService<IConfigurationGatewayProvider>(),
@@ -116,7 +115,11 @@ public sealed class SerilogLoggingType
             var row = services.GetRequiredService<ILoggingConfigurationProvider>()
                 .Get(DomainName).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
-            if (row.IsFailure || row.Value is null)
+            // Why Caused: a failed row read carries its own code and messages, which pass up under this message (FDW-8538).
+            if (row.IsFailure)
+                return GenericResult.Caused(row, SerilogLoggingLog.LoggingRowNotConfigured(log, DomainName)).ToNewResult<IHost>();
+
+            if (row.Value is null)
                 return GenericResult<IHost>.Failure(
                     SerilogLoggingLog.LoggingRowNotConfigured(log, DomainName));
 

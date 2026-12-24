@@ -55,16 +55,20 @@ public sealed class PostgreSqlSchemaDiscoverer : IPostgreSqlSchemaDiscoverer
         WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
         ORDER BY c.table_schema, c.table_name, c.ordinal_position";
 
+    // Why pg_constraint and not information_schema.table_constraints: PostgreSQL lists a constraint in the information_schema views only to
+    // a login that owns its table or holds a privilege on it other than SELECT, and answers a read-only login with no row and no error,
+    // which read as a table with no primary key (FDW-6309). pg_constraint is readable by every login, as the foreign key query below
+    // already relies on.
     private const string AllPrimaryKeysQuery = @"
-        SELECT tc.table_schema, tc.table_name, kcu.column_name, kcu.ordinal_position
-        FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu
-            ON tc.constraint_name = kcu.constraint_name
-            AND tc.table_schema = kcu.table_schema
-            AND tc.table_name = kcu.table_name
-        WHERE tc.constraint_type = 'PRIMARY KEY'
-            AND tc.table_schema NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-        ORDER BY tc.table_schema, tc.table_name, kcu.ordinal_position";
+        SELECT nsp.nspname AS table_schema, rel.relname AS table_name, att.attname AS column_name, k.ord AS ordinal_position
+        FROM pg_catalog.pg_constraint con
+        JOIN pg_catalog.pg_class rel ON con.conrelid = rel.oid
+        JOIN pg_catalog.pg_namespace nsp ON rel.relnamespace = nsp.oid
+        CROSS JOIN LATERAL unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
+        JOIN pg_catalog.pg_attribute att ON att.attrelid = rel.oid AND att.attnum = k.attnum
+        WHERE con.contype = 'p'
+            AND nsp.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+        ORDER BY nsp.nspname, rel.relname, k.ord";
 
     private const string AllIndexesQuery = @"
         SELECT
@@ -267,7 +271,7 @@ public sealed class PostgreSqlSchemaDiscoverer : IPostgreSqlSchemaDiscoverer
     }
 
     /// <inheritdoc/>
-    public async Task<IGenericResult<DiscoveredContainer>> DiscoverContainer(
+    public async Task<IGenericResult<DiscoveredContainer?>> DiscoverContainer(
         PostgreSqlConnection connection,
         string schemaName,
         string objectName,
@@ -278,8 +282,7 @@ public sealed class PostgreSqlSchemaDiscoverer : IPostgreSqlSchemaDiscoverer
             var connectResult = await connection.Connect(cancellationToken).ConfigureAwait(false);
             if (!connectResult.IsSuccess)
             {
-                return GenericResult<DiscoveredContainer>.Failure(
-                    PostgreSqlSchemaDiscoveryLog.ConnectionFailed(_logger, connectResult.CurrentMessage ?? "Unknown error"));
+                return connectResult.ToNewResult<DiscoveredContainer?>();
             }
 
             PostgreSqlSchemaDiscoveryLog.ContainerDiscoveryStarted(_logger, schemaName, objectName);
@@ -290,8 +293,9 @@ public sealed class PostgreSqlSchemaDiscoverer : IPostgreSqlSchemaDiscoverer
             var objectType = await GetObjectType(npgsqlConnection, schemaName, objectName, cancellationToken).ConfigureAwait(false);
             if (objectType == null)
             {
-                return GenericResult<DiscoveredContainer>.Failure(
-                    PostgreSqlSchemaDiscoveryLog.ContainerNotFound(_logger, schemaName, objectName));
+                // No such table that the login can see: a success that holds nothing, never a failure a caller must tell from a read that broke (FDW-7988).
+                PostgreSqlSchemaDiscoveryLog.ContainerNotFound(_logger, schemaName, objectName);
+                return GenericResult<DiscoveredContainer?>.Success(null);
             }
 
             // Discover columns
@@ -318,11 +322,13 @@ public sealed class PostgreSqlSchemaDiscoverer : IPostgreSqlSchemaDiscoverer
 
             PostgreSqlSchemaDiscoveryLog.ContainerDiscovered(_logger, objectType, schemaName, objectName, fields.Count);
 
-            return GenericResult<DiscoveredContainer>.Success(container);
+            return GenericResult<DiscoveredContainer?>.Success(container);
         }
         catch (Exception ex)
         {
-            return GenericResult<DiscoveredContainer>.Failure(
+            // A cancel is passed up as a cancel, never answered as a failed discovery (FDW-7988).
+            cancellationToken.ThrowIfCancellationRequested();
+            return GenericResult<DiscoveredContainer?>.Failure(
                 PostgreSqlSchemaDiscoveryLog.ContainerDiscoveryFailed(_logger, schemaName, objectName, ex.Message));
         }
     }

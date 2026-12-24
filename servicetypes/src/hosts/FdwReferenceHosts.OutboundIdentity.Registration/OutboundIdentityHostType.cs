@@ -46,6 +46,9 @@ public sealed class OutboundIdentityHostType
             displayName: "Outbound Identity",
             description: "The identity, audience and scopes this host authenticates with when it calls another service", defaultPathName: "hst", defaultContainerName: "HostOutboundIdentityConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<OutboundIdentityConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(

@@ -42,12 +42,40 @@
         "Name": "ServerConfiguration",
         "Implementation": "FileSystem",
         "Paths": []
-      },
+      }
+//#if (ConnectionType == "MsSql" || ConnectionType == "FileSystem")
+      ,
       {
         "Name": "PlatformConfiguration",
         "Implementation": "CONNECTION_TYPE",
-        "Paths": []
+        "Paths": [
+          {
+            "Name": "data",
+            "PathType": "DatabasePath",
+            "Containers": [
+              {
+                "Name": "CacheChangeToken",
+//#if (ConnectionType == "MsSql")
+                "TypeId": "Table",
+//#endif
+//#if (ConnectionType == "FileSystem")
+                "TypeId": "File",
+                "Format": "Json",
+//#endif
+                "Fields": [
+                  { "Name": "Tag", "Ordinal": 0, "DataType": "varchar", "IsNullable": false, "IsSystemProvided": false, "HasDefault": false },
+                  { "Name": "Token", "Ordinal": 1, "DataType": "uniqueidentifier", "IsNullable": false, "IsSystemProvided": false, "HasDefault": false },
+                  { "Name": "ChangedAt", "Ordinal": 2, "DataType": "datetimeoffset", "IsNullable": false, "IsSystemProvided": false, "HasDefault": false }
+                ],
+                "Keys": [
+                  { "Name": "PK_CacheChangeToken", "TypeId": "Physical", "KeyFields": [ { "Name": "Tag", "Ordinal": 0 } ] }
+                ]
+              }
+            ]
+          }
+        ]
       }
+//#endif
     ]
   }
 }

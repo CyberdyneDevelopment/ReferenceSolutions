@@ -68,7 +68,7 @@ public sealed class SqlPersonalAccessTokenService : IPersonalAccessTokenService,
 
     /// <inheritdoc />
     public async Task<IGenericResult<PersonalAccessTokenCreatedResult>> CreateToken(
-        Guid userId, string label, DateTime? expiresAt, CancellationToken cancellationToken = default)
+        Guid userId, string label, DateTime? expiresAt, bool statesAuthorizationDetails, CancellationToken cancellationToken = default)
     {
         var resolve = await Resolve(cancellationToken).ConfigureAwait(false);
         if (!resolve.IsSuccess || resolve.Value is null)
@@ -78,7 +78,9 @@ public sealed class SqlPersonalAccessTokenService : IPersonalAccessTokenService,
         // peppers and stores it, returning the new token id.
         var rawToken = _generator.Generate(_credentialPrefix!, _environment!);
         var createResult = await resolve.Value
-            .Create(userId, rawToken, _generator.ExtractPrefix(rawToken), label, expiresAt, _maxTokensPerUser, cancellationToken)
+            // Why statesAuthorizationDetails reaches the row (FDW-9649): a token that states details and has none stored is refused at validation,
+            // never read as a token that states none, which would carry its owner's whole grant.
+            .Create(userId, rawToken, _generator.ExtractPrefix(rawToken), label, expiresAt, _maxTokensPerUser, statesAuthorizationDetails, cancellationToken)
             .ConfigureAwait(false);
         if (!createResult.IsSuccess)
             return createResult.ToNewResult<PersonalAccessTokenCreatedResult>();
@@ -106,6 +108,23 @@ public sealed class SqlPersonalAccessTokenService : IPersonalAccessTokenService,
             return resolve.ToNewResult<PersonalAccessTokenValidationResult>();
 
         return await resolve.Value.Validate(rawToken, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IGenericResult<bool>> IsPersonalAccessToken(string rawToken, CancellationToken cancellationToken = default)
+    {
+        // Runs before the request has an authenticated principal, like ValidateToken.
+        using var scope = new SystemAuthenticationContextScope(_authContextAccessor);
+
+        var resolve = await Resolve(cancellationToken).ConfigureAwait(false);
+        if (!resolve.IsSuccess || resolve.Value is null)
+            return resolve.ToNewResult<bool>();
+
+        // The form every token is generated with, whatever prefix and environment it was minted under, because both are settings and a
+        // token outlives a change of either (FDW-8372). The agent segment is reserved to agent keys, so it is no part of this format.
+        return GenericResult<bool>.Success(
+            _generator.HasGeneratedForm(rawToken)
+            && !rawToken.StartsWith(_credentialPrefix + SqlAgentKeyService.KeyEnvironmentSegment + "_", StringComparison.Ordinal));
     }
 
     /// <inheritdoc />
@@ -176,7 +195,11 @@ public sealed class SqlPersonalAccessTokenService : IPersonalAccessTokenService,
             var vaultResult = await _vaultProvider
                 .Get(new DataVaultRequest(null, vaultName), cancellationToken)
                 .ConfigureAwait(false);
-            if (!vaultResult.IsSuccess || vaultResult.Value is null)
+            // Why Caused: a failed lookup carries the vault's own code and messages, which pass up under this service's resolve message (FDW-8491).
+            if (!vaultResult.IsSuccess)
+                return GenericResult.Caused(vaultResult, PersonalAccessTokenLog.VaultResolveFailed(_logger, vaultName!)).ToNewResult<IPatVault>();
+
+            if (vaultResult.Value is null)
                 return GenericResult<IPatVault>.Failure(PersonalAccessTokenLog.VaultResolveFailed(_logger, vaultName!));
 
             if (vaultResult.Value is not IPatVault patVault)
@@ -204,7 +227,12 @@ public sealed class SqlPersonalAccessTokenService : IPersonalAccessTokenService,
                 CredentialServiceLog.CredentialServiceNameMissing(_logger));
 
         var headerResult = await _configProvider.Get(name!, cancellationToken).ConfigureAwait(false);
-        if (!headerResult.IsSuccess || headerResult.Value is null)
+        // Why Caused: a failed configuration read carries its own code and messages, which pass up under this message (FDW-8538).
+        if (!headerResult.IsSuccess)
+            return GenericResult.Caused(headerResult, CredentialServiceLog.CredentialServiceResolveFailed(_logger, name!))
+                .ToNewResult<SqlCredentialServiceConfiguration>();
+
+        if (headerResult.Value is null)
             return GenericResult<SqlCredentialServiceConfiguration>.Failure(
                 CredentialServiceLog.CredentialServiceResolveFailed(_logger, name!));
 

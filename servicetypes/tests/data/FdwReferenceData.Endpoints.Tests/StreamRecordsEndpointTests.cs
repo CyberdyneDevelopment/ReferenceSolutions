@@ -6,6 +6,7 @@ namespace FdwReferenceData.Endpoints.Tests;
 /// mistakable for a complete one.
 /// </summary>
 [Trait("Category", "CoreFramework")]
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class StreamRecordsEndpointTests : IAsyncLifetime
 {
     private StreamingHost _host = null!;
@@ -94,6 +95,50 @@ public sealed class StreamRecordsEndpointTests : IAsyncLifetime
         // the failure's own -- a refusal is a 400 naming its code -- not a 500 for whatever went wrong.
         response.StatusCode.ShouldBe(400);
         response.Body.ShouldContain(PacedStreamEndpoint.RefusalCode);
+    }
+
+    [Fact]
+    public async Task AFormatChoiceTheRequestLeavesOutIs400NamingItNot500()
+    {
+        var response = await _host.Get("/paced/export?rows=2&format=Json&omit=SkipValidation", "*/*", TestContext.Current.CancellationToken);
+
+        // FDW-4983: the choices are the caller's request, so a missing one is a refusal naming it, not 500 ABSTRACTIONS2-91003 with no detail.
+        response.StatusCode.ShouldBe(400);
+        response.Body.ShouldContain("DATAENDPOINTS-20002");
+        response.Body.ShouldContain("SkipValidation");
+        response.Header("Content-Disposition").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AFormatChoiceTheRequestStatesUnusablyIs400WithItsOwnCode()
+    {
+        var response = await _host.Get("/paced/export?rows=2&format=Json&unusable=SkipValidation", "*/*", TestContext.Current.CancellationToken);
+
+        // FDW-4983 (DR-9586): one coded refusal per reason; a choice stated as a value it cannot take is not one left out.
+        response.StatusCode.ShouldBe(400);
+        response.Body.ShouldContain("DATAENDPOINTS-20003");
+        response.Body.ShouldContain("SkipValidation");
+    }
+
+    [Fact]
+    public async Task ARefusedFirstPageAnswersItsOwnStatusNotATruncated200()
+    {
+        var response = await _host.Get("/paced/export?rows=3&refuseFirst=true", "text/csv", TestContext.Current.CancellationToken);
+
+        // FDW-4983: nothing is written before the first record, so a read refused on its first page still answers with its own status.
+        response.StatusCode.ShouldBe(400);
+        response.Body.ShouldContain(PacedStreamEndpoint.FirstPageRefusalCode);
+        response.ConnectionReset.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AnOpenThatThrowsAnswersACodedFailure()
+    {
+        var response = await _host.Get("/paced/export?rows=2&throw=true", "text/csv", TestContext.Current.CancellationToken);
+
+        // FDW-4983: an exception while opening is the endpoint's own failure, answered with its code, never a bare 500.
+        response.StatusCode.ShouldBe(500);
+        response.Body.ShouldContain("DATAENDPOINTS-91202");
     }
 
     [Fact]

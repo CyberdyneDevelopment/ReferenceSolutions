@@ -1,11 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
 using Fdw.Web.RestEndpoints.ErrorMapping;
-using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -28,15 +27,15 @@ namespace FdwReferenceProxy.Endpoints;
 [ExcludeFromCodeCoverage]
 public sealed class GetPipelinesProxyEndpoint : EndpointWithoutRequest
 {
-    private readonly IHttpClientFactory _factory;
+    private readonly IPipelineJobClientProvider _jobClients;
     private readonly ILogger<GetPipelinesProxyEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="GetPipelinesProxyEndpoint"/> class.</summary>
-    /// <param name="factory">The HTTP client factory that reaches the ETL server.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger for this endpoint.</param>
-    public GetPipelinesProxyEndpoint(IHttpClientFactory factory, ILogger<GetPipelinesProxyEndpoint> logger)
+    public GetPipelinesProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<GetPipelinesProxyEndpoint> logger)
     {
-        _factory = factory;
+        _jobClients = jobClients;
         _logger = logger;
     }
 
@@ -56,13 +55,13 @@ public sealed class GetPipelinesProxyEndpoint : EndpointWithoutRequest
     /// <inheritdoc/>
     public override async Task HandleAsync(CancellationToken ct)
     {
-        // 502, not an empty list: a proxy that cannot reach its upstream has not learned that there
+        // A coded failure, not an empty list: a proxy that cannot reach its upstream has not learned that there
         // are no pipelines. The console renders those two differently and cannot tell them apart
         // from a 200 with nothing in it.
-        var relayed = await EtlGetForwarder.Forward(HttpContext, _factory, _logger, "pipelines", ct).ConfigureAwait(false);
-        if (relayed)
-            return;
-
-        await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceProxyAnswerLog.GetPipelinesProxyFailedToProxyRequestTo(_logger)), HttpContext)).ConfigureAwait(false);
+        var relayed = await EtlGetForwarder.Forward(HttpContext, _jobClients, _logger, "pipelines", FdwReferenceProxyAnswerLog.GetPipelinesProxyFailedToProxyRequestTo, ct).ConfigureAwait(false);
+        if (!relayed.IsSuccess)
+        {
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(relayed, HttpContext)).ConfigureAwait(false);
+        }
     }
 }

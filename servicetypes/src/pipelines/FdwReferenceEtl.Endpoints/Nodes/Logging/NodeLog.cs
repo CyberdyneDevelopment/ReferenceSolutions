@@ -11,6 +11,7 @@ namespace FdwReferenceEtl.Endpoints.Nodes.Logging;
 /// EventId range: 9230-9259
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class NodeLog
 {
     // ═══════════════════════════════════════════════════════════════════════════
@@ -97,26 +98,26 @@ public static partial class NodeLog
     public static partial IGenericMessage NodeDeleteFailed(ILogger logger, Guid nodeId, string? message);
 
     /// <summary>Logs that The result read answered a success and no value.</summary>
-    [MessageLogging(EventId = 90001, Level = LogLevel.Error, Message = "The result read answered a success and no value", ClientMessage = "The result could not be read")]
+    [MessageLogging(EventId = 90001, Level = LogLevel.Error, Message = "The result read answered a success and no value", ClientMessage = "The result could not be read", TypeCode = new[] { 'N', 'O', 'D', 'E' })]
     public static partial IGenericMessage ListRootOrchestrationNodesResultReturnedNothing(ILogger logger);
 
     /// <summary>Logs that Orchestration node was not found, or is not visible to the caller.</summary>
-    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Orchestration node was not found, or is not visible to the caller", ClientMessage = "Orchestration node was not found")]
+    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Orchestration node was not found, or is not visible to the caller", ClientMessage = "Orchestration node was not found", TypeCode = new[] { 'N', 'O', 'D', 'E' })]
     public static partial IGenericMessage UpdateOrchestrationNodeOrchestrationnodeNotFound(ILogger logger);
 
     /// <summary>Logs that Orchestration node was not found, or is not visible to the caller.</summary>
-    [MessageLogging(EventId = 30002, Level = LogLevel.Warning, Message = "Orchestration node was not found, or is not visible to the caller", ClientMessage = "Orchestration node was not found")]
+    [MessageLogging(EventId = 30002, Level = LogLevel.Warning, Message = "Orchestration node was not found, or is not visible to the caller", ClientMessage = "Orchestration node was not found", TypeCode = new[] { 'N', 'O', 'D', 'E' })]
     public static partial IGenericMessage GetOrchestrationNodeOrchestrationnodeNotFound(ILogger logger);
 
     /// <summary>Logs that Orchestration node was not found, or is not visible to the caller.</summary>
-    [MessageLogging(EventId = 30003, Level = LogLevel.Warning, Message = "Orchestration node was not found, or is not visible to the caller", ClientMessage = "Orchestration node was not found")]
+    [MessageLogging(EventId = 30003, Level = LogLevel.Warning, Message = "Orchestration node was not found, or is not visible to the caller", ClientMessage = "Orchestration node was not found", TypeCode = new[] { 'N', 'O', 'D', 'E' })]
     public static partial IGenericMessage DeleteOrchestrationNodeNotFound(ILogger logger);
 
     /// <summary>Logs that Node nodeId resolved to a configuration that is not an orchestration node.</summary>
-    [MessageLogging(EventId = 90002, Level = LogLevel.Error, Message = "Node {nodeId} resolved to a configuration that is not an orchestration node", ClientMessage = "The node is not an orchestration node")]
+    [MessageLogging(EventId = 90002, Level = LogLevel.Error, Message = "Node {nodeId} resolved to a configuration that is not an orchestration node", ClientMessage = "The node is not an orchestration node", TypeCode = new[] { 'N', 'O', 'D', 'E' })]
     public static partial IGenericMessage GetNodeResolvedToOtherType(ILogger logger, Guid nodeId);
 
     /// <summary>Logs that Node nodeId resolved to a configuration that is not an orchestration node.</summary>
-    [MessageLogging(EventId = 90003, Level = LogLevel.Error, Message = "Node {nodeId} resolved to a configuration that is not an orchestration node", ClientMessage = "The node is not an orchestration node")]
+    [MessageLogging(EventId = 90003, Level = LogLevel.Error, Message = "Node {nodeId} resolved to a configuration that is not an orchestration node", ClientMessage = "The node is not an orchestration node", TypeCode = new[] { 'N', 'O', 'D', 'E' })]
     public static partial IGenericMessage UpdateNodeResolvedToOtherType(ILogger logger, Guid nodeId);
 }

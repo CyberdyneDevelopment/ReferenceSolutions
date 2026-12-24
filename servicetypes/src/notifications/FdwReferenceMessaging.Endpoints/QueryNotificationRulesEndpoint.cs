@@ -26,7 +26,9 @@ public class QueryNotificationRulesEndpoint : QueryNotificationRulesEndpointBase
     [
         new("id", "Id", typeof(Guid)),
         new("name", "Name", typeof(string)),
-        new("description", "Description", typeof(string)),
+        // Filled, not a column: a rule's description is kept in the descriptions table in the caller's language (FDW-7203); asked for, it is the text the notification
+        // rule provider filled for the page; a filter on it is answered over the descriptions table in the same query (FDW-8148); a sort on it is refused (FDW-6273).
+        QueryableField.Description<NotificationRuleDomainConfiguration>("description", nameof(NotificationRuleDomainConfiguration.Description), rule => rule.Description),
         new("isEnabled", "IsEnabled", typeof(bool)),
         new("notificationServiceType", "NotificationServiceType", typeof(string)),
         new("notificationServiceName", "NotificationServiceName", typeof(string)),

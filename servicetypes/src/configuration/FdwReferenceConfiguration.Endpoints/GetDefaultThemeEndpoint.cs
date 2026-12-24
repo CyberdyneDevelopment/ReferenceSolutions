@@ -2,6 +2,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Results;
+using Fdw.Services.Descriptions.Abstractions;
 using Fdw.UI.Themes;
 using Fdw.UI.Themes.Clients.Models;
 using Fdw.UI.Themes.Configuration;
@@ -20,17 +21,20 @@ public class GetDefaultThemeEndpoint : GetDefaultThemeEndpointBase<ThemeConfigur
 {
     private readonly ILogger<GetDefaultThemeEndpoint> _logger;
     private readonly IThemeConfigurationProvider _provider;
+    private readonly IDescriptionReader _reader;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GetDefaultThemeEndpoint"/> class.
     /// </summary>
     public GetDefaultThemeEndpoint(
         ILogger<GetDefaultThemeEndpoint> logger,
-        IThemeConfigurationProvider provider)
+        IThemeConfigurationProvider provider,
+        IDescriptionReader reader)
         : base(logger)
     {
         _logger = logger ?? NullLogger<GetDefaultThemeEndpoint>.Instance;
         _provider = provider;
+        _reader = reader;
     }
 
     /// <inheritdoc/>
@@ -50,8 +54,20 @@ public class GetDefaultThemeEndpoint : GetDefaultThemeEndpointBase<ThemeConfigur
         ThemeLog.GettingDefaultTheme(_logger);
 
         var found = await _provider.GetDefault(ct).ConfigureAwait(false);
-        return found.IsSuccess && found.Value is { } managed
-            ? GenericResult<ThemeConfiguration>.Success(managed.ToDto())
-            : found.ToNewResult<ThemeConfiguration>();
+        if (!found.IsSuccess || found.Value is not { } managed)
+        {
+            return found.ToNewResult<ThemeConfiguration>();
+        }
+
+        var mapped = managed.ToDto(_logger);
+        if (mapped.IsFailure || mapped.Value is not { } dto)
+        {
+            return mapped;
+        }
+
+        // The provider never fills a description on load; one read answers this theme, and a read that fails fails the route (no text stands in).
+        var filled = await _reader.Fill<ThemeConfiguration>(
+            ThemeDescriptionType.OptionName, DescriptionTextSubType.OptionName, [dto], item => item.Id, (item, text) => item.Description = text, ct).ConfigureAwait(false);
+        return filled.IsFailure ? filled.ToNewResult<ThemeConfiguration>() : mapped;
     }
 }

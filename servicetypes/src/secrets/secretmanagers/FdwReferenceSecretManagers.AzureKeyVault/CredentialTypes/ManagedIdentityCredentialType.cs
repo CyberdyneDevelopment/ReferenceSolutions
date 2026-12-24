@@ -19,6 +19,10 @@ public sealed class ManagedIdentityCredentialType : AzureCredentialTypeBase
     public ManagedIdentityCredentialType() : base("ManagedIdentity") { }
 
     /// <inheritdoc/>
+    /// <remarks>Its errors are Azure's own, such as an expired client secret, which an operator needs to read (FDW-8599).</remarks>
+    public override bool ErrorTextCanBeShown => true;
+
+    /// <inheritdoc/>
     public override TokenCredential Create(AzureKeyVaultConfiguration config)
     {
         if (!string.IsNullOrWhiteSpace(config.ManagedIdentityId))

@@ -10,9 +10,12 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\notifications\FdwReferenceMessaging.Endpoints\FdwReferenceMessaging.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\notifications\FdwReferenceNotifications.Webhook.Registration\FdwReferenceNotifications.Webhook.Registration.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <!-- Why: the generic notification create picks its type from NotificationServiceTypes; the generator registers the Webhook type this project references, as an entry-point app does (FDW-9223). -->
+    <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
   <PropertyGroup>
     <Include>[FdwReferenceMessaging.Endpoints]*</Include>

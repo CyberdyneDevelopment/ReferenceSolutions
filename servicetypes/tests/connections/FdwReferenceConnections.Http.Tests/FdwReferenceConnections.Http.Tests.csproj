@@ -13,10 +13,17 @@
     <!-- Why: xunit.v3.common transitively pins Microsoft.Bcl.AsyncInterfaces 6.0.0
          (minimum bound), conflicting with the 10.0.x demanded by the FDW chain.
          A direct reference here promotes it to primary so the central pin wins. -->
+    <PackageReference Include="Fdw.Services.Data" />
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.Http\FdwReferenceConnections.Http.csproj" />
     <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.Http.Registration\FdwReferenceConnections.Http.Registration.csproj" />
+    <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Why: the scenarios in Features/ run in this process; the settings file is copied beside the test binary. -->
+    <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

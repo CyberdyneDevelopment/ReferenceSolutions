@@ -8,6 +8,7 @@ using Fdw.Data;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Connections.Http.Abstractions;
+using Fdw.Services.Connections.Http.Abstractions.Results;
 using Fdw.Services.Connections.Http.Protocols;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -576,9 +577,10 @@ public class GraphQLProtocolBaseTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Api")]
-    public void GetOperationNameWithUnknownCommandTypeReturnsNull()
+    public void GetOperationNameWithUnknownCommandTypeIsADefectOfTheCaller()
     {
-        // Arrange
+        // Arrange: a command type outside HttpCommandVerbs has no operation to name. Translate refuses it first (see
+        // BuildGraphQLQueryWithUnknownCommandTypeIsRefusedAsCommandTypeUnsupported), so asking directly is a defect of the caller and fails loud (FDW-4403).
         var command = new Mock<IDataCommand>();
         command.Setup(c => c.Metadata).Returns(new Dictionary<string, object>());
         command.Setup(c => c.CommandType).Returns("CustomCommand");
@@ -587,10 +589,12 @@ public class GraphQLProtocolBaseTests
         container.Setup(c => c.Name).Returns("Data");
 
         // Act
-        var result = _protocol.GetOperationName(command.Object, container.Object, _context);
+        var thrown = Should.Throw<InvalidOperationException>(
+            () => _protocol.GetOperationName(command.Object, container.Object, _context));
 
         // Assert
-        result.ShouldBeNull();
+        thrown.Message.ShouldContain("TestGraphQL");
+        thrown.Message.ShouldContain("CustomCommand");
     }
 
     #endregion
@@ -968,9 +972,9 @@ public class GraphQLProtocolBaseTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Api")]
-    public async Task BuildGraphQLQueryWithUnknownCommandTypeBuildsQuery()
+    public async Task BuildGraphQLQueryWithUnknownCommandTypeIsRefusedAsCommandTypeUnsupported()
     {
-        // Arrange
+        // Arrange: a command type outside HttpCommandVerbs is no longer sent as a query (FDW-4403); it is refused with its own code.
         var command = new Mock<IDataCommand>();
         command.Setup(c => c.Metadata).Returns(new Dictionary<string, object>());
         command.Setup(c => c.CommandType).Returns("Custom");
@@ -983,8 +987,9 @@ public class GraphQLProtocolBaseTests
         var result = await _protocol.BuildGraphQLQuery(command.Object, container.Object, _context, CancellationToken.None);
 
         // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("query");
+        result.IsSuccess.ShouldBeFalse();
+        result.Messages.ShouldContain(
+            message => string.Equals(message.Code, HttpResultCodes.ByName("CommandTypeUnsupported").Code, StringComparison.Ordinal));
     }
 
     #endregion

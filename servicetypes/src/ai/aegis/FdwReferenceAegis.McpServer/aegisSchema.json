@@ -17,7 +17,7 @@
         "Name": "synthetic-echo",
         "Implementation": "Http",
         "Configuration": {
-          "BaseUrl": "http://localhost:5299"
+          "BaseUrl": "http://<local-address>"
         }
       }
     ],
@@ -28,12 +28,11 @@
         "Paths": [
           {
             "Name": "aegis",
-            "Path": "aegis",
             "PathType": "DatabasePath",
             "Containers": [
               {
                 "Name": "AegisCommand",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -78,6 +77,7 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "397A06B7-A171-F69E-BE90-A06F7745D2AF",
                     "Name": "PK_AegisCommand",
                     "TypeId": "Physical",
                     "KeyFields": [
@@ -88,6 +88,7 @@
                     ]
                   },
                   {
+                    "Id": "A97BB0EA-EFB9-D1FD-8553-5DEDD517E1C7",
                     "Name": "PK_AegisCommand_Logical",
                     "TypeId": "Logical",
                     "KeyFields": [
@@ -101,7 +102,7 @@
               },
               {
                 "Name": "PreApprovedCommandConfiguration",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -146,6 +147,7 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "D60D9E56-43F1-4E22-1FD3-3A1E2803486B",
                     "Name": "PK_PreApprovedCommandConfiguration",
                     "TypeId": "Physical",
                     "KeyFields": [
@@ -156,22 +158,22 @@
                     ]
                   },
                   {
+                    "Id": "A784B255-DD20-E587-1F87-BEA620E392AB",
                     "Name": "FK_PreApprovedCommandConfiguration_AegisCommand",
                     "TypeId": "Foreign",
+                    "ReferencedKeyId": "397A06B7-A171-F69E-BE90-A06F7745D2AF",
                     "KeyFields": [
                       {
                         "Name": "AegisCommandRowId",
                         "Ordinal": 0
                       }
-                    ],
-                    "ReferencedContainerName": "AegisCommand",
-                    "ReferencedKeyName": "PK_AegisCommand"
+                    ]
                   }
                 ]
               },
               {
                 "Name": "AdHocCommandConfiguration",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -221,6 +223,7 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "07E439F9-8385-28B6-3CEE-DC3BDFAE19DB",
                     "Name": "PK_AdHocCommandConfiguration",
                     "TypeId": "Physical",
                     "KeyFields": [
@@ -231,22 +234,22 @@
                     ]
                   },
                   {
+                    "Id": "7E64E49B-8C08-8712-BB8F-B965EDAE9844",
                     "Name": "FK_AdHocCommandConfiguration_AegisCommand",
                     "TypeId": "Foreign",
+                    "ReferencedKeyId": "397A06B7-A171-F69E-BE90-A06F7745D2AF",
                     "KeyFields": [
                       {
                         "Name": "AegisCommandRowId",
                         "Ordinal": 0
                       }
-                    ],
-                    "ReferencedContainerName": "AegisCommand",
-                    "ReferencedKeyName": "PK_AegisCommand"
+                    ]
                   }
                 ]
               },
               {
                 "Name": "ParameterAllowEntryConfiguration",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -291,6 +294,7 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "B944FA5D-8016-FA80-6450-ADA187016F91",
                     "Name": "PK_ParameterAllowEntryConfiguration",
                     "TypeId": "Physical",
                     "KeyFields": [
@@ -301,6 +305,7 @@
                     ]
                   },
                   {
+                    "Id": "62229360-4D87-2082-DBDA-CEA68A2DE779",
                     "Name": "PK_ParameterAllowEntryConfiguration_Logical",
                     "TypeId": "Logical",
                     "KeyFields": [
@@ -311,22 +316,22 @@
                     ]
                   },
                   {
+                    "Id": "9ECD1BD3-2473-3F05-33F3-63BAC386DA0E",
                     "Name": "FK_ParameterAllowEntryConfiguration_PreApprovedCommandConfiguration",
                     "TypeId": "Foreign",
+                    "ReferencedKeyId": "D60D9E56-43F1-4E22-1FD3-3A1E2803486B",
                     "KeyFields": [
                       {
                         "Name": "PreApprovedCommandConfigurationRowId",
                         "Ordinal": 0
                       }
-                    ],
-                    "ReferencedContainerName": "PreApprovedCommandConfiguration",
-                    "ReferencedKeyName": "PK_PreApprovedCommandConfiguration"
+                    ]
                   }
                 ]
               },
               {
                 "Name": "PermittedValueConfiguration",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -361,6 +366,7 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "E2281EEB-0C58-6214-C725-CBBE1FF1DC2C",
                     "Name": "PK_PermittedValueConfiguration",
                     "TypeId": "Physical",
                     "KeyFields": [
@@ -371,16 +377,16 @@
                     ]
                   },
                   {
+                    "Id": "8E5FE13E-E82B-A116-3812-AE6F2ABB7215",
                     "Name": "FK_PermittedValueConfiguration_ParameterAllowEntryConfiguration",
                     "TypeId": "Foreign",
+                    "ReferencedKeyId": "B944FA5D-8016-FA80-6450-ADA187016F91",
                     "KeyFields": [
                       {
                         "Name": "ParameterAllowEntryConfigurationRowId",
                         "Ordinal": 0
                       }
-                    ],
-                    "ReferencedContainerName": "ParameterAllowEntryConfiguration",
-                    "ReferencedKeyName": "PK_ParameterAllowEntryConfiguration"
+                    ]
                   }
                 ]
               }
@@ -388,12 +394,11 @@
           },
           {
             "Name": "sec",
-            "Path": "sec",
             "PathType": "DatabasePath",
             "Containers": [
               {
                 "Name": "SecretManager",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -438,6 +443,7 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "9595C70E-1E23-35FF-1E8E-FD2344681C81",
                     "Name": "PK_SecretManager",
                     "TypeId": "Physical",
                     "KeyFields": [
@@ -448,6 +454,7 @@
                     ]
                   },
                   {
+                    "Id": "146F1C82-3583-93A1-CD8D-5F2016B50374",
                     "Name": "PK_SecretManager_Logical",
                     "TypeId": "Logical",
                     "KeyFields": [
@@ -461,7 +468,7 @@
               },
               {
                 "Name": "EnvironmentVariableSecretManagerConfiguration",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -521,6 +528,7 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "CEED1358-39A0-51AD-03FC-14134566B962",
                     "Name": "PK_EnvironmentVariableSecretManagerConfiguration",
                     "TypeId": "Physical",
                     "KeyFields": [
@@ -531,16 +539,182 @@
                     ]
                   },
                   {
+                    "Id": "39B054DE-98B6-AF6F-0804-3918FFF8D32A",
                     "Name": "FK_EnvironmentVariableSecretManagerConfiguration_SecretManager",
                     "TypeId": "Foreign",
+                    "ReferencedKeyId": "9595C70E-1E23-35FF-1E8E-FD2344681C81",
                     "KeyFields": [
                       {
                         "Name": "SecretManagerRowId",
                         "Ordinal": 0
                       }
-                    ],
-                    "ReferencedContainerName": "SecretManager",
-                    "ReferencedKeyName": "PK_SecretManager"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "catalog",
+            "PathType": "DatabasePath",
+            "Containers": [
+              {
+                "Name": "Description",
+                "TypeId": "File",
+                "Format": "Json",
+                "ContinueOnError": true,
+                "PropertyNameCaseInsensitive": true,
+                "FlattenNestedObjects": false,
+                "SkipValidation": false,
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 1,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 2,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 3,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "Domain",
+                    "Ordinal": 4,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "Implementation",
+                    "Ordinal": 5,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "DescriptionType",
+                    "Ordinal": 6,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "DescriptionSubType",
+                    "Ordinal": 7,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "ThingId",
+                    "Ordinal": 8,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "Language",
+                    "Ordinal": 9,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "Ordinal",
+                    "Ordinal": 10,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "ThingName",
+                    "Ordinal": 11,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "OwnerName",
+                    "Ordinal": 12,
+                    "IsNullable": true
+                  },
+                  {
+                    "Name": "OwnerId",
+                    "Ordinal": 13,
+                    "IsNullable": true
+                  },
+                  {
+                    "Name": "Text",
+                    "Ordinal": 14,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 15,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 16,
+                    "IsNullable": true
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 17,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 18,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 19,
+                    "IsNullable": true
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 20,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 21,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 22,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 23,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 24,
+                    "IsNullable": false
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 25,
+                    "IsNullable": false
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "05AC9C7F-FF5E-F135-42AE-9DACE9D92C65",
+                    "Name": "PK_Description",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "74C85A0F-2F07-FCD8-7741-F49895ABEDEE",
+                    "Name": "PK_Description_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
                   }
                 ]
               }

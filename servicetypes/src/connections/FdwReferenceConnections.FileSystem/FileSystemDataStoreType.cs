@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Collections.Attributes;
 using Fdw.Services.Data.Abstractions;
@@ -52,6 +53,14 @@ public sealed class FileSystemDataStoreType
     // Why: the builder composes {DataPath folder}/{container name}{format.CanonicalFileExtension}, so a container
     // named with its format's extension is looked up with the extension twice and is never found (FDW-1324).
     public override bool AddressesContainersAsFiles => true;
+
+    /// <inheritdoc />
+    // Why: a file store holds File containers only (FDW-6428).
+    public override IReadOnlyList<string> ContainerTypeNames => ["File"];
+
+    /// <inheritdoc />
+    // Why: a file store is a real store, never a plan only (FDW-8723).
+    public override bool IsAbstract => false;
 
 
 }

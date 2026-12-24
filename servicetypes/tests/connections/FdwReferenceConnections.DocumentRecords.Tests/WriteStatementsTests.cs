@@ -100,11 +100,59 @@ public sealed class WriteStatementsTests
     [Trait("Category", "DataIntegrity")]
     public void AReminderIsRecordedOnlyWhenItsIdIsNew()
     {
-        var entry = new ReminderEntryRow(DocumentRecordsTestFixture.NewId(), DocumentRecordsTestFixture.NewId(), DateTimeOffset.UtcNow, "records@example.com");
+        var entry = new ReminderEntryRow(
+            DocumentRecordsTestFixture.NewId(), DocumentRecordsTestFixture.NewId(), null, DocumentRecordsTestFixture.NewId(), "Permit due", "First", "Email",
+            ["records@example.com", "lead@example.com"], DateTimeOffset.UtcNow, true, null);
 
         var statements = WriteStatements.RecordReminder(Organization, entry);
 
         statements.Select(statement => statement.Name).ShouldBe(["FindRequirement", "RecordReminder"]);
-        statements[1].Text.ShouldContain("WHERE NOT EXISTS (SELECT 1 FROM doc.ReminderEntry WHERE Id = @Id)");
+        statements[1].Text.ShouldContain("IF NOT EXISTS (SELECT 1 FROM doc.ReminderEntry WHERE OrganizationId = @OrganizationId AND Id = @Id)");
+        statements[1].Text.ShouldContain("INSERT INTO doc.ReminderRecipient (OrganizationId, ReminderEntryId, Position, Recipient)");
+        statements[1].Text.ShouldContain("(@OrganizationId, @Id, 0, @Recipient0), (@OrganizationId, @Id, 1, @Recipient1)");
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public void AMoveSavesTheRequirementThenAppendsTheEventInTheSameUnit()
+    {
+        var requirement = new RecordRequirementRow(DocumentRecordsTestFixture.NewId(), DocumentRecordsTestFixture.NewId(), "Permit", null, DocumentRecordsTestFixture.NewId(), "Held", null);
+        var step = new RequirementEventRow(DocumentRecordsTestFixture.NewId(), requirement.Id, "Held", DateTimeOffset.UtcNow, "Pat", null, "waiting on the permit office");
+
+        var statements = WriteStatements.MoveRequirement(Organization, requirement, step);
+
+        statements.Select(statement => statement.Name).ShouldBe(["FindRecord", "SaveRecordRequirement", "RecordRequirementEvent"]);
+        statements[1].Text.ShouldContain("RuleId = @RuleId, Status = @Status, DueDate = @DueDate");
+        statements[2].Text.ShouldContain("INSERT INTO doc.RequirementEvent (Id, OrganizationId, RequirementId, Outcome, At, [By], ByUserId, Comment)");
+        statements[2].Text.ShouldContain("WHERE NOT EXISTS (SELECT 1 FROM doc.RequirementEvent WHERE OrganizationId = @OrganizationId AND Id = @Id)");
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public void AnEventFindsItsRequirementBeforeItIsRecorded()
+    {
+        var step = new RequirementEventRow(DocumentRecordsTestFixture.NewId(), DocumentRecordsTestFixture.NewId(), "Approved", DateTimeOffset.UtcNow, "Pat", null, null);
+
+        var statements = WriteStatements.RecordRequirementEvent(Organization, step);
+
+        statements.Select(statement => statement.Name).ShouldBe(["FindRequirement", "RecordRequirementEvent"]);
+        statements[0].MustFindId.ShouldBe(step.RequirementId);
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public void AReminderAboutADocumentFindsTheDocumentFirst()
+    {
+        var document = DocumentRecordsTestFixture.NewId();
+        var entry = new ReminderEntryRow(
+            DocumentRecordsTestFixture.NewId(), null, document, null, "Review due", "First", "Email", ["records@example.com"], DateTimeOffset.UtcNow, false, "bounced");
+
+        var statements = WriteStatements.RecordReminder(Organization, entry);
+
+        statements.Select(statement => statement.Name).ShouldBe(["FindDocument", "RecordReminder"]);
+        statements[0].MustFindId.ShouldBe(document);
     }
 }

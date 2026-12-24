@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using FastEndpoints;
 using FluentValidation;
 using Fdw.Services.Data.Endpoints;
+using Fdw.Services.Data.Abstractions;
 
 namespace FdwReferenceDataStores.Endpoints;
 
@@ -22,8 +23,14 @@ public sealed class CreateDataStoreRequestValidator : Validator<CreateDataStoreR
             .MinimumLength(3).WithMessage("Name must be at least 3 characters")
             .MaximumLength(128).WithMessage("Name must not exceed 128 characters");
 
+        // An abstract data store (FDW-8723) is created with no connection: the route refuses one stated with it, by name. Every other store needs one.
+        When(x => !(x.StoreType is { } storeType && DataStoreTypes.ByName(storeType).IsAbstract), () =>
+        {
+            RuleFor(x => x.ConnectionName)
+                .NotEmpty().WithMessage("ConnectionName is required");
+        });
+
         RuleFor(x => x.ConnectionName)
-            .NotEmpty().WithMessage("ConnectionName is required")
             .MaximumLength(128).WithMessage("ConnectionName must not exceed 128 characters");
     }
 }

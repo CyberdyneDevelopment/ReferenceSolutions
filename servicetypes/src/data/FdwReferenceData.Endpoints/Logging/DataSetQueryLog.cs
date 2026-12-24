@@ -11,6 +11,7 @@ namespace FdwReferenceDataSets.Endpoints.Logging;
 /// EventId range: 5470-5489
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class DataSetQueryLog
 {
     [MessageLogging(EventId = 5470, Level = LogLevel.Trace, Message = "Querying DataSet '{dataSetName}' with skip={skip}, take={take}")]
@@ -38,6 +39,6 @@ public static partial class DataSetQueryLog
     public static partial IGenericMessage StreamAborted(ILogger logger, Exception ex, string dataSetName);
 
     /// <summary>Logs that Query data set was not found, or is not visible to the caller.</summary>
-    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Query data set was not found, or is not visible to the caller", ClientMessage = "Query data set was not found")]
+    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Query data set was not found, or is not visible to the caller", ClientMessage = "Query data set was not found", TypeCode = new[] { 'D', 'A', 'T', 'A', 'S', 'E', 'T', 'Q', 'U', 'E', 'R', 'Y' })]
     public static partial IGenericMessage QueryDataSetQuerydatasetNotFound(ILogger logger);
 }

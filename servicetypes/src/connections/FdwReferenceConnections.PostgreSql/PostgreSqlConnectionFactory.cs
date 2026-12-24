@@ -9,7 +9,7 @@ using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Connections.PostgreSql.Authentication;
 using Fdw.Services.Connections.PostgreSql.Logging;
 using Fdw.Services.SecretManagers.Abstractions;
-using Fdw.Services.Settings;
+using Fdw.ServiceTypes;
 using FdwReferenceConnections.PostgreSql.Logging;
 using FdwReferenceConnections.PostgreSql.SslModes;
 using Microsoft.Extensions.Logging;
@@ -33,14 +33,23 @@ public sealed class PostgreSqlConnectionFactory : ServiceFactoryBase<IGenericCon
     /// Null when the factory was built without a connection type: the connections it builds then keep every value a parameter.
     /// </summary>
     public int? DefaultMaxParametersBeforeTempTable { get; init; }
+
+    /// <summary>
+    /// Gets the command timeout, in whole seconds, of a connection that states none: the default declared on the connection type and handed to the
+    /// factory when the type registers it (FDW-4904). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultCommandTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Gets the connect timeout, in whole seconds, of a connection that states none: the default declared on the connection type and handed to the
+    /// factory when the type registers it (FDW-4904). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultConnectionTimeoutSeconds { get; init; }
     private readonly ILogger<PostgreSqlConnection> _connectionLogger;
     // Why: the factory owns secret resolution, exactly as HttpConnectionFactory owns its
     // IHttpClientFactory — PostgreSqlConnectionType registers what this factory needs. Null only on the
     // provider-less constructor below, and the authentication type decides whether that matters.
     private readonly ISecretManagerProvider? _secretManagerProvider;
-    // Why Lazy: the settings are read through connections, so a factory that took the provider itself would wait on the connection it is
-    // building (FDW-3284). Null in a host that registers no settings and on the provider-less constructor.
-    private readonly Lazy<IEffectiveSettingsProvider>? _settings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PostgreSqlConnectionFactory"/> class that resolves
@@ -49,20 +58,14 @@ public sealed class PostgreSqlConnectionFactory : ServiceFactoryBase<IGenericCon
     /// <param name="logger">The logger for factory operations.</param>
     /// <param name="connectionLogger">The logger for connection instances.</param>
     /// <param name="secretManagerProvider">The secret-manager provider, resolved by name per connection.</param>
-    /// <param name="settings">
-    /// The host's settings, read for the command timeout of a connection that states none (FDW-3284). Optional: a host that registers no
-    /// settings never builds a connection without a stated timeout.
-    /// </param>
     public PostgreSqlConnectionFactory(
         ILogger<PostgreSqlConnectionFactory> logger,
         ILogger<PostgreSqlConnection> connectionLogger,
-        ISecretManagerProvider secretManagerProvider,
-        Lazy<IEffectiveSettingsProvider>? settings = null)
+        ISecretManagerProvider secretManagerProvider)
     {
         _logger = logger;
         _connectionLogger = connectionLogger;
         _secretManagerProvider = secretManagerProvider;
-        _settings = settings;
     }
 
     /// <summary>
@@ -78,7 +81,6 @@ public sealed class PostgreSqlConnectionFactory : ServiceFactoryBase<IGenericCon
         _logger = logger;
         _connectionLogger = connectionLogger;
         _secretManagerProvider = null;
-        _settings = null;
     }
 
 
@@ -140,17 +142,15 @@ public sealed class PostgreSqlConnectionFactory : ServiceFactoryBase<IGenericCon
                     DatabaseCommandLog.MaxParametersBeforeTempTableNotDeclared(_logger, "PostgreSql"));
             }
 
-            // Never defaulted (FDW-3284): the command timeout is the connection's own, else the instance's setting
-            // DefaultCommandTimeoutSeconds, and a connection that has neither is refused, naming it and the setting.
-            var commandTimeout = InstanceCommandTimeout.Resolve(configuration.CommandTimeout, _settings, "connection", connectionName, _logger);
+            // No number in code (FDW-4904): the command and connect timeouts are the connection's own, else the defaults its connection type
+            // declares, which a host changes at registration. A factory built without its type has none, and a connection that states none is refused.
+            var commandTimeout = DeclaredSeconds.Effective(configuration.CommandTimeout, DefaultCommandTimeoutSeconds, "PostgreSql", nameof(PostgreSqlConnectionConfiguration.CommandTimeout), _logger);
             if (commandTimeout.IsFailure)
             {
                 return commandTimeout.ToNewResult<IGenericConnection>();
             }
 
-            // Never defaulted (FDW-3580): the connect timeout is read as the command timeout is, the connection's own, else
-            // the instance's setting DefaultConnectionTimeoutSeconds, and a connection that has neither is refused.
-            var connectTimeout = InstanceConnectionTimeout.Resolve(configuration.ConnectionTimeout, _settings, "connection", connectionName, _logger);
+            var connectTimeout = DeclaredSeconds.Effective(configuration.ConnectionTimeout, DefaultConnectionTimeoutSeconds, "PostgreSql", nameof(PostgreSqlConnectionConfiguration.ConnectionTimeout), _logger);
             if (connectTimeout.IsFailure)
             {
                 return connectTimeout.ToNewResult<IGenericConnection>();
@@ -170,13 +170,13 @@ public sealed class PostgreSqlConnectionFactory : ServiceFactoryBase<IGenericCon
 
             // The authentication type builds the secret portion from the value the provider fetched.
             // A type that declares no secret ignores it; one that does gets what it asked for.
-            var fragmentResult = auth.BuildAuthFragment(authValues, resolvedSecret);
-            if (!fragmentResult.IsSuccess || fragmentResult.Value is null)
+            var identity = PostgreSqlConnectionString.Identity(configuration, auth, authValues, resolvedSecret, _logger);
+            if (!identity.IsSuccess)
             {
-                return fragmentResult.ToNewResult<IGenericConnection>();
+                return identity.ToNewResult<IGenericConnection>();
             }
 
-            var connectionString = BuildConnectionStringBuilder(configuration, fragmentResult.Value, commandTimeout.Value, connectTimeout.Value, sslMode).ConnectionString;
+            var connectionString = ApplyOptions(identity.Value!, configuration, commandTimeout.Value, connectTimeout.Value, sslMode).ConnectionString;
 
             // Create NpgsqlConnection - connection string goes out of scope after this
             var npgsqlConnection = new NpgsqlConnection(connectionString);
@@ -209,36 +209,19 @@ public sealed class PostgreSqlConnectionFactory : ServiceFactoryBase<IGenericCon
 
 
     /// <summary>
-    /// Builds the full connection string as named <see cref="NpgsqlConnectionStringBuilder"/> properties.
+    /// Sets the connection's options on the builder that already carries its host, database and authentication.
     /// </summary>
     /// <remarks>
-    /// The auth fragment (e.g. "Username=x;Password=y;") is parsed into the builder via its
-    /// constructor — NpgsqlConnectionStringBuilder recognizes those keys as strongly-typed
-    /// properties — then every other option is set by name. No raw key=value string appends.
+    /// Every value is a typed <see cref="NpgsqlConnectionStringBuilder"/> property, which quotes it. No connection string is made by text.
     /// </remarks>
-    private static NpgsqlConnectionStringBuilder BuildConnectionStringBuilder(
-        PostgreSqlConnectionConfiguration configuration, string authFragment, int commandTimeoutSeconds, int connectTimeoutSeconds, IPostgreSqlSslMode sslMode)
+    private static NpgsqlConnectionStringBuilder ApplyOptions(
+        NpgsqlConnectionStringBuilder builder, PostgreSqlConnectionConfiguration configuration, int commandTimeoutSeconds, int connectTimeoutSeconds, IPostgreSqlSslMode sslMode)
     {
-        var builder = new NpgsqlConnectionStringBuilder(authFragment)
-        {
-            Host = configuration.Host,
-            Port = configuration.Port,
-            Timeout = connectTimeoutSeconds,
-            CommandTimeout = commandTimeoutSeconds,
-            SslMode = sslMode.NpgsqlMode,
-            MinPoolSize = configuration.MinPoolSize,
-            MaxPoolSize = configuration.MaxPoolSize,
-        };
-
-        if (!string.IsNullOrEmpty(configuration.Database))
-            builder.Database = configuration.Database;
-
-        if (!string.IsNullOrEmpty(configuration.ApplicationName))
-            builder.ApplicationName = configuration.ApplicationName;
-
-        if (!string.Equals(configuration.DefaultSchema, "public", StringComparison.Ordinal))
-            builder.SearchPath = configuration.DefaultSchema;
-
+        builder.Timeout = connectTimeoutSeconds;
+        builder.CommandTimeout = commandTimeoutSeconds;
+        builder.SslMode = sslMode.NpgsqlMode;
+        builder.MinPoolSize = configuration.MinPoolSize;
+        builder.MaxPoolSize = configuration.MaxPoolSize;
         return builder;
     }
 

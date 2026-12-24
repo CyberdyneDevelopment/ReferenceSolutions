@@ -102,12 +102,12 @@ public sealed class AuthorizeSignInMethodStepType
     /// without them, it refuses rather than admit on settings it never saw.
     /// </remarks>
     public Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, ITenantProvider tenants, CancellationToken cancellationToken = default)
-        => Execute(context, configuration: null, tenants, cancellationToken);
+        AuthenticationContext context, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
+        => Execute(context, configuration: null, tenants, access, cancellationToken);
 
     /// <inheritdoc />
     public Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, string? configuration, ITenantProvider tenants, CancellationToken cancellationToken = default)
+        AuthenticationContext context, string? configuration, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
 

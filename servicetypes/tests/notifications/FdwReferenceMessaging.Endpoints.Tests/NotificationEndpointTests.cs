@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using FdwReference.Tests;
 
 namespace FdwReferenceMessaging.Endpoints.Tests;
 
@@ -24,6 +25,7 @@ namespace FdwReferenceMessaging.Endpoints.Tests;
 /// <remarks>
 /// The real endpoints, routed as the host routes them. The notification provider is the only stand-in.
 /// </remarks>
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class NotificationEndpointTests : IAsyncLifetime
 {
     private static readonly Guid StoredId = Guid.Parse("11111111-aaaa-4bbb-8ccc-222222222222");
@@ -52,25 +54,32 @@ public sealed class NotificationEndpointTests : IAsyncLifetime
             o.Filter = t => t == typeof(CreateNotificationEndpoint) || t == typeof(DeleteNotificationEndpoint);
         });
 
+        // A name nothing holds reads as a success with no notification, as the real provider answers it; a read that failed is a failure the endpoints pass up (FDW-7144).
         _provider
             .Setup(p => p.Get(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(GenericResult<INotificationImplementationConfiguration>.Failure(Mock.Of<IGenericMessage>()));
+            .ReturnsAsync(GenericResult<INotificationImplementationConfiguration>.Success(default!));
         _provider
             .Setup(p => p.Get("Alerts", It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<INotificationImplementationConfiguration>.Success(
                 Mock.Of<INotificationImplementationConfiguration>(c => c.Id == StoredId && c.Name == "Alerts")));
         _provider
+            .Setup(p => p.Get("Broken", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GenericResult<INotificationImplementationConfiguration>.Failure(new GenericMessage("the store is down")));
+        _provider
             .Setup(p => p.Delete(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult.Success());
         builder.Services.AddSingleton(_provider.Object);
 
+        // The create route asks the platform administrator's list of allowed addresses before it saves a channel; these tests state no address, so every one is allowed (FDW-9245).
+        builder.Services.AddSingleton<global::Fdw.Services.Outbound.IOutboundAddressPolicy, AllowEveryAddress>();
+
         // Real hosts get the lazy settings provider from FDW's settings service type; these tests state every setting they send, so nothing is read through it.
-        builder.Services.AddSingleton(new Lazy<IEffectiveSettingsProvider>(() => Mock.Of<IEffectiveSettingsProvider>()));
+        builder.Services.AddSingleton(new Lazy<IEffectiveSettingsProvider>(() => new Mock<IEffectiveSettingsProvider> { DefaultValueProvider = global::Fdw.Tests.UnstatedSettingsProvider.Instance }.Object));
 
         _app = builder.Build();
         _app.UseAuthentication();
         _app.UseAuthorization();
-        _app.UseFastEndpoints(c => c.Endpoints.RoutePrefix = "api/v1");
+        FastEndpointsTestHost.Serve(_app, routePrefix: "api/v1", configurator: null);
         await _app.StartAsync(TestContext.Current.CancellationToken);
         _client = _app.GetTestClient();
     }
@@ -92,7 +101,7 @@ public sealed class NotificationEndpointTests : IAsyncLifetime
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await Body(response));
         var body = await Body(response);
         body.ShouldContain("Nonsense");
-        // The types offered are those the application registered in NotificationServiceTypes; this test host registers none.
+        // The types offered are those the application registered in NotificationServiceTypes; this test project registers the Webhook type only (FDW-9223).
         body.ShouldContain("is not a notification type");
     }
 
@@ -127,6 +136,29 @@ public sealed class NotificationEndpointTests : IAsyncLifetime
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound, await Body(response));
         _provider.Verify(p => p.Delete(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // FDW-7144: a read that failed is the read's own failure, passed up; it is not "no such notification" (a 404 on delete) and not "the name is free" (a create that goes on).
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Api")]
+    public async Task ADeleteWhoseExistenceReadFailedIsNotA404AndDeletesNothing()
+    {
+        var response = await Send(HttpMethod.Delete, "/api/v1/notifications/Broken");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError, await Body(response));
+        _provider.Verify(p => p.Delete(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Api")]
+    public async Task ACreateWhoseExistenceReadFailedStopsThereAndIsNotTakenForAFreeName()
+    {
+        var response = await Send(HttpMethod.Post, "/api/v1/notifications", new { name = "Broken", isEnabled = true, notificationType = "Nonsense" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError, await Body(response));
+        (await Body(response)).ShouldNotContain("is not a notification type");
     }
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, object? body = null)

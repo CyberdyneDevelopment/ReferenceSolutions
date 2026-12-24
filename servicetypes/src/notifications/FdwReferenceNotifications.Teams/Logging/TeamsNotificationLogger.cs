@@ -10,6 +10,7 @@ namespace FdwReferenceNotifications.Teams.Logging;
 /// no recipients, a failed validation — stay on FDW's NotificationLogger; what is here is only
 /// what is true of Teams specifically.
 /// </summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class TeamsNotificationLogger
 {
     /// <summary>Logs when sending a Teams webhook notification.</summary>

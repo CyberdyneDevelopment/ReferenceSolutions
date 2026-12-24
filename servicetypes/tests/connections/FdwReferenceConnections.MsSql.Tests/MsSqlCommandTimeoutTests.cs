@@ -1,3 +1,4 @@
+using Fdw.Data.MsSql;
 using System;
 using Fdw.Messages;
 using Fdw.Services.Connections.Sql;
@@ -23,6 +24,9 @@ public sealed class MsSqlCommandTimeoutTests
             authenticationContextAccessor: null)
         {
             TranslationSettings = new TranslationSettings(50),
+            ProbeTimeoutSeconds = 5,
+            SessionContextApplyTimeoutSeconds = 5,
+            BulkCopySettings = new MsSqlBulkCopySettings(1000, 300, TableLock: false),
         };
 
     [Theory]

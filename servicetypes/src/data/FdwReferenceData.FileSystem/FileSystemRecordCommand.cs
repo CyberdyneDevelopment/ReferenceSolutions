@@ -16,8 +16,8 @@ namespace FdwReferenceData.FileSystem;
 /// the path the translator computed from the container's <see cref="IStorageContainer.Path"/>.
 /// <para>
 /// Why two subtypes rather than a direction flag: read and write are distinct operations with distinct
-/// payloads (a write carries rows, a read does not), so the connection dispatches by pattern-matching the
-/// command type — no enum/flag discriminator and no switch on a direction value.
+/// payloads (a write carries rows, a read does not), so the connection dispatches by the
+/// command type, found by name in the connection's handler collection — no enum/flag discriminator and no switch on a direction value.
 /// </para>
 /// </remarks>
 public abstract class FileSystemRecordCommand : IFileSystemCommand
@@ -25,13 +25,18 @@ public abstract class FileSystemRecordCommand : IFileSystemCommand
     /// <summary>
     /// Initializes a new instance of the <see cref="FileSystemRecordCommand"/> class.
     /// </summary>
+    /// <param name="commandType">The name of this kind of native command, the name its handler in the connection is found by.</param>
     /// <param name="relativePath">The file path relative to the connection root, resolved from the container.</param>
     /// <param name="container">The configured container (format + field schema) to read/write.</param>
-    protected FileSystemRecordCommand(string relativePath, IDataContainer container)
+    protected FileSystemRecordCommand(string commandType, string relativePath, IDataContainer container)
     {
+        CommandType = commandType;
         RelativePath = relativePath;
         Container = container;
     }
+
+    /// <inheritdoc />
+    public string CommandType { get; }
 
     /// <summary>
     /// Gets the file path relative to the connection root.

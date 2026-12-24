@@ -38,7 +38,7 @@ dotnet add package Fdw.Data.FileSystem --prerelease
 
 ## Dependencies
 
-`Fdw.Commands.Data.Abstractions` · `Fdw.Data.Abstractions` · `Fdw.Data.RowSources.Abstractions` · `Fdw.Data.RowSources.FixedWidth.Abstractions` · `Fdw.MessageLogging.Abstractions` · `Fdw.Messages` · `Fdw.Results` · `Fdw.Services.Connections.FileSystem.Abstractions`
+`Fdw.Commands.Data.Abstractions` · `Fdw.Data.Abstractions` · `Fdw.Data.RowSources.Abstractions` · `Fdw.MessageLogging.Abstractions` · `Fdw.Messages` · `Fdw.Results` · `Fdw.Services.Connections.FileSystem.Abstractions`
 
 Build-time only (generators and analyzers, not runtime dependencies): `Fdw.MessageLogging.SourceGenerators`
 

@@ -11,15 +11,13 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Fdw.Claims.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" />
     <ProjectReference Include="..\..\..\..\src\identity\multitenancy\FdwReferenceMultitenancy.Sql\FdwReferenceMultitenancy.Sql.csproj" />
     <PackageReference Include="Fdw.Messages" />
     <!-- Why: a test that exercises a real config-provider Get() needs the module initializer that
          registers the cross-assembly SqlTenantProviderConfigurationCommand [TypeOption] into
          ConfigurationCommands — without it ConfigurationCommands.All() is empty and Commands() throws. -->
     <PackageReference Include="Fdw.Registration.SourceGenerators" />
-    <PackageReference Include="Microsoft.AspNetCore.Http.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\src\identity\multitenancy\FdwReferenceMultitenancy.Sql.Registration\FdwReferenceMultitenancy.Sql.Registration.csproj" />

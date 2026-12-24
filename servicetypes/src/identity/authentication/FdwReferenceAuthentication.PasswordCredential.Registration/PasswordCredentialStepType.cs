@@ -6,6 +6,7 @@ using Fdw.Services.Authentication.Flow;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Context;
+using Fdw.Services.Authentication.Abstractions.Results;
 using Fdw.Services.Authentication.Abstractions.Steps;
 using Fdw.Services.Multitenancy.Abstractions;
 using Fdw.Services.Users;
@@ -119,7 +120,7 @@ public sealed class PasswordCredentialStepType
 
     /// <inheritdoc />
     public async Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, ITenantProvider tenants, CancellationToken cancellationToken = default)
+        AuthenticationContext context, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
     {
         // An option whose Initialize never ran has nothing to verify against, and admitting a caller
         // on that basis would be the worst possible reading of a missing dependency.
@@ -130,7 +131,7 @@ public sealed class PasswordCredentialStepType
         var password = _presented.Password;
 
         if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
-            return GenericResult<StepOutcome>.Failure(PasswordCredentialLog.NothingPresented(_logger));
+            return CredentialRefusals.NotPresented(PasswordCredentialLog.NothingPresented(_logger)).ToNewResult<StepOutcome>();
 
         // Only this trusted built-in authentication operation runs under system context.
         using var systemScope = new SystemAuthenticationContextScope(_authContextAccessor);
@@ -143,7 +144,7 @@ public sealed class PasswordCredentialStepType
         // indistinguishable to the caller by design. A distinct message here is an account
         // enumeration oracle - it tells an attacker which usernames are worth attacking.
         if (found.Value is not { IsActive: true })
-            return GenericResult<StepOutcome>.Failure(PasswordCredentialLog.Refused(_logger, username));
+            return CredentialRefusals.Refused(PasswordCredentialLog.Refused(_logger, username)).ToNewResult<StepOutcome>();
 
         var user = found.Value;
 
@@ -156,7 +157,7 @@ public sealed class PasswordCredentialStepType
         // asking that one question keeps every future denial state denying without this step
         // learning about it.
         if (!verified.IsSuccess)
-            return GenericResult<StepOutcome>.Failure(PasswordCredentialLog.Refused(_logger, username));
+            return CredentialRefusals.Refused(PasswordCredentialLog.Refused(_logger, username)).ToNewResult<StepOutcome>();
 
         // The password was right but must be changed first (marked at next login, or expired). Said
         // so, rather than refused like a wrong password: it is only reachable after the password was
@@ -166,7 +167,7 @@ public sealed class PasswordCredentialStepType
             return GenericResult<StepOutcome>.Failure(UserResultCodes.ByName("PasswordChangeRequired"), _logger);
 
         if (verified.Value is not { GrantsAccess: true })
-            return GenericResult<StepOutcome>.Failure(PasswordCredentialLog.Refused(_logger, username));
+            return CredentialRefusals.Refused(PasswordCredentialLog.Refused(_logger, username)).ToNewResult<StepOutcome>();
 
         var landing = await _tenants.LandingFor(user.Id, cancellationToken).ConfigureAwait(false);
         if (landing.IsFailure)

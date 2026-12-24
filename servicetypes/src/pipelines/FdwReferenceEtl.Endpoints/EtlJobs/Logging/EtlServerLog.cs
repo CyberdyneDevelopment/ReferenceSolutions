@@ -11,6 +11,7 @@ namespace FdwReferenceEtlJobs.Endpoints.Logging;
 /// EventId range: 10100-10349
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class EtlServerLog
 {
     [MessageLogging(
@@ -155,7 +156,8 @@ public static partial class EtlServerLog
         EventId = 90003,
         Level = LogLevel.Error,
         Message = "Failed to create execution record for pipeline '{pipelineName}': {error}",
-        ClientMessage = "The execution record could not be created")]
+        ClientMessage = "The execution record could not be created",
+        TypeCode = new[] { 'E', 'T', 'L', 'S', 'E', 'R', 'V', 'E', 'R' })]
     public static partial IGenericMessage ExecutionRecordCreateFailed(ILogger logger, Exception ex, string pipelineName, string error);
 
     [MessageLogging(
@@ -282,7 +284,8 @@ public static partial class EtlServerLog
         EventId = 30002,
         Level = LogLevel.Warning,
         Message = "Pipeline '{pipelineName}' not found for trigger: {reason}",
-        ClientMessage = "Pipeline '{pipelineName}' was not found")]
+        ClientMessage = "Pipeline '{pipelineName}' was not found",
+        TypeCode = new[] { 'E', 'T', 'L', 'S', 'E', 'R', 'V', 'E', 'R' })]
     internal static partial IGenericMessage PipelineNotFoundForTriggerWithReason(ILogger logger, string pipelineName, string reason);
 
     [MessageLogging(
@@ -319,6 +322,28 @@ public static partial class EtlServerLog
         Message = "Trigger for name='{name}' id='{id}' states TimeoutSeconds, but only a pipeline run takes a time limit",
         ClientMessage = "TimeoutSeconds applies to a pipeline run only; only a pipeline run takes a time limit")]
     public static partial IGenericMessage TimeoutOnlyForPipeline(ILogger logger, string? name, Guid? id);
+
+    /// <summary>
+    /// Logs a pipeline start refused for what its caller gave, before the run was recorded (FDW-6520). No item or history row exists for such a start, so
+    /// this line is how an operator finds a refused scheduled fire: it names the pipeline, the trigger source and the refusal.
+    /// </summary>
+    [MessageLogging(
+        EventId = 20007,
+        Level = LogLevel.Warning,
+        Message = "Pipeline '{pipelineName}' start refused for a {triggerSource} trigger, and no run was recorded: {refusalCode} {reason}")]
+    public static partial IGenericMessage PipelineStartRefused(ILogger logger, string pipelineName, string triggerSource, string? refusalCode, string reason);
+
+    /// <summary>
+    /// Logs a start a service caller relays without a tenant (FDW-8673): a relayed start is judged as the tenant it relays, so one that relays none is refused before it is
+    /// judged, as the tracker would refuse its record.
+    /// </summary>
+    [MessageLogging(
+        EventId = 20008,
+        Level = LogLevel.Warning,
+        Message = "Pipeline '{pipelineName}' was started by a caller with no tenant of its own, and the request relays no tenant, so the start cannot be judged and is refused",
+        ClientMessage = "A start by a service caller must state the tenant it runs in",
+        TypeCode = new[] { 'E', 'T', 'L', 'S', 'E', 'R', 'V', 'E', 'R' })]
+    public static partial IGenericMessage RelayedStartStatesNoTenant(ILogger logger, string pipelineName);
 
     // Execution control endpoints (10270-10279)
 
@@ -616,34 +641,15 @@ public static partial class EtlServerLog
         EventId = 90002,
         Level = LogLevel.Error,
         Message = "Execution '{executionId}' of project '{projectName}' could not be held for approval: {message}",
-        ClientMessage = "The project execution could not be held for approval")]
+        ClientMessage = "The project execution could not be held for approval",
+        TypeCode = new[] { 'E', 'T', 'L', 'S', 'E', 'R', 'V', 'E', 'R' })]
     public static partial IGenericMessage ApprovalHoldFailed(ILogger logger, Guid executionId, string projectName, string? message);
-
-    [MessageLogging(
-        EventId = 90001,
-        Level = LogLevel.Error,
-        Message = "Execution '{executionId}' of pipeline '{pipelineName}' could not be held for approval: {message}",
-        ClientMessage = "The pipeline execution could not be held for approval")]
-    public static partial IGenericMessage PipelineApprovalHoldFailed(ILogger logger, Guid executionId, string pipelineName, string? message);
 
     [MessageLogging(
         EventId = 10366,
         Level = LogLevel.Information,
         Message = "Execution '{executionId}' of pipeline '{pipelineName}' waits for approval")]
     public static partial IGenericMessage PipelineHeldForApproval(ILogger logger, Guid executionId, string pipelineName);
-
-    [MessageLogging(
-        EventId = 40001,
-        Level = LogLevel.Error,
-        Message = "Execution '{executionId}' of pipeline '{pipelineName}' is already held for approval, so its request was not held again",
-        ClientMessage = "The execution is already held for approval, so its request was not held again")]
-    public static partial IGenericMessage PipelineHoldRefused(ILogger logger, Guid executionId, string pipelineName);
-
-    [MessageLogging(
-        EventId = 10363,
-        Level = LogLevel.Error,
-        Message = "Recording the parameters given to execution '{executionId}', pipeline '{pipelineName}', failed: {message}")]
-    public static partial IGenericMessage RunParametersRecordFailed(ILogger logger, Guid executionId, string pipelineName, string? message);
 
     /// <summary>
     /// Returns the error message from a result, logging a warning if CurrentMessage is null.
@@ -660,14 +666,20 @@ public static partial class EtlServerLog
     }
 
     /// <summary>Logs that the request failed: Either 'id' or 'name' must be provided.</summary>
-    [MessageLogging(EventId = 20001, Level = LogLevel.Warning, Message = "Either 'id' or 'name' must be provided.", ClientMessage = "Either 'id' or 'name' must be provided.")]
+    [MessageLogging(EventId = 20001, Level = LogLevel.Warning, Message = "Either 'id' or 'name' must be provided.", ClientMessage = "Either 'id' or 'name' must be provided.", TypeCode = new[] { 'E', 'T', 'L', 'S', 'E', 'R', 'V', 'E', 'R' })]
     public static partial IGenericMessage UnifiedTriggerEitherIdOrNameMust(ILogger logger);
 
     /// <summary>Logs that Job status was not found, or is not visible to the caller.</summary>
-    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Job status was not found, or is not visible to the caller", ClientMessage = "Job status was not found")]
+    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Job status was not found, or is not visible to the caller", ClientMessage = "Job status was not found", TypeCode = new[] { 'E', 'T', 'L', 'S', 'E', 'R', 'V', 'E', 'R' })]
     public static partial IGenericMessage GetJobStatusJobstatusNotFound(ILogger logger);
 
     /// <summary>Logs that Unknown trigger type 'type'; must be a registered ExecutionItemType name.</summary>
     [MessageLogging(EventId = 20002, Level = LogLevel.Warning, Message = "Unknown trigger type '{type}'; must be a registered ExecutionItemType name", ClientMessage = "Unknown trigger type '{type}'; must be a registered ExecutionItemType name")]
     public static partial IGenericMessage UnifiedTriggerUnknownTriggerType(ILogger logger, string type);
+    /// <summary>A prepared run whose request names no tenant is not handed to the pipeline layer (FDW-6131): every start names the tenant it runs for.</summary>
+    [MessageLogging(
+        EventId = 20360,
+        Level = LogLevel.Error,
+        Message = "Pipeline '{pipelineName}' (execution '{executionId}') was not started: its request names no tenant")]
+    public static partial IGenericMessage StartWithoutTenant(ILogger logger, string pipelineName, Guid executionId);
 }

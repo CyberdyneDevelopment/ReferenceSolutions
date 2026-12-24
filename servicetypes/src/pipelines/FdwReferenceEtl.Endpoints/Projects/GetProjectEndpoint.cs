@@ -3,6 +3,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
+using Fdw.Claims.Abstractions;
 using Fdw.Services.Etl.Projects.Abstractions;
 using Fdw.Services.Etl.Projects.Abstractions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -19,7 +20,8 @@ namespace FdwReferenceProjects.Endpoints;
 [ExcludeFromCodeCoverage]
 public sealed class GetProjectRequest
 {
-    /// <summary>Gets or sets the project identifier.</summary>
+    /// <summary>Gets or sets the project identifier: the target a caller's tenant details must reach, through the tenant that holds the project (FDW-9798).</summary>
+    [AuthorizationTarget("tenant", Kind = "orchestration_node")]
     public Guid Id { get; set; }
 }
 

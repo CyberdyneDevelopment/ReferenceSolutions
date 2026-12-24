@@ -11,6 +11,7 @@ namespace FdwReferenceAuth.Endpoints.Logging;
 /// EventId range: 7000-7199
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class AuthenticationLog
 {
     // ========================================================================
@@ -274,7 +275,8 @@ public static partial class AuthenticationLog
         EventId = 90003,
         Level = LogLevel.Error,
         Message = "Sign-in flow '{flowName}' delivers into session service '{serviceName}', which cannot be read as a Session service: {reason}",
-        ClientMessage = "Sign-in flow '{flowName}' delivers into session service '{serviceName}', which cannot be read as a Session service")]
+        ClientMessage = "Sign-in flow '{flowName}' delivers into session service '{serviceName}', which cannot be read as a Session service",
+        TypeCode = new[] { 'A', 'U', 'T', 'H', 'E', 'N', 'D', 'P', 'O', 'I', 'N', 'T', 'S' })]
     public static partial IGenericMessage SignInFlowSessionServiceUnreadable(
         ILogger logger, string flowName, string serviceName, string reason);
 
@@ -282,7 +284,8 @@ public static partial class AuthenticationLog
         EventId = 90002,
         Level = LogLevel.Error,
         Message = "Sign-in flow '{flowName}' federates through step '{stepName}' whose authority cannot be read: {reason}",
-        ClientMessage = "Sign-in flow '{flowName}' federates through step '{stepName}' whose authority cannot be read")]
+        ClientMessage = "Sign-in flow '{flowName}' federates through step '{stepName}' whose authority cannot be read",
+        TypeCode = new[] { 'A', 'U', 'T', 'H', 'E', 'N', 'D', 'P', 'O', 'I', 'N', 'T', 'S' })]
     public static partial IGenericMessage SignInFlowAuthorityUnreadable(
         ILogger logger, string flowName, string stepName, string reason);
 
@@ -290,11 +293,30 @@ public static partial class AuthenticationLog
     // Redirect sign-in completion: return URL, one-time code, redeem (EventId 7220-7229)
     // ========================================================================
 
+    // A redirect sign-in start and its callback answer these through ResultHttpStatusMapper (FDW-6941, FDW-6945): the
+    // number's category (Id / 10000) picks the status, and the client text names what was refused. The callback's
+    // uncategorized 7220 is gone: it now refuses an unlisted return URL with the start's 107220.
     [MessageLogging(
-        EventId = 7220,
+        EventId = 107220,
         Level = LogLevel.Warning,
-        Message = "Flow '{flowName}' refused a return URL that is not on its allow-list")]
-    public static partial IGenericMessage ReturnUrlNotAllowed(ILogger logger, string flowName);
+        Message = "Flow '{flowName}' refused return URL '{returnUrl}': it is not one of the flow's ReturnUrls",
+        ClientMessage = "Flow '{flowName}' does not allow return URL '{returnUrl}'")]
+    public static partial IGenericMessage ReturnUrlRefused(ILogger logger, string flowName, string returnUrl);
+
+    [MessageLogging(
+        EventId = 97222,
+        Level = LogLevel.Error,
+        Message = "Flow '{flowName}' completed without redirecting the browser: its first step did not suspend for the provider",
+        ClientMessage = "Flow '{flowName}' did not redirect to its provider")]
+    public static partial IGenericMessage RedirectFlowDidNotSuspend(ILogger logger, string flowName);
+
+    // FDW-6945: a sign-in that names no flow is the caller's mistake (Validation, 400); there is no default flow to run.
+    [MessageLogging(
+        EventId = 27226,
+        Level = LogLevel.Warning,
+        Message = "A sign-in request named no flow; there is no default flow to run",
+        ClientMessage = "The sign-in request names no flow")]
+    public static partial IGenericMessage FlowNameMissing(ILogger logger);
 
     [MessageLogging(
         EventId = 7221,
@@ -325,6 +347,13 @@ public static partial class AuthenticationLog
         Level = LogLevel.Warning,
         Message = "The sign-in for flow '{flowName}' did not complete; returning the browser with an error")]
     public static partial IGenericMessage CallbackSignInFailed(ILogger logger, string flowName);
+
+    /// <summary>A flow ran without failing and without completing, on a route that serves only flows that complete (FDW-8575).</summary>
+    [MessageLogging(
+        EventId = 90004,
+        Level = LogLevel.Error,
+        Message = "Flow '{flowName}' ran without completing on a route that serves only flows that complete: it was configured with a step this route cannot serve")]
+    public static partial IGenericMessage RunDidNotComplete(ILogger logger, string flowName);
 
     [MessageLogging(
         EventId = 7224,
@@ -396,6 +425,6 @@ public static partial class AuthenticationLog
     public static partial IGenericMessage PasswordLinkNotChecked(ILogger logger);
 
     /// <summary>Logs that The redeemed read answered a success and no value.</summary>
-    [MessageLogging(EventId = 90001, Level = LogLevel.Error, Message = "The redeemed read answered a success and no value", ClientMessage = "The redeemed could not be read")]
+    [MessageLogging(EventId = 90001, Level = LogLevel.Error, Message = "The redeemed read answered a success and no value", ClientMessage = "The redeemed could not be read", TypeCode = new[] { 'A', 'U', 'T', 'H', 'E', 'N', 'D', 'P', 'O', 'I', 'N', 'T', 'S' })]
     public static partial IGenericMessage RedeemPasswordLinkRedeemedReturnedNothing(ILogger logger);
 }

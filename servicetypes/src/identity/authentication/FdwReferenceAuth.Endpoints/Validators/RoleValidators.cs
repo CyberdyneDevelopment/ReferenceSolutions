@@ -33,13 +33,6 @@ public sealed class UpdateRoleRequestValidator : Validator<UpdateRoleRequest>
                 .MaximumLength(200)
                 .WithMessage("Display name cannot exceed 200 characters");
         });
-
-        When(x => x.Description is not null, () =>
-        {
-            RuleFor(x => x.Description)
-                .MaximumLength(1000)
-                .WithMessage("Description cannot exceed 1000 characters");
-        });
     }
 }
 

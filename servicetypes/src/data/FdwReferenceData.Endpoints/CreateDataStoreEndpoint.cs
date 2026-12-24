@@ -12,6 +12,7 @@ using Fdw.Services.Data.Endpoints;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using FdwReferenceDataStores.Endpoints.Logging;
+using Fdw.Services.Data.Abstractions;
 
 namespace FdwReferenceDataStores.Endpoints;
 
@@ -38,10 +39,11 @@ public class CreateDataStoreEndpoint : CreateDataStoreEndpointBase<IDataStoreImp
     /// <inheritdoc />
     protected override Task<IGenericResult> ValidateCreate(CreateDataStoreRequest request, CancellationToken ct)
     {
-        // Why: the store's transport (Implementation) is inherited from its connection — there is no
-        // client-supplied StoreType anymore. ConnectionName is the required input; the base resolves the
-        // connection and copies its Implementation onto the config.
-        if (string.IsNullOrWhiteSpace(request.ConnectionName))
+        // Why: the store's transport (Implementation) is inherited from its connection, so ConnectionName is the required input; the base resolves the
+        // connection and copies its Implementation onto the config. A store type that declares itself abstract (FDW-8723) is planned with no connection, so it
+        // is asked for none, as the request validator does (FDW-8797); the base refuses one that states a connection beside it.
+        var abstractStore = request.StoreType is { } storeType && DataStoreTypes.ByName(storeType).IsAbstract;
+        if (!abstractStore && string.IsNullOrWhiteSpace(request.ConnectionName))
         {
             return Task.FromResult<IGenericResult>(
                 GenericResult.Failure(DataStoreLog.ConnectionNameRequired(_logger, request.Name)));
@@ -51,16 +53,15 @@ public class CreateDataStoreEndpoint : CreateDataStoreEndpointBase<IDataStoreImp
     }
 
     /// <inheritdoc />
-    protected override IDataStoreImplementationConfiguration CreateConfiguration(CreateDataStoreRequest request, Guid connectionId)
+    protected override IDataStoreImplementationConfiguration CreateConfiguration(CreateDataStoreRequest request, Guid? connectionId)
     {
         return new DataStoreImplementationConfiguration
         {
             // Why: API contract — IDs are uuid v7 for time-orderable persistence.
             Id = Guid.CreateVersion7(),
             Name = request.Name,
-            // Why: Implementation (transport) is set by the base from the resolved connection
-            // (CreateDataStoreEndpointBase.Create copies connection.Implementation) — the store
-            // inherits its transport from its connection; there is no client-supplied StoreType.
+            // Why: Implementation (the store type) is set by the base: a type the resolved connection offers, or an
+            // abstract type, which has no connection, so connectionId is null for it (FDW-8723).
             ConnectionId = connectionId,
             Description = request.Description,
             WriteMode = request.WriteMode,
@@ -78,7 +79,9 @@ public class CreateDataStoreEndpoint : CreateDataStoreEndpointBase<IDataStoreImp
             IsActive = savedConfig.IsActive,
             StoreType = savedConfig.Implementation,
             ConnectionId = savedConfig.ConnectionId,
-            ConnectionName = request.ConnectionName,
+            IsAbstract = DataStoreTypes.ByName(savedConfig.Implementation).IsAbstract,
+            // An abstract store (FDW-8723) has no connection, so it shows none.
+            ConnectionName = savedConfig.ConnectionId is null ? null : request.ConnectionName,
             Description = savedConfig.Description,
             ClassificationId = savedConfig.ClassificationId,
             WriteMode = savedConfig.WriteMode,

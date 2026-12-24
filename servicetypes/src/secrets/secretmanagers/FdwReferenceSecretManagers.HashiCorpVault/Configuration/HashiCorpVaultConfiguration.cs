@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Fdw.Configuration;
 using Fdw.Data;
 using Fdw.Services.SecretManagers.Abstractions;
+using Fdw.Conventions;
 using FdwReferenceSecretManagers.HashiCorpVault.Auth;
 using FdwReferenceSecretManagers.HashiCorpVault.Engines;
 
@@ -28,7 +29,7 @@ namespace FdwReferenceSecretManagers.HashiCorpVault.Configuration;
 [ExcludeFromCodeCoverage]
 [GenerateMapper]
 [ManagedConfiguration(ServiceCategory = "SecretManager", ServiceType = "HashiCorpVault")]
-public partial class HashiCorpVaultConfiguration : ISecretManagerImplementationConfiguration
+public partial class HashiCorpVaultConfiguration : ISecretManagerImplementationConfiguration, IDescribedConfiguration
 {
     /// <summary>Initializes a new instance of the <see cref="HashiCorpVaultConfiguration"/> class.</summary>
     public HashiCorpVaultConfiguration()
@@ -100,7 +101,19 @@ public partial class HashiCorpVaultConfiguration : ISecretManagerImplementationC
     /// </summary>
     public string? AuthAssertionLocation { get; set; }
 
-    /// <summary>Gets or sets an optional human-readable description for this configuration.</summary>
+    /// <summary>
+    /// Gets or sets how many seconds a call to Vault may take before it fails as unreachable, or null for the default
+    /// the HashiCorp Vault type declares, which a host can change when it registers its services (FDW-8562).
+    /// </summary>
+    /// <remarks>A create that leaves it out stores nothing, so a later change of the host's default reaches the row.</remarks>
+    [ResolvedAtUse]
+    public int? RequestTimeoutSeconds { get; set; }
+
+    /// <summary>Gets or sets an optional human-readable description for this configuration; <see langword="null"/> on a record that was read.</summary>
+    // Why [NotStored]: the description is kept in the descriptions table under the type SecretManager (FDW-6208), so the column is gone and no read selects it and no save writes it. The secret manager
+    // domain never fills a record on load, so the member is null on a record that was read and null on a save that states none, which keeps the stored text; a text is written and a stated blank
+    // removes it. The settings route shows it by reading it (GetSecretManagerEndpointBase), because this configuration states it (IDescribedConfiguration) and its settings declare it.
+    [NotStored]
     public string? Description { get; set; }
 
     // ── Tenant / visibility / audit ──────────────────────────────────────────

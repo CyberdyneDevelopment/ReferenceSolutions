@@ -8,6 +8,7 @@ namespace FdwReferenceConnections.MsSql;
 /// MessageLogging for the MsSql implementation of the Connection domain.
 /// EventId range: 11027-11029.
 /// </summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class MsSqlConnectionProviderLogger
 {
     /// <summary>Traces entry to the implementation provider, before anything is resolved.</summary>
@@ -87,7 +88,7 @@ public static partial class MsSqlConnectionProviderLogger
     [MessageLogging(
         EventId = 21101,
         Level = LogLevel.Error,
-        Message = "Connection '{connectionName}' states no AdditionalProperties, which hold the values its authentication method requires; state them (an empty object when it requires none)")]
+        Message = "Connection '{connectionName}' states no AdditionalProperties, which hold the values its authentication method reads; state them")]
     public static partial IGenericMessage AdditionalPropertiesNotStated(
         ILogger<MsSqlConnectionProvider> logger,
         string connectionName);

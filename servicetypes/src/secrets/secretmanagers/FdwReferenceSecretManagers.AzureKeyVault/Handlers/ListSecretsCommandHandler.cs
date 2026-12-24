@@ -40,6 +40,7 @@ public sealed class ListSecretsCommandHandler
         {
             return GenericResult<IReadOnlyList<ISecretMetadata>>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(AzureKeyVaultExecutionContext)));
         }
 
@@ -72,7 +73,8 @@ public sealed class ListSecretsCommandHandler
         {
             return GenericResult<IReadOnlyList<ISecretMetadata>>.Failure(
                 SecretManagerResultCodes.ByName("ListSecretsFailed"),
-                ResultDetails.Create().With("ErrorMessage", ex.Message));
+                context.Logger,
+                ResultDetails.Create().With("ErrorMessage", ExceptionText.Of(ex)));
         }
     }
 }

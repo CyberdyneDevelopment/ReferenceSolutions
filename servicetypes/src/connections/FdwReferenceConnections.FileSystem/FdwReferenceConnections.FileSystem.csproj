@@ -8,6 +8,7 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Fdw.Data.Files" />
     <PackageReference Include="Fdw.Services.Multitenancy.Abstractions" />
     <PackageReference Include="Fdw.Validation" />
     <ProjectReference Include="..\FdwReferenceConnections.FileSystem.Abstractions\FdwReferenceConnections.FileSystem.Abstractions.csproj" />
@@ -32,7 +33,6 @@
     <PackageReference Include="Fdw.Services" />
     <PackageReference Include="Fdw.Data.RowSources" />
     <PackageReference Include="Fdw.Data.RowSources.Abstractions" />
-    <PackageReference Include="Fdw.Data.RowSources.FixedWidth.Abstractions" />
     <PackageReference Include="Fdw.Data.DataNodes" />
     <ProjectReference Include="..\..\data\FdwReferenceData.FileSystem\FdwReferenceData.FileSystem.csproj" />
   </ItemGroup>

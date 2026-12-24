@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Abstractions;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.SecretManagers.Commands;
 using Fdw.Services.Notifications.Abstractions;
@@ -27,12 +28,16 @@ public sealed class WebhookNotificationService : INotificationService
     /// <summary>The header that carries the secret: the one a pipeline's webhook trigger (FDW-1884) reads.</summary>
     public const string SecretHeader = "X-Webhook-Secret";
 
+    /// <summary>The name of the HTTP client the service sends with; the host registers it to send only to an address the platform administrator allows.</summary>
+    public const string HttpClientName = "WebhookNotifications";
+
     // The pause before a delivery is tried again (FDW-1913): one fixed length, not configurable and not growing.
     private static readonly TimeSpan RetryPause = TimeSpan.FromSeconds(2);
 
     private readonly WebhookNotificationConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ISecretManagerProvider _secretManagers;
+    private readonly IAuthenticationContextAccessor _authenticationContext;
     private readonly ILogger<WebhookNotificationService> _logger;
     private readonly string _id;
 
@@ -42,16 +47,19 @@ public sealed class WebhookNotificationService : INotificationService
     /// <param name="logger">The logger instance.</param>
     /// <param name="httpClientFactory">The HTTP client factory.</param>
     /// <param name="secretManagers">Resolves the secret manager that holds the secret the service sends, when it names one.</param>
+    /// <param name="authenticationContext">The ambient caller, set to the platform's scope for the lookup of the secret manager the stated reference names (FDW-9246).</param>
     /// <param name="configuration">The webhook configuration.</param>
     public WebhookNotificationService(
         ILogger<WebhookNotificationService> logger,
         IHttpClientFactory httpClientFactory,
         ISecretManagerProvider secretManagers,
+        IAuthenticationContextAccessor authenticationContext,
         WebhookNotificationConfiguration configuration)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
         _secretManagers = secretManagers ?? throw new ArgumentNullException(nameof(secretManagers));
+        _authenticationContext = authenticationContext ?? throw new ArgumentNullException(nameof(authenticationContext));
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _id = Guid.NewGuid().ToString("N");
     }
@@ -76,24 +84,22 @@ public sealed class WebhookNotificationService : INotificationService
     {
         if (string.IsNullOrWhiteSpace(_configuration.Url))
         {
-            NotificationLogger.ValidationFailed(_logger, "Webhook URL is not configured");
             return GenericResult.Failure(
-                NotificationResultCodes.ByName("NoWebhookUrl"));
+                NotificationResultCodes.ByName("NoWebhookUrl"), _logger);
         }
 
         if (string.IsNullOrWhiteSpace(request.Message))
         {
-            NotificationLogger.EmptyMessage(_logger);
-            return GenericResult.Failure(NotificationResultCodes.ByName("EmptyMessage"));
+            return GenericResult.Failure(NotificationResultCodes.ByName("EmptyMessage"), _logger);
         }
 
         if (!Uri.TryCreate(_configuration.Url, UriKind.Absolute, out var uri) ||
             (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
              !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
         {
-            NotificationLogger.ValidationFailed(_logger, $"Invalid webhook URL: {_configuration.Url}");
             return GenericResult.Failure(
                 NotificationResultCodes.ByName("InvalidWebhookUrl"),
+                _logger,
                 ResultDetails.Create().With("WebhookUrl", _configuration.Url));
         }
 
@@ -121,6 +127,13 @@ public sealed class WebhookNotificationService : INotificationService
                     WebhookNotificationServiceLogger.RetryCountNegative(_logger, _configuration.Name, _configuration.RetryCount));
             }
 
+            // A reference no platform administrator stated is not read: the secret goes to the service's address only for a reference an administrator stated (FDW-9223).
+            var attested = SecretReferenceReservation.RefuseAtUse(_configuration.Name, _configuration, _logger);
+            if (attested.IsFailure)
+            {
+                return attested.ToNewResult<INotificationResult>();
+            }
+
             string? secret = null;
             if (!string.IsNullOrWhiteSpace(_configuration.SecretManagerName))
             {
@@ -133,7 +146,7 @@ public sealed class WebhookNotificationService : INotificationService
                 secret = read.Value;
             }
 
-            using var httpClient = _httpClientFactory.CreateClient("WebhookNotifications");
+            using var httpClient = _httpClientFactory.CreateClient(HttpClientName);
             httpClient.Timeout = TimeSpan.FromSeconds(_configuration.TimeoutSeconds);
 
             var payload = BuildPayload(request);
@@ -207,6 +220,7 @@ public sealed class WebhookNotificationService : INotificationService
         }
 
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        WebhookNotificationServiceLogger.ResponseRejected(_logger, _configuration.Name, (int)response.StatusCode, responseBody);
         return GenericResult<INotificationResult>.Success(
             NotificationResult.Failed(
                 request.RequestId,
@@ -220,14 +234,17 @@ public sealed class WebhookNotificationService : INotificationService
         {
             return GenericResult<T>.Failure(
                 NotificationResultCodes.ByName("UnsupportedCommand"),
+                _logger,
                 ResultDetails.Create().With("CommandType", command.GetType().Name));
         }
 
         var result = await Send(request, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
-            return GenericResult<T>.Failure(
+            return GenericResult<T>.Chain(
                 NotificationResultCodes.ByName("SendFailed"),
+                result,
+                _logger,
                 ResultDetails.Create().With("Message", result.FailureReason().Message));
         }
 
@@ -238,6 +255,7 @@ public sealed class WebhookNotificationService : INotificationService
 
         return GenericResult<T>.Failure(
             NotificationResultCodes.ByName("UnexpectedResultType"),
+            _logger,
             ResultDetails.Create().With("ExpectedType", typeof(T).Name));
     }
 
@@ -248,14 +266,17 @@ public sealed class WebhookNotificationService : INotificationService
         {
             return GenericResult.Failure(
                 NotificationResultCodes.ByName("UnsupportedCommand"),
+                _logger,
                 ResultDetails.Create().With("CommandType", command.GetType().Name));
         }
 
         var result = await Send(request, cancellationToken).ConfigureAwait(false);
         return result.IsSuccess
             ? GenericResult.Success()
-            : GenericResult.Failure(
+            : GenericResult.Chain(
                 NotificationResultCodes.ByName("SendFailed"),
+                result,
+                _logger,
                 ResultDetails.Create().With("Message", result.FailureReason().Message));
     }
 
@@ -278,7 +299,8 @@ public sealed class WebhookNotificationService : INotificationService
     {
         var managerName = _configuration.SecretManagerName!;
         var keyName = _configuration.SecretKeyName!;
-        var manager = await _secretManagers.Get(managerName, cancellationToken).ConfigureAwait(false);
+        // The reference was attested before this read (RefuseAtUse), so a platform administrator stated it: its manager is looked up in the platform's scope (FDW-9246).
+        var manager = await _secretManagers.Resolve(_authenticationContext, managerName, cancellationToken).ConfigureAwait(false);
         if (!manager.IsSuccess || manager.Value is null)
         {
             return GenericResult<string>.Failure(
@@ -286,7 +308,7 @@ public sealed class WebhookNotificationService : INotificationService
         }
 
         var secret = await manager.Value
-            .Execute(GetSecretManagerCommand.Latest(container: null, secretKey: keyName), cancellationToken)
+            .ExecuteInPlatformScope(_authenticationContext, GetSecretManagerCommand.Latest(container: null, secretKey: keyName), cancellationToken)
             .ConfigureAwait(false);
         if (!secret.IsSuccess || secret.Value is null)
         {

@@ -23,7 +23,4 @@ public sealed class SchemaField
 
     /// <summary>Gets or sets a value indicating whether the column has a value the database supplies. Set together with <see cref="IsSystemProvided"/>.</summary>
     public bool HasDefault { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether the column is shown to a reader. The generator marks every column visible.</summary>
-    public bool Visible { get; set; } = true;
 }

@@ -4,10 +4,16 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Why: the scenarios in Features/ run in this process; reqnroll.json asks for the Cucumber Messages file, as in FDW's scenario projects (FDW-8485). -->
+    <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\scheduling\FdwReferenceSchedules.Endpoints\FdwReferenceSchedules.Endpoints.csproj" />
     <ProjectReference Include="..\..\..\src\endpoints\FdwReferenceProxy.Endpoints\FdwReferenceProxy.Endpoints.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Fdw.Services.Scheduling.Clients" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
   </ItemGroup>
   <PropertyGroup>
     <Include>[FdwReferenceSchedules.Endpoints]*,[FdwReferenceProxy.Endpoints]*</Include>

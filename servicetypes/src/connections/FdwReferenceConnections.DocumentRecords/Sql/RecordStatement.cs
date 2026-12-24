@@ -9,7 +9,7 @@ namespace FdwReferenceConnections.DocumentRecords.Sql;
 /// One statement the SQL Server DocumentRecord connection runs (FDW-3731): its text and values, and, for a read that lists what belongs to
 /// one entity, the entity that must be the organization's. Such a read's text starts with a <c>SELECT</c> of 1 or 0 for that entity.
 /// </summary>
-internal sealed class RecordStatement
+public sealed class RecordStatement
 {
     private RecordStatement(string name, string text, IReadOnlyList<SqlParameter> parameters, string? mustFind, Guid mustFindId)
     {

@@ -1,3 +1,4 @@
+using Fdw.Services.Abstractions;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
@@ -8,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
 using Fdw.Operations.Abstractions.Execution;
+using Fdw.Operations.Execution;
 using Fdw.Results;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Authorization.Abstractions;
@@ -15,7 +17,9 @@ using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Etl.Abstractions;
 using Fdw.Services.Etl.Abstractions.Execution;
+using Fdw.Services.Etl.Execution;
 using Fdw.Services.Pipelines.Abstractions;
+using Fdw.Services.Pipelines.Abstractions.Runs;
 using Fdw.Services.Pipelines.Clients.Abstractions;
 using Fdw.Services.Pipelines.Endpoints;
 using Fdw.Services.Pipelines.Notifications;
@@ -29,6 +33,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging;
 using Fdw.Data.DataSets.Abstractions;
 using Fdw.Web.RestEndpoints.ErrorMapping;
+using Fdw.Services.Hosts.Abstractions;
 
 namespace FdwReferenceEtlJobs.Endpoints;
 
@@ -65,28 +70,24 @@ public sealed class WebhookTriggerEndpoint : EndpointWithoutRequest
     /// <summary>Initializes a new instance of the <see cref="WebhookTriggerEndpoint"/> class.</summary>
     public WebhookTriggerEndpoint(
         WebhookTriggerConfigurationProvider webhooks,
-        IExecutionTracker executionTracker,
-        IDataGatewayProvider dataGateways,
+        IPipelineRunAcceptance acceptance,
         IEtlPipelineProvider pipelineProvider,
         IPipelineConfigurationProvider pipelineConfigurations,
         IAuthenticationContextAccessor accessor,
-        IPipelineExecutionQueue pipelineQueue,
+        IPipelineRuns runs,
         IPipelineRunHolds holds,
-        IPipelineRunRequestStore requests,
-        IPipelineTriggerKeys triggerKeys,
         IPipelineStatusBroadcaster broadcaster,
-        IRoleGrants grants,
-        IDataSetConfigurationProvider dataSets,
-        IConnectionConfigurationProvider connections,
-        IDataStoreProvider dataStores,
+        PipelineRunAuthority runAuthority,
+        IScheduleRunAs scheduleRunAs,
+        IManualTriggerTenants manualTriggerTenants,
+        IPipelineTenants pipelineTenants,
         ILogger<WebhookTriggerEndpoint> logger)
     {
         _webhooks = webhooks;
         _accessor = accessor;
         _logger = logger;
         _pipelineTrigger = new PipelineTrigger(
-            executionTracker, dataGateways, pipelineProvider, pipelineConfigurations, accessor, pipelineQueue, holds, requests, triggerKeys, broadcaster,
-            new PipelineRunAuthority(grants, dataSets, connections, dataStores), logger);
+            acceptance, pipelineProvider, pipelineConfigurations, accessor, runs, holds, broadcaster, runAuthority, scheduleRunAs, manualTriggerTenants, pipelineTenants, logger);
     }
 
     /// <inheritdoc />
@@ -123,7 +124,7 @@ public sealed class WebhookTriggerEndpoint : EndpointWithoutRequest
             return;
         }
 
-        var values = WebhookBodyMapper.Map(body, proven.Trigger.ParameterMaps);
+        var values = WebhookBodyMapper.Map(body, proven.Trigger.ParameterMaps, _logger);
         if (values.IsFailure || values.Value is not { } supplied)
         {
             WebhookCallLog.BodyRefused(_logger, name, string.Concat(values.CurrentMessage));
@@ -140,7 +141,7 @@ public sealed class WebhookTriggerEndpoint : EndpointWithoutRequest
         IGenericResult<IWebhookTriggerImplementationConfiguration> read;
         using (new SystemAuthenticationContextScope(_accessor))
         {
-            read = await _webhooks.Get(name, ct).ConfigureAwait(false);
+            read = await _webhooks.Get(name, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, ct).ConfigureAwait(false);
         }
 
         if (read.IsFailure)

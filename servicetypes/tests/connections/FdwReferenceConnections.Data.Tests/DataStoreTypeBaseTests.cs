@@ -63,6 +63,12 @@ file sealed class TestOnlyDataStoreType
     // IDataStoreBuilder). This test type is used only for IdIsDifferentForDifferentNames, so its
     // builder is never invoked — a fail-loud stub satisfies the abstract member.
     public override IDataStoreBuilder SupplyBuilder(ILogger? logger = null) => new TestOnlyDataStoreBuilder();
+
+    // Why: a data store type states its container types (FDW-6428); this test-local one builds none.
+    public override IReadOnlyList<string> ContainerTypeNames => [];
+
+    // Why: a data store type states whether it is a plan only (FDW-8723); this test-local one is a real store.
+    public override bool IsAbstract => false;
 }
 
 // Why: minimal IDataStoreBuilder stub for TestOnlyDataStoreType — never invoked by the tests that use it.

@@ -45,7 +45,7 @@
     "DbServer": {
       "type": "parameter",
       "datatype": "string",
-      "defaultValue": "localhost",
+      "defaultValue": "<local-address>",
       "replaces": "DB_SERVER",
       "description": "ConfigurationDb host name or IP, written into configurationSchema.json. Server-backed types only; ignored for Sqlite and FileSystem."
     },
@@ -119,11 +119,11 @@
         },
         {
           "choice": "PostgreSql",
-          "description": "PostgreSQL. Same details as SQL Server."
+          "description": "PostgreSQL. Same details as SQL Server. The host declares no PlatformConfiguration data store: a data store over PostgreSQL is not supported yet (FDW-6432)."
         },
         {
           "choice": "Sqlite",
-          "description": "A SQLite file. Asks only for the file path."
+          "description": "A SQLite file. Asks only for the file path. The host declares no PlatformConfiguration data store: a data store over SQLite is not supported yet (FDW-6432)."
         },
         {
           "choice": "FileSystem",

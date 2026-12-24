@@ -12,6 +12,7 @@ using FdwReferenceSecretManagers.EnvironmentVariable.Logging;
 using Fdw.Services.SecretManagers.Handlers;
 using FdwReferenceSecretManagers.EnvironmentVariable.Configuration;
 using Fdw.Services.SecretManagers;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceSecretManagers.EnvironmentVariable.Handlers;
 
@@ -41,6 +42,7 @@ public sealed class EnvironmentVariableGetSecretHandler
         {
             return Task.FromResult(GenericResult<SecretValue>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(EnvironmentVariableExecutionContext))));
         }
 
@@ -86,12 +88,13 @@ public sealed class EnvironmentVariableGetSecretHandler
     }
 
     /// <inheritdoc />
-    protected override IGenericResult ValidateTypedCommand(GetSecretManagerCommand command)
+    protected override IGenericResult ValidateTypedCommand(GetSecretManagerCommand command, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(command.SecretKey))
         {
             return GenericResult.Failure(
                 SecretManagerResultCodes.ByName("SecretKeyRequired"),
+                logger,
                 ResultDetails.Create().With("Operation", "GetSecret"));
         }
 

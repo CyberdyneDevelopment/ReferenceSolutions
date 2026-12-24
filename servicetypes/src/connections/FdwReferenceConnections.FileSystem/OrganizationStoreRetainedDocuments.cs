@@ -56,7 +56,7 @@ public sealed class OrganizationStoreRetainedDocuments : IRetainedDocuments
     public async Task<IGenericResult<IReadOnlyList<RetainedDocument>>> List(
         Guid tenantId, Guid organizationId, string documentType, CancellationToken cancellationToken = default)
     {
-        var folder = DocumentPath.Parse(documentType);
+        var folder = DocumentPath.Parse(documentType, _logger);
         if (folder.IsFailure)
         {
             return GenericResult<IReadOnlyList<RetainedDocument>>.Failure(OrganizationStoreRetainedDocumentsLog.NotAPath(_logger, documentType, folder.CurrentMessage));
@@ -148,7 +148,7 @@ public sealed class OrganizationStoreRetainedDocuments : IRetainedDocuments
             throw new ArgumentNullException(nameof(document));
         }
 
-        var path = DocumentPath.Parse(document.DocumentId);
+        var path = DocumentPath.Parse(document.DocumentId, _logger);
         if (path.IsFailure)
         {
             return GenericResult.Failure(OrganizationStoreRetainedDocumentsLog.NotAPath(_logger, document.DocumentId, path.CurrentMessage));
@@ -168,7 +168,7 @@ public sealed class OrganizationStoreRetainedDocuments : IRetainedDocuments
         else if (string.Equals(endAction, ArchiveAction, StringComparison.OrdinalIgnoreCase))
         {
             ended = await resolved.Execute(
-                new MoveCommand(path.Value, DocumentPath.Parse(ArchiveFolder).Value.Combine(path.Value), false), cancellationToken).ConfigureAwait(false);
+                new MoveCommand(path.Value, DocumentPath.Parse(ArchiveFolder, _logger).Value.Combine(path.Value), false), cancellationToken).ConfigureAwait(false);
         }
         else
         {

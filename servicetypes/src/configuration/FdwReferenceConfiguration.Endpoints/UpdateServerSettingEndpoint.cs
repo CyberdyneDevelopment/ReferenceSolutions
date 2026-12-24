@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using Fdw.Services.Descriptions.Abstractions;
 using Fdw.Services.Settings;
 using Fdw.Services.Settings.Endpoints;
 using Microsoft.Extensions.Logging;
@@ -18,8 +19,8 @@ public class UpdateServerSettingEndpoint : UpdateServerSettingEndpointBase
     /// <summary>
     /// Initializes a new instance of the <see cref="UpdateServerSettingEndpoint"/> class.
     /// </summary>
-    public UpdateServerSettingEndpoint(IServerSettingConfigurationProvider provider, ILogger<UpdateServerSettingEndpoint> logger)
-        : base(logger, provider) {
+    public UpdateServerSettingEndpoint(IServerSettingConfigurationProvider provider, IDescriptionReader reader, ILogger<UpdateServerSettingEndpoint> logger)
+        : base(logger, provider, reader) {
         _logger = logger ?? NullLogger<UpdateServerSettingEndpoint>.Instance;
     }
 

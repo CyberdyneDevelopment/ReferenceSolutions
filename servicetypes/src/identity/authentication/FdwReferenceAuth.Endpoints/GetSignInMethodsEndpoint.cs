@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using Fdw.Services.Authentication.Abstractions.Methods;
 using Fdw.Services.ExternalIdentityProviders.Binding;
 using Fdw.Services.Users;
 using Fdw.Services.Users.Abstractions;
@@ -19,10 +18,8 @@ public class GetSignInMethodsEndpoint : GetSignInMethodsEndpointBase
         IUserConfigurationProvider userProvider,
         IUserCredentialService credentialService,
         IExternalIdentityConfigurationProvider externalIdentities,
-        IPersonalAccessTokenService tokenService,
-        IAgentKeyService agentKeyService,
         ILogger<GetSignInMethodsEndpoint> logger)
-        : base(logger, userProvider, credentialService, externalIdentities, tokenService, agentKeyService)
+        : base(logger, userProvider, credentialService, externalIdentities)
     {
     }
 

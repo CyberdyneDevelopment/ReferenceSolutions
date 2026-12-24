@@ -205,7 +205,7 @@ public sealed class SqliteSecretManager : ISecretManager, IDisposable
                 SqliteSecretManagerLogger.UnknownCommandType(_logger, managementCommand.CommandType));
         }
 
-        return handler.Validate(managementCommand);
+        return handler.Validate(managementCommand, _logger);
     }
 
     /// <inheritdoc/>

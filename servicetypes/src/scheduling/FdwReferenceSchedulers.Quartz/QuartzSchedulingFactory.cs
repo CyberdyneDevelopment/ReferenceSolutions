@@ -23,18 +23,21 @@ public sealed class QuartzSchedulingFactory
     private readonly ILogger<QuartzSchedulingFactory> _logger;
     private readonly ISchedulerFactory _quartzSchedulerFactory;
     private readonly IDataGateway _dataGateway;
+    private readonly ISlotRole _role;
 
     /// <summary>Initializes a new instance of the <see cref="QuartzSchedulingFactory"/> class.</summary>
     public QuartzSchedulingFactory(
         ILoggerFactory loggerFactory,
         ISchedulerFactory quartzSchedulerFactory,
         IDataGateway dataGateway,
+        ISlotRole role,
         ILogger<QuartzSchedulingFactory>? logger = null)
     {
         _loggerFactory = loggerFactory;
         _logger = logger ?? NullLogger<QuartzSchedulingFactory>.Instance;
         _quartzSchedulerFactory = quartzSchedulerFactory;
         _dataGateway = dataGateway;
+        _role = role;
     }
 
     /// <inheritdoc />
@@ -50,7 +53,7 @@ public sealed class QuartzSchedulingFactory
         var scheduler = _quartzSchedulerFactory.GetScheduler().GetAwaiter().GetResult();
 
         var serviceLogger = _loggerFactory.CreateLogger<QuartzSchedulingService>();
-        var service = new QuartzSchedulingService(serviceLogger, scheduler, _dataGateway, configuration);
+        var service = new QuartzSchedulingService(serviceLogger, scheduler, _dataGateway, configuration, _role);
         return GenericResult<IFrameworkSchedulingService>.Success(service);
     }
 }

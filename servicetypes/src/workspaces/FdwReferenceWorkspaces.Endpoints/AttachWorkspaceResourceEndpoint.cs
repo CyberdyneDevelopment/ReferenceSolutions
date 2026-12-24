@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
-using Fdw.Data.DataSets.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Workspaces;
@@ -22,10 +21,9 @@ public sealed class AttachWorkspaceResourceEndpoint : AttachWorkspaceResourceEnd
         ILogger<AttachWorkspaceResourceEndpointBase> logger,
         IWorkspaceConfigurationProvider workspaces,
         IWorkspaceAccessPolicy access,
-        IDataSetConfigurationProvider dataSets,
-        IDataSetVariationConfigurationProvider variations,
+        IWorkspaceSubjectLabels labels,
         IAuthenticationContextAccessor authContext)
-        : base(logger, workspaces, access, dataSets, variations, authContext)
+        : base(logger, workspaces, access, labels, authContext)
     {
     }
 }

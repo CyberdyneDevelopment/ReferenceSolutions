@@ -19,7 +19,7 @@ public sealed class FileSystemRecordConnectorFieldValidationTests
         {
             var connection = new FileSystemConnection(
                 new FileSystemConnectionConfiguration { Root = root },
-                logger: null);
+                logger: null, joinPolicy: TestJoinPolicy.IgnoringCase);
 
             const string fileName = "people.json";
             var container = BuildContainerWithNonFieldNode(fileName, "Json");

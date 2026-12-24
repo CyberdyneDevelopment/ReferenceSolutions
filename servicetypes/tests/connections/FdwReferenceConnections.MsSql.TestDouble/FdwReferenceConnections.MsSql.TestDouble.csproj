@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fdw.Collections" />
+    <PackageReference Include="Fdw.Data.Abstractions" />
+    <!-- Why a library and not the test project: the registration generator of an executable registers the options of the assemblies it REFERENCES, never those of its own
+         compilation, so the mapper this analyzer makes for ProofRuleRecord would be silently unregistered if the record lived in the test project (FDW-6474). The analyzer line
+         is stated by hand because dotnet add package cannot write OutputItemType and ReferenceOutputAssembly; it is copied from the test project it moved out of. -->
+    <PackageReference Include="Fdw.Data.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

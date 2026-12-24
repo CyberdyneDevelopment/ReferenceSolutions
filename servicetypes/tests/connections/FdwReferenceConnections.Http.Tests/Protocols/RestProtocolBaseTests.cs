@@ -186,80 +186,105 @@ public class RestProtocolBaseTests
 
     #region BuildPaginationQueryString Tests
 
+    // FDW-4938: a query's window is written in the paging style the connection states, with the names it states; no name is the protocol's.
+    private static HttpProtocolContext ContextWith(string? pagingStyle, params (string Name, string Value)[] properties)
+    {
+        var config = new HttpConnectionConfiguration
+        {
+            Name = "Remote",
+            Protocol = "Rest",
+            AuthenticationType = "None",
+            Lifetime = "Scoped",
+            BaseUrl = "https://api.example.com",
+            PagingStyle = pagingStyle,
+        };
+        foreach (var (name, value) in properties)
+            config.AdditionalProperties[name] = value;
+
+        return new HttpProtocolContext(config, NullLoggerFactory.Instance, null, null, null);
+    }
+
+    private static HttpProtocolContext OffsetLimit(string offset, string limit)
+        => ContextWith("OffsetLimit", ("PagingOffsetParameter", offset), ("PagingLimitParameter", limit));
+
+    private static IQueryCommand Paged(int skip, int? take)
+    {
+        var paging = new Mock<IPagingExpression>();
+        paging.Setup(p => p.Skip).Returns(skip);
+        paging.Setup(p => p.Take).Returns(take);
+
+        var command = new Mock<IQueryCommand>();
+        command.Setup(c => c.Paging).Returns(paging.Object);
+        return command.Object;
+    }
+
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Api")]
     public void BuildPaginationQueryStringWithNullPagingReturnsEmpty()
     {
-        // Arrange
         var command = new Mock<IQueryCommand>();
         command.Setup(c => c.Paging).Returns((IPagingExpression?)null);
 
-        // Act
         var result = _protocol.BuildPaginationQueryString(command.Object, _context);
 
-        // Assert
-        result.ShouldBeEmpty();
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        result.Value.ShouldBeEmpty();
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithSkipOnlyReturnsOffset()
+    public void APagedQueryOnAConnectionThatStatesNoPagingStyleIsRefused()
     {
-        // Arrange
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(20);
-        paging.Setup(p => p.Take).Returns(0);
+        var result = _protocol.BuildPaginationQueryString(Paged(20, 10), _context);
 
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
+        result.IsFailure.ShouldBeTrue();
+        result.CurrentMessage!.ShouldContain("states no PagingStyle");
+    }
 
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
+    [Theory]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Api")]
+    [InlineData("offset", "limit", 20, null, "offset=20")]
+    [InlineData("offset", "limit", 0, 10, "offset=0&limit=10")]
+    [InlineData("offset", "limit", 20, 10, "offset=20&limit=10")]
+    [InlineData("$skip", "$top", 40, 20, "$skip=40&$top=20")]
+    public void AnOffsetLimitWindowUsesTheNamesTheConnectionStates(string offset, string limit, int skip, int? take, string expected)
+    {
+        var result = _protocol.BuildPaginationQueryString(Paged(skip, take), OffsetLimit(offset, limit));
 
-        // Assert
-        result.ShouldBe("offset=20");
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        result.Value.ShouldBe(expected);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithTakeOnlyReturnsLimit()
+    public void APageNumberWindowIsTheSkipsPageWithNoLiteralSize()
     {
-        // Arrange
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(0);
-        paging.Setup(p => p.Take).Returns(10);
+        var context = ContextWith("PageNumber", ("PagingPageNumberParameter", "page[number]"), ("PagingPageSizeParameter", "page[size]"), ("PagingFirstPageNumber", "1"));
 
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
+        var onABoundary = _protocol.BuildPaginationQueryString(Paged(50, 25), context);
+        var insideAPage = _protocol.BuildPaginationQueryString(Paged(30, 25), context);
+        var noSize = _protocol.BuildPaginationQueryString(Paged(0, null), context);
 
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldBe("limit=10");
+        onABoundary.Value.ShouldBe("page[number]=3&page[size]=25");
+        insideAPage.IsFailure.ShouldBeTrue();
+        noSize.IsFailure.ShouldBeTrue();
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithBothSkipAndTakeReturnsBoth()
+    public void AQueryReadPageByPageByTheReaderGetsNoWindowFromTheProtocol()
     {
-        // Arrange
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(20);
-        paging.Setup(p => p.Take).Returns(10);
+        var context = OffsetLimit("offset", "limit") with { PagedByReader = true };
 
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
+        var result = _protocol.BuildPaginationQueryString(Paged(20, 10), context);
 
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldBe("offset=20&limit=10");
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        result.Value.ShouldBeEmpty();
     }
 
     #endregion
@@ -679,6 +704,21 @@ public class RestProtocolBaseTests
         result.NextCursor.ShouldBe("https://api.example.com/items?cursor=abc123");
     }
 
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Api")]
+    public void ExtractPaginationInfoTakesTheLinkMarkedNextNotTheFirstLink()
+    {
+        // FDW-4938: a header that lists prev before next used to yield the previous page.
+        var response = new HttpResponseMessage(HttpStatusCode.OK);
+        response.Headers.Add("Link", """<https://api.example.com/users?page=1>; rel="prev", <https://api.example.com/users?page=3>; rel="next", <https://api.example.com/users?page=9>; rel="last" """);
+
+        var result = _protocol.ExtractPaginationInfo(response, "[]", _context);
+
+        result.ShouldNotBeNull();
+        result.NextCursor.ShouldBe("https://api.example.com/users?page=3");
+    }
+
     #endregion
 
     #region BuildFullQueryString Tests
@@ -719,13 +759,14 @@ public class RestProtocolBaseTests
         command.Setup(c => c.Filter).Returns(filter.Object);
 
         // Act
-        var result = _protocol.BuildFullQueryString(command.Object, _context);
+        var result = _protocol.BuildFullQueryString(command.Object, OffsetLimit("offset", "limit"));
 
         // Assert
-        result.ShouldContain("status=active");
-        result.ShouldContain("offset=10");
-        result.ShouldContain("limit=5");
-        result.ShouldContain("sort=name");
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        result.Value!.ShouldContain("status=active");
+        result.Value!.ShouldContain("offset=10");
+        result.Value!.ShouldContain("limit=5");
+        result.Value!.ShouldContain("sort=name");
     }
 
     [Fact]
@@ -747,10 +788,10 @@ public class RestProtocolBaseTests
         command.Setup(c => c.Filter).Returns(filter.Object);
 
         // Act
-        var result = _protocol.BuildFullQueryString(command.Object, _context);
+        var result = _protocol.BuildFullQueryString(command.Object, OffsetLimit("offset", "limit"));
 
         // Assert
-        result.ShouldBe("limit=10");
+        result.Value.ShouldBe("offset=0&limit=10");
     }
 
     [Fact]
@@ -768,7 +809,8 @@ public class RestProtocolBaseTests
         var result = _protocol.BuildFullQueryString(command.Object, _context);
 
         // Assert
-        result.ShouldBeEmpty();
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        result.Value.ShouldBeEmpty();
     }
 
     #endregion

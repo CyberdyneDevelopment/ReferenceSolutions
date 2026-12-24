@@ -17,9 +17,9 @@ namespace FdwReferenceSchedulers.EtlDispatch.Registration;
 /// three-phase lifecycle runs this Registration. A host names no handler in Program.cs.
 /// </para>
 /// <para>
-/// Why scoped: Quartz's DI job factory resolves each fire in its own scope, and the handler depends on
-/// <see cref="Fdw.Services.Pipelines.Clients.Abstractions.IPipelineJobClient"/>, which FDW's
-/// PipelineJobClient API client type registers scoped against the <c>PipelineJobClient</c> HTTP connection.
+/// Why scoped: Quartz's DI job factory resolves each fire in its own scope. The handler takes
+/// <see cref="Fdw.Services.Scheduling.Abstractions.Configuration.IScheduleDispatchTarget"/>, which FDW's Scheduler domain registers and which
+/// gives the job client for the firing schedule's connection.
 /// </para>
 /// </remarks>
 [ExcludeFromCodeCoverage]

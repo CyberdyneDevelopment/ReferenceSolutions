@@ -1,14 +1,10 @@
-using System.Linq;
 using System.Diagnostics.CodeAnalysis;
-using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
-using Fdw.Services.Scheduling.Clients.Abstractions;
 using Fdw.Web.RestEndpoints.ErrorMapping;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using FdwReferenceProxy.Endpoints.Logging;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -16,22 +12,22 @@ namespace FdwReferenceProxy.Endpoints;
 /// Proxy endpoint to list schedules from SchedulerServer.
 /// GET /api/v1/schedules → SchedulerServer GET /api/v1/schedules
 /// </summary>
+/// <remarks>
+/// A relay (FDW-8485): the whole query the caller sent (search, ids, sort, page, tag) goes to the scheduler as sent, and the caller is answered what the scheduler answered, its page
+/// and the schedules it left out included. The proxy has no list shape of its own: it used to pass on only the tag and answer a bare array, so a search was ignored.
+/// </remarks>
 [ExcludeFromCodeCoverage]
-public sealed class GetSchedulesProxyEndpoint : EndpointWithoutRequest<IReadOnlyList<ScheduleInfoDto>>
+public sealed class GetSchedulesProxyEndpoint : EndpointWithoutRequest
 {
-    private readonly IScheduleClient _client;
+    private readonly IHttpClientFactory _factory;
     private readonly ILogger<GetSchedulesProxyEndpoint> _logger;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="GetSchedulesProxyEndpoint"/> class.
-    /// </summary>
-    public GetSchedulesProxyEndpoint(IScheduleClient client, ILogger<GetSchedulesProxyEndpoint> logger)
+    public GetSchedulesProxyEndpoint(IHttpClientFactory factory, ILogger<GetSchedulesProxyEndpoint> logger)
     {
-        _client = client;
+        _factory = factory;
         _logger = logger;
     }
 
-    /// <inheritdoc/>
     public override void Configure()
     {
         Get("/schedules");
@@ -39,28 +35,17 @@ public sealed class GetSchedulesProxyEndpoint : EndpointWithoutRequest<IReadOnly
         Summary(s =>
         {
             s.Summary = "List schedules (proxy)";
-            s.Description = "Proxies the request to SchedulerServer to list schedules.";
+            s.Description = "Forwards the whole query to SchedulerServer and answers its page: the schedules, skip, take, totalCount, hasMore and the schedules it left out.";
         });
         Tags("Schedules");
     }
 
-    /// <inheritdoc/>
     public override async Task HandleAsync(CancellationToken ct)
     {
-        ProxyLog.ProxyRequest(_logger, "GET", "Scheduler", "schedules");
-
-        // ?tag= is forwarded as sent, so the scheduler host that holds the tags answers it; it is never dropped here (FDW-3816).
-        var result = await _client.List(HttpContext.Request.Query["tag"].Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!).ToList(), ct);
-
-        if (!result.IsSuccess)
+        var relayed = await SchedulerGetForwarder.Forward(HttpContext, _factory, _logger, "schedules", ct).ConfigureAwait(false);
+        if (!relayed.IsSuccess)
         {
-            ProxyLog.ProxyFailed(_logger, "Scheduler", result.CurrentMessage);
-            var (status, problem) = ResultHttpStatusMapper.Map(result, HttpContext);
-            await Send.ResultAsync(TypedResults.Json(problem, statusCode: status)).ConfigureAwait(false);
-            return;
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(relayed, HttpContext)).ConfigureAwait(false);
         }
-
-        ProxyLog.ProxyResponse(_logger, "Scheduler", 200);
-        await Send.OkAsync(result.Value!, ct);
     }
 }

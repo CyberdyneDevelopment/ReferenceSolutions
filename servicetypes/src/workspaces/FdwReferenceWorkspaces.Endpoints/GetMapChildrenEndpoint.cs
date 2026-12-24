@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Fdw.Data.DataSets.Abstractions;
 using Fdw.Services.Data;
 using Fdw.Services.Workspaces.Endpoints;
-using Fdw.Services.Pipelines.Abstractions;
+using Fdw.Services.Pipelines;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Microsoft.Extensions.Logging;
 
@@ -22,7 +22,7 @@ public sealed class GetMapChildrenEndpoint : GetMapChildrenEndpointBase
         ILogger<GetMapChildrenEndpointBase> logger,
         IDataSetConfigurationProvider dataSets,
         IDataStoreConfigurationProvider dataStores,
-        IPipelineConfigurationProvider pipelines,
+        PipelineServiceConfigurationProvider pipelines,
         IDataSetVariationConfigurationProvider variations,
         ICategoryConfigurationProvider categories,
         IFrameworkAuthorizationService authorization)

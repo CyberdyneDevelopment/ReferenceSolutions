@@ -83,10 +83,15 @@ public sealed class FileSystemConnectionGatewayFixture : IDisposable
         // DomainConfigurationProviderBase<T>/ImplementationProviderBase<T,TContract>, whose constructor
         // takes a dataStoreName string alongside the DI-resolvable dependencies -- ActivatorUtilities
         // cannot supply a raw string, so a parameterless TryAddSingleton<T>() fails to activate.
+        // Why registered and strict: SecretManagerTypes requires the descriptions writer at Initialize (SECRETMGR-60391), which a real host gets from the Descriptions service type. This fixture only reads
+        // secret managers, and a read never writes a description, so any call to the writer is a defect the test must see (FDW-6208).
+        services.TryAddSingleton<Fdw.Services.Descriptions.IDescriptionWriter>(new Moq.Mock<Fdw.Services.Descriptions.IDescriptionWriter>(Moq.MockBehavior.Strict).Object);
+        services.TryAddSingleton<Fdw.Services.Descriptions.IDescriptionQueries>(new Moq.Mock<Fdw.Services.Descriptions.IDescriptionQueries>(Moq.MockBehavior.Strict).Object);
         services.TryAddSingleton(sp => new SecretManagerConfigurationProvider(
             sp.GetRequiredService<ILogger<SecretManagerConfigurationProvider>>(),
             sp.GetRequiredService<IConfigurationGatewayProvider>(),
-            "PlatformConfiguration", "sec", "SecretManager"));
+            "PlatformConfiguration", "sec", "SecretManager", sp.GetRequiredService<Fdw.Services.Descriptions.IDescriptionWriter>(),
+            sp.GetRequiredService<Fdw.Services.Descriptions.IDescriptionQueries>()));
         services.TryAddSingleton<ISecretManagerConfigurationProvider>(
             sp => sp.GetRequiredService<SecretManagerConfigurationProvider>());
         services.TryAddSingleton(sp => new EnvironmentVariableSecretManagerConfigurationProvider(

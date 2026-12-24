@@ -11,6 +11,7 @@ namespace FdwReferenceAuth.Endpoints.Logging;
 /// EventId range: 9150-9199
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class RoleLog
 {
     // Create role (9150-9153)

@@ -1,11 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
-using Fdw.Services.Connections.Abstractions;
+using Fdw.Services.Connections;
+using Fdw.Operations;
 using Fdw.Services.Data;
 using Fdw.Services.Workspaces;
 using Fdw.Services.Workspaces.Endpoints;
-using Fdw.Services.Pipelines.Abstractions;
-using Fdw.Services.Quality;
-using Fdw.Services.Scheduling.Abstractions.Configuration;
+using Fdw.Services.Pipelines;
+using Fdw.Services.Scheduling;
 using Fdw.Data.DataSets.Abstractions;
 using Microsoft.Extensions.Logging;
 
@@ -25,15 +25,13 @@ public sealed class GetMapSummaryEndpoint : GetMapSummaryEndpointBase
         ILogger<GetMapSummaryEndpointBase> logger,
         IDataSetConfigurationProvider dataSets,
         IDataStoreConfigurationProvider dataStores,
-        IPipelineConfigurationProvider pipelines,
-        IDataSetVariationConfigurationProvider variations,
-        ICategoryConfigurationProvider categories,
+        PipelineServiceConfigurationProvider pipelines,
         IWorkspaceConfigurationProvider workspaces,
         IWorkspaceAccessPolicy access,
-        IConnectionConfigurationProvider connections,
-        IQualityRuleConfigurationProvider qualityRules,
-        IScheduleConfigurationProvider schedules)
-        : base(logger, dataSets, dataStores, pipelines, variations, categories, workspaces, access, connections, qualityRules, schedules)
+        ConnectionConfigurationProvider connections,
+        EvaluationConfigurationProvider evaluations,
+        ScheduleConfigurationProvider schedules)
+        : base(logger, dataSets, dataStores, pipelines, workspaces, access, connections, evaluations, schedules)
     {
     }
 }

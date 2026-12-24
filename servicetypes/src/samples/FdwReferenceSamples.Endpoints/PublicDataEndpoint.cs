@@ -59,9 +59,7 @@ public sealed class PublicDataEndpoint : PublicEndpointBase<PublicDataResponse>
     }
 
     /// <inheritdoc />
-#pragma warning disable AsyncFixer01 // Unnecessary async/await - required for FastEndpoints error handling
     public override async Task HandleAsync(CancellationToken ct)
-#pragma warning restore AsyncFixer01
     {
         await Send.OkAsync(new PublicDataResponse
         {

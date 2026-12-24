@@ -1,3 +1,4 @@
+using Fdw.Services.Abstractions;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -19,6 +20,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Threading;
 using System.Threading.Tasks;
+using FdwReference.Tests;
 
 namespace FdwReferenceEtl.Endpoints.Tests;
 
@@ -78,7 +80,7 @@ public abstract class NodeEndpointTestBase : IAsyncLifetime
         _app = builder.Build();
         _app.UseAuthentication();
         _app.UseAuthorization();
-        _app.UseFastEndpoints(c => c.Endpoints.RoutePrefix = "api/v1");
+        FastEndpointsTestHost.Serve(_app, routePrefix: "api/v1", configurator: null);
         await _app.StartAsync(TestContext.Current.CancellationToken);
         _client = _app.GetTestClient();
     }
@@ -123,12 +125,12 @@ public abstract class NodeEndpointTestBase : IAsyncLifetime
     {
         var pipelines = new Mock<IPipelineConfigurationProvider>();
         pipelines
-            .Setup(p => p.Get(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.Get(It.IsAny<string>(), ConfigurationLevels.WholeAggregate, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IPipelineImplementationConfiguration>.Failure(Mock.Of<Fdw.Messages.IGenericMessage>()));
         foreach (var (name, id) in KnownPipelines)
         {
             pipelines
-                .Setup(p => p.Get(name, It.IsAny<CancellationToken>()))
+                .Setup(p => p.Get(name, ConfigurationLevels.WholeAggregate, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(GenericResult<IPipelineImplementationConfiguration>.Success(
                     Mock.Of<IPipelineImplementationConfiguration>(c => c.Id == id)));
         }

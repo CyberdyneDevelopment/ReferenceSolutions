@@ -28,7 +28,7 @@ dotnet add package Fdw.Services.Connections.FileSystem --prerelease
 
 ## Dependencies
 
-`Fdw.Collections` · `Fdw.Configuration.Abstractions` · `Fdw.Data.Abstractions` · `Fdw.Data.DataNodes` · `Fdw.Data.DataSets.Abstractions` · `Fdw.Data.FileSystem` · `Fdw.Data.RowSources` · `Fdw.Data.RowSources.Abstractions` · `Fdw.Data.RowSources.FixedWidth.Abstractions` · `Fdw.MessageLogging.Abstractions` · `Fdw.Messages` · `Fdw.Results` · `Fdw.Results.Abstractions` · `Fdw.Services` · `Fdw.Services.Abstractions` · `Fdw.Services.Authorization.Abstractions` · `Fdw.Services.Connections` · `Fdw.Services.Connections.Abstractions` · `Fdw.Services.Connections.FileSystem.Abstractions` · `Fdw.Services.Data` · `Fdw.Services.Data.Abstractions`
+`Fdw.Collections` · `Fdw.Configuration.Abstractions` · `Fdw.Data.Abstractions` · `Fdw.Data.DataNodes` · `Fdw.Data.DataSets.Abstractions` · `Fdw.Data.FileSystem` · `Fdw.Data.RowSources` · `Fdw.Data.RowSources.Abstractions` · `Fdw.MessageLogging.Abstractions` · `Fdw.Messages` · `Fdw.Results` · `Fdw.Results.Abstractions` · `Fdw.Services` · `Fdw.Services.Abstractions` · `Fdw.Services.Authorization.Abstractions` · `Fdw.Services.Connections` · `Fdw.Services.Connections.Abstractions` · `Fdw.Services.Connections.FileSystem.Abstractions` · `Fdw.Services.Data` · `Fdw.Services.Data.Abstractions`
 
 Build-time only (generators and analyzers, not runtime dependencies): `Fdw.Collections.SourceGenerators` · `Fdw.Configuration.SourceGenerators` · `Fdw.Data.SourceGenerators` · `Fdw.MessageLogging.SourceGenerators`
 

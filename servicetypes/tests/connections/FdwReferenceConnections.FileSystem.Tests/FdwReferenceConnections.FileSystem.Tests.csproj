@@ -9,11 +9,14 @@
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="configurationSchema.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="settingStoreSchema.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="config-data\**\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- Why: Connectors.Abstractions (netstandard2.0) pulls Microsoft.Bcl.AsyncInterfaces 6.0.0
          as a transitive dep. Pinning here resolves the MSB3277 version conflict with net10.0. -->
+    <PackageReference Include="Fdw.Data.MsSql" />
+    <PackageReference Include="Fdw.Services.Settings" />
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>

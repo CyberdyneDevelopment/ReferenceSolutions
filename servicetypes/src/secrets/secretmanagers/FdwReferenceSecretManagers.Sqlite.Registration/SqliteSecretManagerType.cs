@@ -8,6 +8,9 @@ using Fdw.Services.SecretManagers;
 using Fdw.Services.SecretManagers.Abstractions;
 using FdwReferenceSecretManagers.Sqlite.Configuration;
 using Fdw.Results;
+using Fdw.ServiceTypes;
+using System.Collections.Generic;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceSecretManagers.Sqlite.Registration;
 
@@ -32,6 +35,19 @@ namespace FdwReferenceSecretManagers.Sqlite.Registration;
 public sealed class SqliteSecretManagerType
     : SecretManagerTypeBase<ISecretManager, ISqliteSecretManagerFactory, SqliteSecretManagerConfiguration>
 {
+    /// <summary>
+    /// Gets the tuning defaults this type carries (FDW-3823), CommandTimeoutSeconds 30 (FDW-4904): a configuration that states its own value uses
+    /// it, and a host can change one at registration with ServiceTypeDefaults.Override.
+    /// </summary>
+    public override IReadOnlyDictionary<string, object> DeclaredDefaults
+        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(SqliteSecretManagerConfiguration.CommandTimeoutSeconds), 30));
+
+    private IReadOnlyDictionary<string, object>? _declaredDefaults;
+
+    /// <inheritdoc/>
+    /// <remarks>Its factory needs only a logger factory, but the manager keeps its secrets in a SQLite database whose connection is configured through the store; ruled not buildable from a declaration alone by release-1.6.0-manager (FDW-6331).</remarks>
+    public override bool BuildableFromDeclarationAlone => false;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SqliteSecretManagerType"/> class.
     /// </summary>
@@ -84,10 +100,14 @@ public sealed class SqliteSecretManagerType
 
         Registration((builder, loggerFactory) =>
         {
+            // The command timeout (FDW-4904) is read once, here, where a host has had its chance to change it, and the factory takes the value.
+            var commandTimeout = DeclaredSeconds.Resolve(this, nameof(SqliteSecretManagerConfiguration.CommandTimeoutSeconds), (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<SqliteSecretManagerType>());
+            if (commandTimeout.IsFailure) return commandTimeout.ToNewResult<IHostApplicationBuilder>();
 
-            // Register the factory as singleton - DI handles all constructor dependencies
             builder.Services.TryAdd(new ServiceDescriptor(
-                typeof(ISqliteSecretManagerFactory), typeof(SqliteSecretManagerFactory), ServiceLifetime.Singleton));
+                typeof(ISqliteSecretManagerFactory),
+                sp => new SqliteSecretManagerFactory(sp.GetService<ILoggerFactory>()) { DefaultCommandTimeoutSeconds = commandTimeout.Value },
+                ServiceLifetime.Singleton));
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(ISqliteSecretManagerProvider), typeof(SqliteSecretManagerProvider), ServiceLifetime.Singleton));
 

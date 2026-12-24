@@ -1,10 +1,12 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Services.Etl.Execution;
+using Fdw.Services.Etl.Execution.Claims;
 using Fdw.Services.Etl.Flow;
-using Fdw.Services.Multitenancy.Abstractions;
 using Fdw.Services.Pipelines.Endpoints;
+using Fdw.Services.Users;
 using FdwReferencePipelines.Endpoints.Logging;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 
 namespace FdwReferencePipelines.Endpoints;
@@ -19,8 +21,10 @@ public class ListPipelineRunQueueEndpoint : ListPipelineRunQueueEndpointBase
     private readonly ILogger<ListPipelineRunQueueEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="ListPipelineRunQueueEndpoint"/> class.</summary>
-    public ListPipelineRunQueueEndpoint(PipelineRunScheduler scheduler, RunningFlows running, ITenantContext tenant, ILogger<ListPipelineRunQueueEndpoint> logger)
-        : base(logger, scheduler, running, tenant)
+    public ListPipelineRunQueueEndpoint(
+        PipelineRunScheduler scheduler, RunningFlows running, IPipelineKeyHolds holds, IUserConfigurationProvider users, IAuthorizationService authorization,
+        ILogger<ListPipelineRunQueueEndpoint> logger)
+        : base(logger, scheduler, running, holds, users, authorization)
     {
         _logger = logger;
     }

@@ -30,22 +30,22 @@ namespace FdwReferenceAuth.Endpoints;
 public sealed class SetDefaultOrganizationEndpoint : Endpoint<SetDefaultOrganizationRequest, SetDefaultOrganizationResponse>
 {
     private readonly IUserTenantConfigurationProvider _userTenantProvider;
-    private readonly IOrganizationProvider _organizations;
-    private readonly ITenantProvider _tenants;
+    private readonly IOrganizationConfigurationProvider _organizations;
+    private readonly ITenantAccess _access;
     private readonly IAdministrativeAudit _audit;
     private readonly ILogger<SetDefaultOrganizationEndpoint> _logger;
 
     /// <inheritdoc />
     public SetDefaultOrganizationEndpoint(
         IUserTenantConfigurationProvider userTenantProvider,
-        IOrganizationProvider organizations,
-        ITenantProvider tenants,
+        IOrganizationConfigurationProvider organizations,
+        ITenantAccess access,
         IAdministrativeAudit audit,
         ILogger<SetDefaultOrganizationEndpoint>? logger)
     {
         _userTenantProvider = userTenantProvider;
         _organizations = organizations;
-        _tenants = tenants;
+        _access = access;
         _audit = audit;
         _logger = logger ?? NullLogger<SetDefaultOrganizationEndpoint>.Instance;
     }
@@ -102,21 +102,21 @@ public sealed class SetDefaultOrganizationEndpoint : Endpoint<SetDefaultOrganiza
         await Send.OkAsync(new SetDefaultOrganizationResponse { OrganizationId = req.Id }, ct).ConfigureAwait(false);
     }
 
-    // True when the organization exists, is not deleted, is the company's, and the caller holds access in it; a failure only when a read failed.
+    // True when the organization exists, is the company's, and the caller holds access in it; a failure only when a read failed.
     private async Task<IGenericResult<bool>> Held(Guid userId, Guid tenantId, Guid organizationId, CancellationToken ct)
     {
         var read = await _organizations.Get(organizationId, ct).ConfigureAwait(false);
-        if (read.IsFailure && !FailureCategory.IsMissing(read))
+        if (read.IsFailure)
         {
             return read.ToNewResult<bool>();
         }
 
-        if (read.IsFailure || read.Value is not { IsDeleted: false } organization || organization.TenantId != tenantId)
+        if (read.Value is not { } organization || organization.TenantId != tenantId)
         {
             return GenericResult<bool>.Success(false);
         }
 
-        return await _tenants.ValidateOrganizationAccess(tenantId, organizationId, userId.ToString(), ct).ConfigureAwait(false);
+        return await _access.ValidateOrganizationAccess(tenantId, organizationId, userId.ToString(), ct).ConfigureAwait(false);
     }
 }
 

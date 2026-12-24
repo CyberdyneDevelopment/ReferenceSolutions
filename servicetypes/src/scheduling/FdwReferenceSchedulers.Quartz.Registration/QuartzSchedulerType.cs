@@ -63,7 +63,8 @@ public sealed class QuartzSchedulerType
             // No UseMicrosoftDependencyInjectionJobFactory call: it is obsolete in Quartz 3.15 —
             // the DI job factory is already the default, which is what lets ScheduledPipelineJob
             // take its dependencies through the constructor.
-            builder.Services.AddQuartz();
+            // The slot gate (FDW-6055): every trigger fire asks whether this copy is live, so a standby copy runs no job, whatever its Quartz holds.
+            builder.Services.AddQuartz(quartz => quartz.AddTriggerListener<SlotRoleTriggerListener>());
 
             // The engine's instance name and thread count come from the Quartz scheduler row, read once when Quartz builds its options
             // (FDW-4293); AddQuartz() above states none, so nothing here chooses them. EnableClustering is refused, not applied: see QuartzEngineOptions.
@@ -82,7 +83,8 @@ public sealed class QuartzSchedulerType
                 sp => new QuartzSchedulingFactory(
                 sp.GetRequiredService<ILoggerFactory>(),
                 sp.GetRequiredService<ISchedulerFactory>(),
-                ScheduleStoreGateway(sp.GetRequiredService<IConfigurationGatewayProvider>())),
+                ScheduleStoreGateway(sp.GetRequiredService<IConfigurationGatewayProvider>()),
+                sp.GetRequiredService<ISlotRole>()),
                 ServiceLifetime.Singleton));
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(IQuartzSchedulingProvider),
@@ -97,9 +99,20 @@ public sealed class QuartzSchedulerType
                 sp.GetRequiredService<IScheduleConfigurationProvider>(),
                 sp.GetRequiredService<IDomainConfigurationProvider<ISchedulerImplementationConfiguration>>(),
                 sp.GetRequiredService<IQuartzSchedulingFactory>(),
+                new QuartzOwedFires(
+                    sp.GetRequiredService<ISchedulerFactory>(),
+                    sp.GetRequiredService<IServiceScopeFactory>(),
+                    sp.GetRequiredService<IScheduleConfigurationProvider>(),
+                    sp.GetRequiredService<TimeProvider>(),
+                    sp.GetRequiredService<ILoggerFactory>().CreateLogger<QuartzOwedFires>()),
                 sp.GetRequiredService<IAuthenticationContextAccessor>(),
+                sp.GetRequiredService<ISlotRole>(),
                 TimeSpan.FromMinutes(1),
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger<QuartzReconciliationService>()));
+
+            // The sweep that judges the schedules ExecutionMonitor evaluations watch (FDW-9502): a fire that does not happen raises no event, so only a timer on the host
+            // that fires the schedules sees it. Its interval is the ExecutionMonitor type's SweepSeconds, which the type registers.
+            builder.Services.AddHostedService<ExecutionMonitorFireSweep>();
 
             // Decorate the domain's own AddScoped<ISchedulerServiceProvider> registration --
             // already in builder.Services by the time this runs, since SchedulerTypes' own

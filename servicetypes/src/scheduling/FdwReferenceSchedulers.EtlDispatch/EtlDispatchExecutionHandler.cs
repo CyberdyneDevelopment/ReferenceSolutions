@@ -1,3 +1,4 @@
+using Fdw.Services.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,28 +23,28 @@ namespace FdwReferenceSchedulers.EtlDispatch;
 /// </summary>
 /// <remarks>
 /// The scheduler (Quartz) decides WHEN; this decides HOW: the process id is the pipeline
-/// name, and the run is triggered through <see cref="IPipelineJobClient"/>, whose base address is the
-/// <c>PipelineJobClient</c> HTTP connection. The schedule's own tenant is relayed, because a scheduled
-/// fire has no caller whose token carries one, and so are the roles its creator recorded, because a fire has no caller to name them.
+/// name, and the run is triggered through the <see cref="IPipelineJobClient"/> that <see cref="IScheduleDispatchTarget"/> gives for the
+/// schedule: over the connection the schedule states, or over this host's default when it states none. The schedule's own tenant is relayed,
+/// because a scheduled fire has no caller whose token carries one, and so are the roles its creator recorded, because a fire has no caller to name them.
 /// </remarks>
 public sealed class EtlDispatchExecutionHandler : IGenericScheduledExecutionHandler
 {
     private const string OperationName = "TriggerPipeline";
 
-    private readonly IPipelineJobClient _client;
+    private readonly IScheduleDispatchTarget _target;
     private readonly IScheduleConfigurationProvider _schedules;
     private readonly ILogger<EtlDispatchExecutionHandler> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="EtlDispatchExecutionHandler"/> class.</summary>
-    /// <param name="client">The ETL server's pipeline job client.</param>
+    /// <param name="target">Gives the job client a schedule's fires are sent through.</param>
     /// <param name="schedules">Reads the firing schedule, for its tenant.</param>
     /// <param name="logger">The logger.</param>
     public EtlDispatchExecutionHandler(
-        IPipelineJobClient client,
+        IScheduleDispatchTarget target,
         IScheduleConfigurationProvider schedules,
         ILogger<EtlDispatchExecutionHandler>? logger = null)
     {
-        _client = client ?? throw new ArgumentNullException(nameof(client));
+        _target = target ?? throw new ArgumentNullException(nameof(target));
         _schedules = schedules ?? throw new ArgumentNullException(nameof(schedules));
         _logger = logger ?? NullLogger<EtlDispatchExecutionHandler>.Instance;
     }
@@ -54,6 +55,7 @@ public sealed class EtlDispatchExecutionHandler : IGenericScheduledExecutionHand
         string scheduleId,
         DateTime scheduledTime,
         DateTime actualTime,
+        Guid? parentExecutionId,
         IReadOnlyDictionary<string, object>? metadata = null,
         CancellationToken cancellationToken = default)
     {
@@ -65,7 +67,7 @@ public sealed class EtlDispatchExecutionHandler : IGenericScheduledExecutionHand
 
         EtlDispatchLog.Dispatching(_logger, processId, scheduleId, scheduledTime, actualTime);
 
-        var schedule = await _schedules.Get(scheduleId, cancellationToken).ConfigureAwait(false);
+        var schedule = await _schedules.Get(scheduleId, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
         if (schedule.IsFailure || schedule.Value is null)
         {
             return GenericResult<IProcessResult>.Failure(
@@ -83,7 +85,15 @@ public sealed class EtlDispatchExecutionHandler : IGenericScheduledExecutionHand
         // The key of this fire (FDW-4317): the schedule's Id and the time the fire was due, the same on every retry of it, so the ETL host answers a retry (after a 504, for example)
         // with the run the first call started. The due time, not the time of this attempt, is what names the fire.
         var fireTime = new DateTimeOffset(scheduledTime.ToUniversalTime());
-        var triggered = await _client.Trigger(
+        var client = await _target.Get(schedule.Value, cancellationToken).ConfigureAwait(false);
+        if (client.IsFailure || client.Value is null)
+        {
+            // The failure keeps its own code, as a failed trigger does: it says which connection or row cannot be used.
+            EtlDispatchLog.TriggerFailed(_logger, processId, scheduleId, client.CurrentMessage);
+            return client.ToNewResult<IProcessResult>();
+        }
+
+        var triggered = await client.Value.Trigger(
             new TriggerPipelineRequest
             {
                 Id = pipelineId,
@@ -92,8 +102,11 @@ public sealed class EtlDispatchExecutionHandler : IGenericScheduledExecutionHand
                 TriggerKeyFireTime = fireTime,
                 ScheduleName = scheduleId,
 
-                // The schedule's domain Id (FDW-3975): the thresholds attached to the schedule are found by it, and the schedule was read just now.
+                // The schedule's domain Id (FDW-3975): the evaluations attached to the schedule are found by it, and the schedule was read just now.
                 ScheduleId = schedule.Value.Id,
+
+                // The fire's execution item (FDW-9505): the run is recorded as its child, so the run says which fire started it.
+                ParentExecutionId = parentExecutionId,
 
                 // The timeout the schedule states (FDW-3805): the ETL host stops the run when it has passed. Null is a schedule that states none, and its run has no time limit.
                 TimeoutSeconds = schedule.Value.TimeoutSeconds,

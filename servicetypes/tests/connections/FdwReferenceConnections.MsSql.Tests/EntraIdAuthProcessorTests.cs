@@ -1,5 +1,8 @@
+using Fdw.Results;
 using Fdw.Services.Connections.MsSql.Authentication;
 using Fdw.Services.Connections.MsSql.Authentication.Types;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.MsSql.Tests;
 
@@ -13,39 +16,42 @@ public class EntraIdAuthProcessorTests
         return dict;
     }
 
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithDefaultModeAppendsActiveDirectoryDefault()
+    private static (IGenericResult Result, SqlConnectionStringBuilder Builder) Apply(IReadOnlyDictionary<string, string?> values, string? password)
     {
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "Default")), null);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("Authentication=Active Directory Default;");
+        var builder = new SqlConnectionStringBuilder();
+        return (new EntraIdConfiguration().ApplyAuthentication(builder, values, password, NullLogger.Instance), builder);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithNoAzureAdModeUsesSqlClientDefault()
+    public void ApplyAuthenticationWithDefaultModeSetsActiveDirectoryDefault()
+    {
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "Default")), null);
+
+        result.IsSuccess.ShouldBeTrue();
+        builder.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryDefault);
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public void ApplyAuthenticationWithNoAzureAdModeUsesSqlClientDefault()
     {
         // No mode is SqlClient's own default mode, "Active Directory Default" (FDW-3580).
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(), null);
+        var (result, builder) = Apply(Kvp(), null);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("Authentication=Active Directory Default;");
+        builder.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryDefault);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithUnknownAzureAdModeIsRefused()
+    public void ApplyAuthenticationWithUnknownAzureAdModeIsRefused()
     {
         // A mode SqlClient does not take is refused, never read as the default (FDW-3580).
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "Kerberos")), null);
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "Kerberos")), null);
 
         result.IsSuccess.ShouldBeFalse();
     }
@@ -57,95 +63,118 @@ public class EntraIdAuthProcessorTests
     {
         var auth = new EntraIdConfiguration();
 
-        auth.Validate(Kvp(("AzureAdMode", "Kerberos"))).IsSuccess.ShouldBeFalse();
-        auth.Validate(Kvp(("AzureAdMode", "ManagedIdentity"))).IsSuccess.ShouldBeTrue();
+        auth.Validate(Kvp(("AzureAdMode", "Kerberos")), NullLogger.Instance).IsSuccess.ShouldBeFalse();
+        auth.Validate(Kvp(("AzureAdMode", "ManagedIdentity")), NullLogger.Instance).IsSuccess.ShouldBeTrue();
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithServicePrincipalModeAppendsCorrectAuth()
+    public void ApplyAuthenticationWithServicePrincipalModeSetsClientIdAndSecret()
     {
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "ServicePrincipal"), ("ClientId", "my-client-id")), "my-secret");
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "ServicePrincipal"), ("ClientId", "my-client-id")), "my-secret");
 
         result.IsSuccess.ShouldBeTrue();
-        var fragment = result.Value!;
-        fragment.ShouldContain("Authentication=Active Directory Service Principal;");
-        fragment.ShouldContain("User Id=my-client-id;");
-        fragment.ShouldContain("Password=my-secret;");
+        builder.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryServicePrincipal);
+        builder.UserID.ShouldBe("my-client-id");
+        builder.Password.ShouldBe("my-secret");
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithSpnModeAppendsServicePrincipal()
+    public void ApplyAuthenticationWithSpnModeSetsServicePrincipal()
     {
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "SPN"), ("ClientId", "spn-client")), "spn-secret");
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "SPN"), ("ClientId", "spn-client")), "spn-secret");
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("Authentication=Active Directory Service Principal;");
+        builder.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryServicePrincipal);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithServicePrincipalWithoutPasswordOmitsPassword()
+    public void ApplyAuthenticationWithServicePrincipalWithoutPasswordOmitsPassword()
     {
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "ServicePrincipal"), ("ClientId", "my-client-id")), null);
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "ServicePrincipal"), ("ClientId", "my-client-id")), null);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldNotContain("Password");
+        builder.ConnectionString.ShouldNotContain("Password", Case.Insensitive);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithServicePrincipalWithoutClientIdOmitsUserId()
+    public void ApplyAuthenticationWithServicePrincipalWithoutClientIdOmitsUserId()
     {
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "ServicePrincipal")), "secret");
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "ServicePrincipal")), "secret");
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldNotContain("User Id");
+        builder.ConnectionString.ShouldNotContain("User ID", Case.Insensitive);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithInteractiveModeAppendsActiveDirectoryInteractive()
+    public void ApplyAuthenticationWithInteractiveModeSetsActiveDirectoryInteractive()
     {
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "Interactive")), null);
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "Interactive")), null);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("Authentication=Active Directory Interactive;");
+        builder.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryInteractive);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithManagedIdentityModeAppendsActiveDirectoryManagedIdentity()
+    public void ApplyAuthenticationWithManagedIdentityModeSetsActiveDirectoryManagedIdentity()
     {
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "ManagedIdentity")), null);
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "ManagedIdentity")), null);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("Authentication=Active Directory Managed Identity;");
+        builder.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryManagedIdentity);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentWithMsiModeAppendsActiveDirectoryManagedIdentity()
+    public void ApplyAuthenticationWithMsiModeSetsActiveDirectoryManagedIdentity()
     {
-        var auth = new EntraIdConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("AzureAdMode", "MSI")), null);
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "MSI")), null);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("Authentication=Active Directory Managed Identity;");
+        builder.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryManagedIdentity);
+    }
+
+    [Theory]
+    [InlineData("client;Integrated Security=True")]
+    [InlineData("client=other")]
+    [InlineData("client\"quoted")]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public void AClientIdThatCarriesASecondSettingIsRefusedAndNothingIsSet(string clientId)
+    {
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "ServicePrincipal"), ("ClientId", clientId)), "my-secret");
+
+        result.IsSuccess.ShouldBeFalse();
+        result.Code.ShouldBeSameAs(Fdw.Services.Connections.MsSql.Results.MsSqlResultCodes.ByName("AuthenticationValidationFailed"));
+        builder.ConnectionString.ShouldBeEmpty();
+        string.Join("|", result.Messages.Select(message => message.Message)).ShouldNotContain(clientId);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public void ASecretThatCarriesSyntaxIsQuotedAndParsesBackAsOneValue()
+    {
+        const string secret = "se;cr=et\"it's";
+        var (result, builder) = Apply(Kvp(("AzureAdMode", "ServicePrincipal"), ("ClientId", "my-client-id")), secret);
+
+        result.IsSuccess.ShouldBeTrue();
+        var parsed = new SqlConnectionStringBuilder(builder.ConnectionString);
+        parsed.Password.ShouldBe(secret);
+        parsed.IntegratedSecurity.ShouldBeFalse();
+        parsed.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryServicePrincipal);
     }
 
     [Fact]
@@ -154,7 +183,7 @@ public class EntraIdAuthProcessorTests
     public void ValidateAlwaysSucceeds()
     {
         var auth = new EntraIdConfiguration();
-        var result = auth.Validate(Kvp());
+        var result = auth.Validate(Kvp(), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
     }

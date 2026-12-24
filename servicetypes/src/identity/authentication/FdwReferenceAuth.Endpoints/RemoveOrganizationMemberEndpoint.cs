@@ -4,9 +4,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Operations.Abstractions.Audit;
 using Fdw.Results;
+using Fdw.Services.Abstractions;
 using Fdw.Services.Authorization.Abstractions;
 using Fdw.Services.Authorization.Endpoints;
 using Fdw.Services.Multitenancy.Abstractions;
+using Fdw.Services.Multitenancy.Logging;
 using Fdw.Services.Users;
 using Microsoft.Extensions.Logging;
 
@@ -19,14 +21,14 @@ namespace FdwReferenceAuth.Endpoints;
 public sealed class RemoveOrganizationMemberEndpoint : RemoveOrganizationMemberEndpointBase
 {
     private readonly IUserTenantConfigurationProvider _userTenants;
-    private readonly IOrganizationProvider _organizations;
+    private readonly IOrganizationConfigurationProvider _organizations;
 
     /// <inheritdoc />
     public RemoveOrganizationMemberEndpoint(
         IOrganizationMembers members,
         IAdministrativeAudit audit,
         IUserTenantConfigurationProvider userTenants,
-        IOrganizationProvider organizations,
+        IOrganizationConfigurationProvider organizations,
         ILogger<RemoveOrganizationMemberEndpoint> logger)
         : base(logger, members, audit)
     {
@@ -39,7 +41,8 @@ public sealed class RemoveOrganizationMemberEndpoint : RemoveOrganizationMemberE
     /// <inheritdoc />
     protected override async Task<IGenericResult> AfterRemoved(Guid organizationId, Guid userId, CancellationToken cancellationToken)
     {
-        var organization = await _organizations.Get(organizationId, cancellationToken).ConfigureAwait(false);
+        var organization = (await _organizations.Get(organizationId, cancellationToken).ConfigureAwait(false)).WhenAbsent(
+            () => GenericResult<IOrganizationImplementationConfiguration>.Failure(OrganizationLookupLog.OrganizationNotFound(EndpointLogger, organizationId)));
         if (organization.IsFailure || organization.Value is null)
         {
             return organization;

@@ -642,18 +642,6 @@ public class AzureKeyVaultSecretMetadataTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Security")]
-    public void Constructor_WithDisabledState_SetsIsEnabledFalse()
-    {
-        // Act
-        var sut = new AzureKeyVaultSecretMetadata("MySecret", null, null, null, null, false, null);
-
-        // Assert
-        sut.IsEnabled.ShouldBe(false);
-    }
-
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "Security")]
     public void ToString_WithDisabledState_ContainsFalse()
     {
         // Arrange

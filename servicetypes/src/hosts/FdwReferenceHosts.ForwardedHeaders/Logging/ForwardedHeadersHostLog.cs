@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceHosts.ForwardedHeaders.Logging;
 
 /// <summary>Structured events for the CORS host option.</summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class ForwardedHeadersHostLog
 {
     /// <summary>Logs that the configuration handed to the factory was not a CORS record.</summary>
@@ -12,7 +13,8 @@ public static partial class ForwardedHeadersHostLog
     /// <param name="actualType">The type actually supplied.</param>
     /// <returns>The structured message for the event.</returns>
     [MessageLogging(EventId = 62001, Level = LogLevel.Error,
-        Message = "The CORS host factory was given a '{actualType}', not a ForwardedHeadersHostConfiguration")]
+        Message = "The CORS host factory was given a '{actualType}', not a ForwardedHeadersHostConfiguration",
+        TypeCode = new[] { 'F', 'O', 'R', 'W', 'A', 'R', 'D', 'E', 'D', 'H', 'O', 'S', 'T' })]
     public static partial IGenericMessage ConfigurationNotForwardedHeaders(ILogger logger, string actualType);
 
     /// <summary>Logs that a command was sent to a service that executes nothing.</summary>

@@ -45,7 +45,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     private readonly string _connectionString;
     private readonly ILogger<MsSqlConnection> _logger;
     // Why a field and not Configuration.CommandTimeoutSeconds: the configuration may state none (FDW-3284), and the number the factory resolved,
-    // from the configuration or from the instance's setting, is the one every command takes.
+    // from the configuration or from the default the connection type declares (FDW-4904), is the one every command takes.
     private readonly int _commandTimeoutSeconds;
     // The commands that were given a timeout of their own (FDW-3324), with who set it. Attach leaves such a command alone, and a timeout
     // failure names the owner. Weak, so a command that is gone takes its entry with it.
@@ -91,6 +91,13 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     /// </remarks>
     public override bool AggregatesInStore => true;
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// The SQL Server query translator writes a query's joins into one statement (FDW-6969), so a planner may push a join of two containers of
+    /// one store into it.
+    /// </remarks>
+    public override bool JoinsInStore => true;
+
     /// <summary>
     /// Gets the translator for a command type using TypeCollection lookup.
     /// </summary>
@@ -102,6 +109,29 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     /// statement joins on (FDW-4267). The factory resolves it once, from the connection's configuration or the default of the connection type.
     /// </summary>
     public required TranslationSettings TranslationSettings { get; init; }
+
+    /// <summary>
+    /// Gets the longest the health probe's <c>SELECT 1</c> may run, in whole seconds (FDW-4904): the connection's <c>ProbeTimeoutSeconds</c>, else
+    /// the default its connection type declares.
+    /// </summary>
+    /// <remarks>
+    /// Its own short bound and not the connection's command timeout: a connection may state a long one for its work, and a probe of a server
+    /// that does not answer must report it unhealthy promptly rather than wait that long.
+    /// </remarks>
+    public required int ProbeTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Gets the longest the separate <c>sp_set_session_context</c> batch may run, in whole seconds (FDW-4904): the connection's
+    /// <c>SessionContextApplyTimeoutSeconds</c>, else the default its connection type declares. Its own bound and not the command timeout, so a
+    /// batch that cannot land fails fast.
+    /// </summary>
+    public required int SessionContextApplyTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Gets how this connection's bulk copies run (FDW-4959): its own batch size, timeout and table lock, else the defaults its connection type
+    /// declares. The unit of work it begins copies with the same settings.
+    /// </summary>
+    public required MsSqlBulkCopySettings BulkCopySettings { get; init; }
 
     /// <summary>
     /// Gets the connection type identifier.
@@ -157,7 +187,9 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
 
                 // Determine if this is a query (SELECT) or command (INSERT/UPDATE/DELETE), on the text as it
                 // was asked for: the batch below starts with the session context, not with SELECT.
-                var isQuery = commandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase);
+                // A stored procedure call is read for the rows it returns, whatever its text (FDW-6682).
+                var isQuery = command.CommandType == CommandType.StoredProcedure
+                    || commandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase);
 
                 // Every plain-text command carries its session context in its own batch, a read and a write
                 // alike; a bulk copy and a stored procedure cannot, and are given the separate apply inside
@@ -225,12 +257,38 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         if (MsSqlBulkRoute.Takes(command, container, Configuration.MaxSerialInsert, TranslationSettings.MaxParametersBeforeTempTable))
             return await ExecuteBulk<T>(command, container, cancellationToken).ConfigureAwait(false);
 
+        // A large set-based write is staged by bulk copy (FDW-4958). Its steps need one connection and transaction, so it runs in a unit of work
+        // of its own, which takes the staged route.
+        if (MsSqlBulkRoute.TakesStaged(command, container, Configuration.MaxSerialInsert, TranslationSettings.MaxParametersBeforeTempTable))
+            return await ExecuteStaged<T>(command, container, cancellationToken).ConfigureAwait(false);
+
         // Why a find is run here: its answer is each row with the fields that matched, which the generic row mapping cannot
         // read (FindResult<T> has no mapper), so the connection reads it as the command asks (FDW-1361).
         if (command is IFindCommand find)
             return await ExecuteFind<T>(find, container, cancellationToken).ConfigureAwait(false);
 
         return await base.Execute<T>(command, container, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The staged route outside a unit of work (FDW-4958): a unit of work of its own runs it, committed when it succeeds and rolled back when it fails.
+    private async Task<IGenericResult<T>> ExecuteStaged<T>(IDataCommand command, IDataContainer container, CancellationToken cancellationToken)
+    {
+        var begun = await BeginTransaction(cancellationToken).ConfigureAwait(false);
+        if (begun.IsFailure || begun.Value is not { } unit)
+            return begun.ToNewResult<T>();
+
+        await using (unit.ConfigureAwait(false))
+        {
+            var written = await unit.Execute<T>(command, container, cancellationToken).ConfigureAwait(false);
+            if (written.IsFailure)
+            {
+                await unit.Rollback(cancellationToken).ConfigureAwait(false);
+                return written;
+            }
+
+            var committed = await unit.Commit(cancellationToken).ConfigureAwait(false);
+            return committed.IsFailure ? committed.ToNewResult<T>() : written;
+        }
     }
 
     // The bulk route: the rows are planned, a pooled connection is opened with the caller's session context set, and the rows are
@@ -253,7 +311,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
                     return contextSet.ToNewResult<T>();
 
                 MsSqlConnectionLogger.ExecutingSqlCommand(Logger, copyText, plan.Value.Rows.Rows.Count);
-                var copied = await MsSqlBulkCopy.Write(plan.Value, sqlConnection, null, cancellationToken).ConfigureAwait(false);
+                var copied = await MsSqlBulkCopy.Write(plan.Value, BulkCopySettings, sqlConnection, null, cancellationToken).ConfigureAwait(false);
                 MsSqlConnectionLogger.SqlCommandExecuted(Logger, copyText, copied);
                 return GenericResult<T>.Success(ConvertScalarResult<T>(copied));
             }
@@ -276,10 +334,17 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     {
         // Translate IDataCommand -> SqlCommand exactly as the materializing Execute path does.
         var translator = GetTranslator(command.CommandType);
-        var translationResult = await translator.Translate(command, container, cancellationToken).ConfigureAwait(false);
+        var translationResult = await TranslatorOperations.Translate(translator, command, container, Logger, () => translator.Translate(command, container, Logger, cancellationToken)).ConfigureAwait(false);
         if (!translationResult.IsSuccess || translationResult.Value is null)
         {
             return translationResult.ToNewResult<IRecordSource<DataRecord>>();
+        }
+
+        // A query that joins or stacks containers returns columns the container does not declare: the cursor reads them by their aliases (FDW-6970).
+        var fields = CursorFields.Of(command, container, _logger);
+        if (fields.IsFailure || fields.Value is not { } recordFields)
+        {
+            return fields.ToNewResult<IRecordSource<DataRecord>>();
         }
 
         var sqlCommand = translationResult.Value;
@@ -315,8 +380,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             // RecordSchema flyweight from them, and every DataRecord exposes its values as a span over a
             // single object?[] — no per-row dictionary or repeated key strings. The returned source OWNS
             // the reader + connection (kept open while streaming) and releases them on Dispose.
-            var fields = container.Schema.Fields.OfType<Fdw.Data.Abstractions.IDataField>().ToList();
-            var cursor = new CursorRecordSource(new DataReaderRowSource(reader), fields, _logger);
+            var cursor = new CursorRecordSource(new DataReaderRowSource(reader), recordFields, _logger);
             var scoped = new ConnectionScopedRecordSource(cursor, sqlCommand, reader, sqlConnection);
             reader = null;          // ownership transferred to 'scoped'; don't dispose in catch
             sqlConnection = null;
@@ -455,6 +519,48 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         }
     }
 
+    /// <inheritdoc />
+    /// <remarks>The answer of a write that reports its unmatched keys (FDW-4988), on a pooled connection with the caller's session context, as every read is.</remarks>
+    protected override async Task<IGenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>> ExecuteResultSets(
+        SqlCommand command, IStorageContainer container, CancellationToken cancellationToken)
+    {
+        var commandText = command.CommandText;
+        var placement = SessionContextPlacement.Separate;
+        MsSqlConnectionLogger.TraceExecuteEntry(Logger, commandText);
+        try
+        {
+            var sqlConnection = CreatePooledConnection();
+            await using (sqlConnection.ConfigureAwait(false))
+            {
+                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                Attach(command, sqlConnection);
+                MsSqlConnectionLogger.ExecutingSqlCommand(Logger, commandText, command.Parameters.Count);
+
+                var placed = await PlaceSessionContext(sqlConnection, command, cancellationToken).ConfigureAwait(false);
+                if (!placed.IsSuccess || placed.Value is not { } placedContext)
+                {
+                    return placed.ToNewResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>();
+                }
+
+                placement = placedContext;
+                using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                placement.Applied(sqlConnection);
+                return await ReadResultSets(reader, container, Logger, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (SqlException ex)
+        {
+            MsSqlConnectionLogger.SqlExecutionError(Logger, commandText, ex.Message, ex.Number);
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(FailureMessages(command, placement, ex, commandText));
+        }
+        catch (Exception ex)
+        {
+            MsSqlConnectionLogger.ExecutionException(Logger, commandText, ex.Message);
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(
+                MsSqlConnectionLogger.SqlExecutionFailedWithMessage(_logger, ex, commandText));
+        }
+    }
+
     /// <summary>
     /// Executes a SqlCommand without a typed result.
     /// ConnectionBase routes translated SqlCommand to this method.
@@ -499,20 +605,37 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             return GenericResult<T>.Success((T)ConvertToCollectionType(
                 await ReadDataRows(reader, logger, cancellationToken).ConfigureAwait(false), typeof(T), itemType));
 
+        var read = await ReadElementList(reader, container, itemType, logger, cancellationToken).ConfigureAwait(false);
+        return read.IsSuccess
+            ? GenericResult<T>.Success((T)ConvertToCollectionType(read.Value!, typeof(T), itemType))
+            : read.ToNewResult<T>();
+    }
+
+    // Why every result set for dictionary rows (FDW-7403): a stored procedure answers several sets and a caller that asks for its rows as dictionaries wants them all, as the typed child-row read
+    // (ExecuteRowsByType) and the unit of work already give; reading the first set only lost the lapsed claims a claim procedure answers in its second set (the procedure had already deleted them).
+    // Any other element type is the rows of one query, so one set.
+    private static async Task<IGenericResult<System.Collections.IList>> ReadElementList(
+        SqlDataReader reader, IStorageContainer container, Type itemType, ILogger logger, CancellationToken cancellationToken)
+    {
         var listResult = CreateElementList(itemType, logger);
         if (!listResult.IsSuccess)
-            return listResult.ToNewResult<T>();
+            return listResult;
 
         var list = listResult.Value!;
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        var everySet = itemType == typeof(Dictionary<string, object?>);
+        do
         {
-            var itemResult = MapReaderRowToObject(reader, itemType, container, logger);
-            if (!itemResult.IsSuccess)
-                return itemResult.ToNewResult<T>();
-            list.Add(itemResult.Value);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var itemResult = MapReaderRowToObject(reader, itemType, container, logger);
+                if (!itemResult.IsSuccess)
+                    return itemResult.ToNewResult<System.Collections.IList>();
+                list.Add(itemResult.Value);
+            }
         }
+        while (everySet && await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
 
-        return GenericResult<T>.Success((T)ConvertToCollectionType(list, typeof(T), itemType));
+        return GenericResult<System.Collections.IList>.Success(list);
     }
 
     // Why: IDataRow is the framework's row — a query whose columns are known only at runtime (a DataSet
@@ -588,21 +711,12 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
                 return GenericResult<T>.Success((T)ConvertToCollectionType(
                     await ReadDataRows(reader, _logger, cancellationToken).ConfigureAwait(false), targetType, itemType!));
 
-            var listResult = CreateElementList(itemType!, _logger);
-            if (!listResult.IsSuccess)
-                return listResult.ToNewResult<T>();
-
-            var list = listResult.Value!;
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                var itemResult = MapReaderRowToObject(reader, itemType!, container, _logger);
-                if (!itemResult.IsSuccess)
-                    return itemResult.ToNewResult<T>();
-                list.Add(itemResult.Value);
-            }
+            var read = await ReadElementList(reader, container, itemType!, _logger, cancellationToken).ConfigureAwait(false);
 
             // Convert to requested collection type
-            return GenericResult<T>.Success((T)ConvertToCollectionType(list, targetType, itemType!));
+            return read.IsSuccess
+                ? GenericResult<T>.Success((T)ConvertToCollectionType(read.Value!, targetType, itemType!))
+                : read.ToNewResult<T>();
         }
 
         // Handle single object
@@ -644,6 +758,38 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     }
 
     /// <summary>
+    /// Reads every result set a command returned apart (FDW-4988), each row as a dictionary of its columns: the answer of a write that reports its unmatched
+    /// keys is a summary set and a set of keys, which must not run together.
+    /// </summary>
+    /// <param name="reader">The reader the command returned.</param>
+    /// <param name="container">The container whose schema maps the columns.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The result sets in order, or why a row could not be read.</returns>
+    internal static async Task<IGenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>> ReadResultSets(
+        SqlDataReader reader, IStorageContainer container, ILogger logger, CancellationToken cancellationToken)
+    {
+        var sets = new List<IReadOnlyList<IReadOnlyDictionary<string, object?>>>();
+        do
+        {
+            var rows = new List<IReadOnlyDictionary<string, object?>>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var row = MapReaderRowToObject(reader, typeof(Dictionary<string, object?>), container, logger);
+                if (!row.IsSuccess)
+                    return row.ToNewResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>();
+                rows.Add((IReadOnlyDictionary<string, object?>)row.Value!);
+            }
+
+            // A statement that selects nothing (the write itself) has no columns and is not a set of the answer.
+            if (reader.FieldCount > 0)
+                sets.Add(rows);
+        }
+        while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+        return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Success(sets);
+    }
+
+    /// <summary>
     /// Maps a single SqlDataReader row to an object.
     /// Uses generated POCO mappers - NO REFLECTION FALLBACK.
     /// </summary>
@@ -682,11 +828,12 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             return GenericResult<object>.Failure(message);
         }
 
-        var mappingResult = mapper.MapFromReader(reader, container);
+        var mappingResult = mapper.MapFromReader(reader, container, logger);
+        // Why Caused: a failed mapping carries its own code and messages, which pass up under this message (FDW-8538).
         if (!mappingResult.IsSuccess)
         {
-            var message = MsSqlConnectionLogger.MappingFailed(logger, targetType.Name, mappingResult.CurrentMessage ?? "Unknown error");
-            return GenericResult<object>.Failure(message);
+            return GenericResult.Caused(mappingResult, MsSqlConnectionLogger.MappingFailed(logger, targetType.Name, mappingResult.CurrentMessage ?? string.Empty))
+                .ToNewResult<object>();
         }
 
         return GenericResult<object>.Success(mappingResult.Value!);
@@ -936,7 +1083,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
                 if (contextSet.IsFailure)
                     return contextSet;
 
-                var command = new SqlCommand("SELECT 1", sqlConnection) { CommandTimeout = 5 };
+                var command = new SqlCommand("SELECT 1", sqlConnection) { CommandTimeout = ProbeTimeoutSeconds };
                 await using (command.ConfigureAwait(false))
                 {
                     await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
@@ -1013,7 +1160,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             // Why: BeginTransactionAsync on SqlConnection always returns SqlTransaction;
             // the cast is safe and avoids an interface indirection in the hot path.
             return GenericResult<IDataConnectionTransaction>.Success(
-                new MsSqlDataConnectionTransaction(sqlConnection, transaction!, _logger, connectionName, Configuration.MaxSerialInsert, _commandTimeoutSeconds) { TranslationSettings = TranslationSettings });
+                new MsSqlDataConnectionTransaction(sqlConnection, transaction!, _logger, connectionName, Configuration.MaxSerialInsert, _commandTimeoutSeconds) { TranslationSettings = TranslationSettings, BulkCopySettings = BulkCopySettings });
         }
         catch (Exception ex)
         {
@@ -1109,6 +1256,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         return sessionContext.Apply(
             connection,
             sessionContext.Plan(authenticationContext),
+            SessionContextApplyTimeoutSeconds,
             Logger,
             cancellationToken);
     }
@@ -1141,9 +1289,12 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     // Internal so the tests can give a command its own timeout without running it.
     internal void Limit(SqlCommand native, TimeSpan timeout, string owner)
     {
-        native.CommandTimeout = (int)Math.Ceiling(timeout.TotalSeconds);
+        native.CommandTimeout = WholeSeconds(timeout);
         _limitOwners.AddOrUpdate(native, owner);
     }
+
+    // A part of a second counts as the next. Shared with the unit-of-work transaction, which gives its commands the same timeouts (FDW-10217).
+    internal static int WholeSeconds(TimeSpan timeout) => (int)Math.Ceiling(timeout.TotalSeconds);
 
     // What a failed command says: what its placement says, and, when the command outran the timeout it was given, first the coded message
     // that names the connection, the seconds that were applied and who set them.

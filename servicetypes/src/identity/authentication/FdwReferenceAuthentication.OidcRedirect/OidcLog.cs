@@ -66,7 +66,8 @@ public static partial class OidcLog
     /// <param name="issuer">The provider.</param>
     /// <param name="secretManagerName">The secret manager it was read from.</param>
     [MessageLogging(EventId = 11011, Level = LogLevel.Trace,
-        Message = "Client secret for '{issuer}' resolved from secret manager '{secretManagerName}'")]
+        Message = "Client secret for '{issuer}' resolved from secret manager '{secretManagerName}'",
+        TypeCode = new[] { 'O', 'I', 'D', 'C' })]
     public static partial IGenericMessage ClientSecretResolved(
         ILogger logger, string issuer, string secretManagerName);
 
@@ -127,4 +128,13 @@ public static partial class OidcLog
     [MessageLogging(EventId = 91220, Level = LogLevel.Error,
         Message = "Step '{stepName}' ran before its dependencies were captured, so it cannot do its work. The option's Initialize phase did not run, which means the host was not fully initialized before a flow reached this step")]
     public static partial IGenericMessage NotInitialized(ILogger logger, string stepName);
+
+    /// <summary>The callback came back to another address than the authorization request sent (FDW-5730).</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="issuer">The provider.</param>
+    /// <param name="sent">The callback address the authorization request sent.</param>
+    /// <param name="returned">The callback address of the request that came back.</param>
+    [MessageLogging(EventId = 51291, Level = LogLevel.Warning,
+        Message = "A sign-in at '{issuer}' sent the callback address '{sent}' and came back on '{returned}'. The sign-in is refused rather than completed on a host it did not start on")]
+    public static partial IGenericMessage CallbackAddressChanged(ILogger logger, string issuer, string sent, string returned);
 }

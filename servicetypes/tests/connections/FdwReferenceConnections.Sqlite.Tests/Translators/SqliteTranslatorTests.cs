@@ -6,6 +6,7 @@ using Fdw.Commands.Data;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.Sqlite.Tests.Translators;
 
@@ -28,7 +29,7 @@ public sealed class SqliteTranslatorTests
         var containerSchema = new Mock<IContainerSchema>();
         containerSchema.Setup(s => s.Fields)
             .Returns(fields ?? new[] { CreateField("id").Object, CreateField("amount").Object });
-        containerSchema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(fields ?? new[] { CreateField("id").Object, CreateField("amount").Object });
+        containerSchema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(fields ?? new[] { CreateField("id").Object, CreateField("amount").Object });
 
         var container = new Mock<IDataContainer>();
         container.Setup(c => c.Name).Returns(name);
@@ -94,7 +95,7 @@ public sealed class SqliteTranslatorTests
         cmd.Setup(c => c.Paging).Returns((IPagingExpression?)null);
         cmd.Setup(c => c.Joins).Returns(new List<IJoinExpression>());
 
-        var result = await _query.Translate(cmd.Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _query.Translate(cmd.Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         // SQLite uses double-quote identifiers, no schema prefix.
@@ -128,7 +129,7 @@ public sealed class SqliteTranslatorTests
         cmd.Setup(c => c.Paging).Returns(paging.Object);
         cmd.Setup(c => c.Joins).Returns(new List<IJoinExpression>());
 
-        var result = await _query.Translate(cmd.Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _query.Translate(cmd.Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("LIMIT 5 OFFSET 10");
@@ -151,7 +152,7 @@ public sealed class SqliteTranslatorTests
             CaseSensitive = false
         };
 
-        var result = await _find.Translate(cmd, container.Object, TestContext.Current.CancellationToken);
+        var result = await _find.Translate(cmd, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("WHERE FALSE");

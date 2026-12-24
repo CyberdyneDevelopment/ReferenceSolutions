@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Data.Endpoints;
@@ -14,8 +15,10 @@ public class ListDataStoreContainersEndpoint : ListDataStoreContainersEndpointBa
     /// <summary>
     /// Initializes a new instance of the <see cref="ListDataStoreContainersEndpoint"/> class.
     /// </summary>
-    public ListDataStoreContainersEndpoint(IDataStoreContainerPages pages, ILogger<ListDataStoreContainersEndpoint> logger)
-        : base(logger, pages) {
+    public ListDataStoreContainersEndpoint(
+        IDataStoreContainerPages pages, IAuthorizationService authorization, ILogger<ListDataStoreContainersEndpoint> logger)
+        : base(logger, pages, authorization)
+    {
     }
 
     /// <inheritdoc />

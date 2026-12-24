@@ -43,6 +43,9 @@ public sealed class ResponseBufferingHostType
             displayName: "Response Buffering",
             description: "Whether this host buffers responses, and which paths bypass it", defaultPathName: "hst", defaultContainerName: "HostResponseBufferingConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<ResponseBufferingConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(

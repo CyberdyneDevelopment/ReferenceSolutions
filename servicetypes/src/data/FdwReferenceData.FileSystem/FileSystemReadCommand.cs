@@ -29,7 +29,7 @@ public sealed class FileSystemReadCommand : FileSystemRecordCommand
         IOrderingExpression? ordering = null,
         IPagingExpression? paging = null,
         bool missingFileHoldsNoRows = false)
-        : base(relativePath, container)
+        : base("Read", relativePath, container)
     {
         Filter = filter;
         Joins = joins;

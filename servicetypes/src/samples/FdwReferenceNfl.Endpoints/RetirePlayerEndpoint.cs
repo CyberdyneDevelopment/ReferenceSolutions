@@ -118,6 +118,9 @@ public sealed class RetirePlayerEndpoint : Endpoint<PlayerIdRequest, PlayerRecor
             .DataStore(src.DataStoreName)
             .Path(src.PathValue)
             .Where("Id", req.PlayerId)
+            // Only what a retire changes (FDW-8698): the player was read with the fields a plain read returns, so writing the record back whole
+            // would set any withheld field to its default.
+            .Sets(nameof(PlayerRecord.IsActive), nameof(PlayerRecord.ModifyDate), nameof(PlayerRecord.ModifyBy), nameof(PlayerRecord.ModifyOnBehalfOf))
             .Value(updated);
 
         var updateResult = await _dataGateways.ByName("Main").Execute<int>(updateCommand, ct);

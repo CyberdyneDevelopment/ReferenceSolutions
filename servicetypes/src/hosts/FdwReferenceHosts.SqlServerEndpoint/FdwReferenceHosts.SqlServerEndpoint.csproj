@@ -13,12 +13,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Fdw.Collections" />
     <PackageReference Include="Fdw.Configuration.Abstractions" />
     <PackageReference Include="Fdw.Data.Abstractions" />
     <PackageReference Include="Fdw.MessageLogging.Abstractions" />
     <PackageReference Include="Fdw.Messages" />
     <PackageReference Include="Fdw.Results" />
     <PackageReference Include="Fdw.Services" />
+    <PackageReference Include="Fdw.Services.Authentication.Abstractions" />
+    <PackageReference Include="Fdw.Services.Data" />
     <PackageReference Include="Fdw.Services.Hosts.Abstractions" />
     <PackageReference Include="Fdw.Services.SecretManagers" />
     <PackageReference Include="Fdw.Services.SecretManagers.Abstractions" />
@@ -27,6 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Fdw.Collections.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <PackageReference Include="Fdw.Configuration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <PackageReference Include="Fdw.Data.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <PackageReference Include="Fdw.MessageLogging.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />

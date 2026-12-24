@@ -56,6 +56,9 @@ public sealed class SecurityHeadersHostType
             displayName: "Security Headers",
             description: "The security headers this host sets on every response", defaultPathName: "hst", defaultContainerName: "HostSecurityHeadersConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<SecurityHeadersConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(

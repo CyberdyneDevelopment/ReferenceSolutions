@@ -1,6 +1,7 @@
 using System.Net.Http;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
+using Fdw.Results;
 using Fdw.Services.Connections.Http.Abstractions;
 using Fdw.Services.Connections.Http.Protocols;
 
@@ -21,13 +22,13 @@ internal sealed class TestableRestProtocol : RestProtocolBase
     public new string BuildFilterFromExpression(IFilterNode node)
         => base.BuildFilterFromExpression(node);
 
-    public new string BuildPaginationQueryString(IQueryCommand command, HttpProtocolContext context)
+    public new IGenericResult<string> BuildPaginationQueryString(IQueryCommand command, HttpProtocolContext context)
         => base.BuildPaginationQueryString(command, context);
 
     public new string BuildOrderingQueryString(IQueryCommand command, HttpProtocolContext context)
         => base.BuildOrderingQueryString(command, context);
 
-    public new string BuildFullQueryString(IQueryCommand command, HttpProtocolContext context)
+    public new IGenericResult<string> BuildFullQueryString(IQueryCommand command, HttpProtocolContext context)
         => base.BuildFullQueryString(command, context);
 
     public new string ParseErrorResponse(HttpResponseMessage response, string content, HttpProtocolContext context)

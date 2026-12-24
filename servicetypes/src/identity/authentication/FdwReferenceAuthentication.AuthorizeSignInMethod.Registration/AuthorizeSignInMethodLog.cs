@@ -32,7 +32,8 @@ internal static partial class AuthorizeSignInMethodLog
     /// <param name="principalId">The principal.</param>
     /// <param name="permission">The permission.</param>
     [MessageLogging(EventId = 91302, Level = LogLevel.Trace,
-        Message = "Principal {principalId} holds '{permission}' and may use this sign-in method")]
+        Message = "Principal {principalId} holds '{permission}' and may use this sign-in method",
+        TypeCode = new[] { 'S', 'I', 'G', 'N', 'I', 'N', 'M', 'E', 'T', 'H', 'O', 'D' })]
     internal static partial IGenericMessage Admitted(ILogger logger, Guid principalId, string permission);
 
     /// <summary>The principal lacks the permission the flow requires.</summary>

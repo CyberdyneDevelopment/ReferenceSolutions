@@ -10,6 +10,7 @@ namespace FdwReferenceConnections.Endpoints.Logging;
 /// EventId range: 5200-5299
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class ConnectionLog
 {
     // Create operations (5200-5209)

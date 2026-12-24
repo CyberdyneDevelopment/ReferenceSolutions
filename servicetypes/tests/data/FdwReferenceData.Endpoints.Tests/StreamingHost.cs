@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using FdwReference.Tests;
 
 namespace FdwReferenceData.Endpoints.Tests;
 
@@ -56,7 +57,7 @@ public sealed class StreamingHost : IAsyncDisposable
         _app = builder.Build();
         _app.UseAuthorization();
 
-        _app.UseFastEndpoints();
+        FastEndpointsTestHost.Serve(_app, routePrefix: null, configurator: null);
         _app.StartAsync().GetAwaiter().GetResult();
     }
 
@@ -131,14 +132,16 @@ public sealed class PacedRecordSource : IRecordSource<DataRecord>
     private readonly int _rows;
     private readonly int _failAtRow;
     private readonly TimeSpan _gap;
+    private readonly string? _failureCode;
 
     public static int LiveCursors;
 
-    public PacedRecordSource(int rows, int failAtRow, TimeSpan gap)
+    public PacedRecordSource(int rows, int failAtRow, TimeSpan gap, string? failureCode = null)
     {
         _rows = rows;
         _failAtRow = failAtRow;
         _gap = gap;
+        _failureCode = failureCode;
         Schema = new RecordSchema([NamedField("id"), NamedField("name")]);
         Interlocked.Increment(ref LiveCursors);
     }
@@ -165,6 +168,8 @@ public sealed class PacedRecordSource : IRecordSource<DataRecord>
             {
                 var message = new Mock<IGenericMessage>();
                 message.Setup(m => m.Message).Returns("the source failed at row " + i);
+                if (_failureCode is not null)
+                    message.Setup(m => m.Code).Returns(_failureCode);
                 yield return GenericResult<DataRecord>.Failure(message.Object);
                 yield break;
             }
@@ -190,6 +195,18 @@ public sealed class PacedRequest
 
     /// <summary>Gets or sets a value indicating whether opening the records is refused, before any row is read.</summary>
     public bool Refuse { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the first page is refused with a coded validation failure (FDW-4983).</summary>
+    public bool RefuseFirst { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether opening the records throws (FDW-4983).</summary>
+    public bool Throw { get; set; }
+
+    /// <summary>Gets or sets a format choice the request leaves out (FDW-4983).</summary>
+    public string? Omit { get; set; }
+
+    /// <summary>Gets or sets a format choice the request states as a value it cannot take (FDW-4983).</summary>
+    public string? Unusable { get; set; }
 }
 
 /// <summary>A minimal real endpoint over the base, standing in for ExportDataSetEndpoint's cursor.</summary>
@@ -212,7 +229,18 @@ public class PacedStreamEndpoint(ResponseStreamingOptions streaming)
     protected override void ConfigureEndpoint() => AllowAnonymous();
 
     // Every choice the writers read, stated as an export request states them (FDW-3823: a writer takes no choice by default).
-    protected override IReadOnlyDictionary<string, object> FormatChoices(PacedRequest request) => new Dictionary<string, object>(StringComparer.Ordinal)
+    protected override IReadOnlyDictionary<string, object> FormatChoices(PacedRequest request)
+    {
+        var stated = StatedChoices();
+        if (request.Omit is { } omitted)
+            stated.Remove(omitted);
+        if (request.Unusable is { } unusable)
+            stated[unusable] = "not-a-flag";
+
+        return stated;
+    }
+
+    private static Dictionary<string, object> StatedChoices() => new(StringComparer.Ordinal)
     {
         ["HasHeader"] = true,
         ["Separator"] = ",",
@@ -229,9 +257,15 @@ public class PacedStreamEndpoint(ResponseStreamingOptions streaming)
     /// <summary>The code a refused open carries: a validation number (2xxxx), so its category answers 400.</summary>
     public const string RefusalCode = "PACED-20001";
 
+    /// <summary>The code a refused first page carries: a validation number, so its category answers 400 (FDW-4983).</summary>
+    public const string FirstPageRefusalCode = "PACED-20003";
+
     protected override Task<IGenericResult<IRecordSource<DataRecord>>> OpenRecords(
         PacedRequest request, CancellationToken cancellationToken)
     {
+        if (request.Throw)
+            throw new InvalidOperationException("opening the paced records threw");
+
         if (request.Refuse)
         {
             var refusal = new Mock<IGenericMessage>();
@@ -242,6 +276,9 @@ public class PacedStreamEndpoint(ResponseStreamingOptions streaming)
 
         return Task.FromResult(GenericResult<IRecordSource<DataRecord>>.Success(
             (IRecordSource<DataRecord>)new PacedRecordSource(
-                request.Rows, request.FailAt, TimeSpan.FromMilliseconds(120))));
+                request.Rows,
+                request.RefuseFirst ? 0 : request.FailAt,
+                TimeSpan.FromMilliseconds(120),
+                request.RefuseFirst ? FirstPageRefusalCode : null)));
     }
 }

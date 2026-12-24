@@ -9,6 +9,7 @@ using Fdw.Services.Data.Endpoints;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using FdwReferenceDataStores.Endpoints.Logging;
+using Fdw.Services.Data.Abstractions;
 
 namespace FdwReferenceDataStores.Endpoints;
 
@@ -70,6 +71,7 @@ public class UpdateDataStoreEndpoint : UpdateDataStoreEndpointBase<IDataStoreImp
             IsActive = savedConfig.IsActive,
             StoreType = savedConfig.Implementation,
             ConnectionId = savedConfig.ConnectionId,
+            IsAbstract = DataStoreTypes.ByName(savedConfig.Implementation).IsAbstract,
             // ConnectionName is set by UpdateDataStoreEndpointBase from the saved store's own ConnectionId
             // (a PATCH that leaves the connection alone carries no name to echo).
             Description = savedConfig.Description,

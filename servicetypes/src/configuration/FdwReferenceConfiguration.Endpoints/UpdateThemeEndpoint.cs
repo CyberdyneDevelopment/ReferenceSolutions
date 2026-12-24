@@ -1,5 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Threading;
+using System.Threading.Tasks;
+using Fdw.Services.Descriptions.Abstractions;
 using Fdw.UI.Themes;
 using Fdw.UI.Themes.Clients.Models;
 using Fdw.UI.Themes.Configuration;
@@ -19,17 +21,20 @@ public class UpdateThemeEndpoint : UpdateThemeEndpointBase<UpdateThemeByNameRequ
 {
     private readonly ILogger<UpdateThemeEndpoint> _logger;
     private readonly IThemeConfigurationProvider _provider;
+    private readonly IDescriptionReader _reader;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="UpdateThemeEndpoint"/> class.
     /// </summary>
     public UpdateThemeEndpoint(
         ILogger<UpdateThemeEndpoint> logger,
-        IThemeConfigurationProvider provider)
+        IThemeConfigurationProvider provider,
+        IDescriptionReader reader)
         : base(logger)
     {
         _logger = logger ?? NullLogger<UpdateThemeEndpoint>.Instance;
         _provider = provider;
+        _reader = reader;
     }
 
     /// <inheritdoc/>
@@ -46,53 +51,55 @@ public class UpdateThemeEndpoint : UpdateThemeEndpointBase<UpdateThemeByNameRequ
 
     protected override string GetThemeName(UpdateThemeByNameRequest req) => req.Name;
 
-    protected override ThemeConfiguration? FindTheme(string name)
+    // A failed read is returned, never read as a theme that is not there; the base answers every failure with its own code and status (FDW-8232).
+    protected override async Task<IGenericResult<ThemeConfiguration?>> FindTheme(string name, CancellationToken ct)
     {
-        // Why: Provider.Get is async; base class contract is sync. Thread-pool thread, no SyncContext.
-        var result = _provider.Get(name, CancellationToken.None).GetAwaiter().GetResult();
+        var result = await _provider.Get(name, ct).ConfigureAwait(false);
+        if (result.IsFailure)
+            return result.ToNewResult<ThemeConfiguration?>();
 
-        if (!result.IsSuccess || result.Value == null)
+        if (result.Value is not { } found)
         {
             ThemeLog.ThemeNotFound(_logger, name);
-            return null;
+            return GenericResult<ThemeConfiguration?>.Success(null);
         }
 
-        ThemeLog.UpdatingTheme(_logger, result.Value.Name);
+        ThemeLog.UpdatingTheme(_logger, found.Name);
 
-        // Why: return the DTO so the base class can call ApplyUpdate — the managed config is looked
-        // up again in ApplyUpdate where we need both the request and the original record.
-        return result.Value.ToDto();
+        // Why: return the DTO so the base class can call ApplyUpdate — the stored theme is read again in ApplyUpdate where we need both the request and
+        // the record. No description is read here: this lookup only finds the theme (the answer is built after the update, which reads once).
+        var theme = found.ToDto(_logger);
+        if (theme.IsFailure)
+            return theme.ToNewResult<ThemeConfiguration?>();
+        return theme.Value is { } dto ? GenericResult<ThemeConfiguration?>.Success(dto) : GenericResult<ThemeConfiguration?>.Failure(theme.NoValueReason());
     }
 
-    protected override ThemeConfiguration ApplyUpdate(UpdateThemeByNameRequest req, ThemeConfiguration existing)
+    // Every failure, the provider's refusal of a named tenant's default theme write (THEMES-102951, 403) included, is returned with its own code.
+    protected override async Task<IGenericResult<ThemeConfiguration>> ApplyUpdate(UpdateThemeByNameRequest req, ThemeConfiguration existing, CancellationToken ct)
     {
-        // Why: we re-read the managed config here rather than passing it through FindTheme because
-        // the base class signature only returns TDetail (ThemeConfiguration DTO), not the managed record.
-        var result = _provider.Get(req.Name, CancellationToken.None).GetAwaiter().GetResult();
+        var result = await _provider.Get(req.Name, ct).ConfigureAwait(false);
+        if (result.IsFailure)
+            return result.ToNewResult<ThemeConfiguration>();
 
-        if (!result.IsSuccess || result.Value == null)
+        if (result.Value is not { } stored)
+            return GenericResult<ThemeConfiguration>.Failure(UIThemesAnswerLog.UpdateThemeNotFound(_logger));
+
+        stored.ApplyUpdate(req);
+
+        var saveResult = await _provider.Update(stored, "Theme", stored.Implementation, stored.Name, ct).ConfigureAwait(false);
+        if (saveResult.IsFailure)
         {
-            ThrowError("Theme not found during update", 404);
-            return default!;
+            ThemeLog.ThemePersistenceFailed(_logger, stored.Name, saveResult.FailureReason().Message);
+            return saveResult.ToNewResult<ThemeConfiguration>();
         }
 
-        if (result.Value is not ThemeImplementationConfiguration managed)
-        {
-            ThrowError("Theme resolved to an unexpected implementation during update", 500);
-            return default!;
-        }
+        ThemeLog.ThemeUpdated(_logger, stored.Name);
+        var theme = stored.ToDto(_logger);
+        if (theme.IsFailure || theme.Value is not { } dto)
+            return theme;
 
-        managed.ApplyUpdate(req);
-
-        var saveResult = _provider.Update(managed, "Theme", managed.Implementation, managed.Name, CancellationToken.None).GetAwaiter().GetResult();
-        if (!saveResult.IsSuccess)
-        {
-            ThemeLog.ThemePersistenceFailed(_logger, managed.Name, saveResult.FailureReason().Message);
-            ThrowError("Failed to persist theme configuration", 500);
-            return default!;
-        }
-
-        ThemeLog.ThemeUpdated(_logger, managed.Name);
-        return ThemeConfigurationMapper.ToDto(managed);
+        // The provider never fills a description on load; one read answers this theme, and a read that fails fails the route (no text stands in).
+        var filled = ThemeDescriptions.Fill<ThemeConfiguration>(_reader, [dto], item => item.Id, (item, text) => item.Description = text);
+        return filled.IsFailure ? filled.ToNewResult<ThemeConfiguration>() : GenericResult<ThemeConfiguration>.Success(dto);
     }
 }

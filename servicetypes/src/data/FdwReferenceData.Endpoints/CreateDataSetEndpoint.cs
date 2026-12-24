@@ -14,8 +14,12 @@ public class CreateDataSetEndpoint : CreateDataSetEndpointBase
 {
     /// <inheritdoc />
     public CreateDataSetEndpoint(
-        IDataSetConfigurationProvider dataSetProvider, ICategoryConfigurationProvider categories, IAuthenticationContextAccessor authContext, ILogger<CreateDataSetEndpoint> logger)
-        : base(logger, dataSetProvider, categories, authContext) {
+        IDataSetConfigurationProvider dataSetProvider,
+        ICategoryConfigurationProvider categories,
+        IAuthenticationContextAccessor authContext,
+        IDataStoreConfigurationProvider dataStores,
+        ILogger<CreateDataSetEndpoint> logger)
+        : base(logger, dataSetProvider, categories, authContext, dataStores) {
     }
 
     /// <inheritdoc />

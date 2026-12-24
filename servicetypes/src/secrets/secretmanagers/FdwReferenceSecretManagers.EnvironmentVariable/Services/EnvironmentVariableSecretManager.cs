@@ -198,7 +198,7 @@ public sealed class EnvironmentVariableSecretManager : ISecretManager, IDisposab
                 EnvironmentVariableLogger.UnknownCommandType(_logger, managementCommand.CommandType));
         }
 
-        return handler.Validate(managementCommand);
+        return handler.Validate(managementCommand, _logger);
     }
 
     /// <inheritdoc/>

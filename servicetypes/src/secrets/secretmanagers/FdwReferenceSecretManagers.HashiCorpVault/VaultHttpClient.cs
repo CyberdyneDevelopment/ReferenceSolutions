@@ -17,17 +17,19 @@ public static class VaultHttpClient
     public const string Name = "Fdw.SecretManagers.HashiCorpVault";
 
     /// <summary>
-    /// How long a Vault call may take before it is treated as unreachable.
+    /// The timeout <see cref="Register"/> gives the named client. No secret manager uses it: the factory sets each one's own (FDW-8562).
     /// </summary>
     /// <remarks>
-    /// Why bounded: a secret read sits in front of whatever needed the secret. An unbounded wait turns
-    /// a slow Vault into a stalled application rather than a clean, diagnosable failure. A deployment
-    /// sets this before the host registers services.
+    /// A secret manager's timeout is <c>RequestTimeoutSeconds</c> on its row, else the default the HashiCorpVault type declares. It is
+    /// bounded because a secret read sits in front of whatever needed the secret: an unbounded wait turns a slow Vault into a stalled
+    /// application rather than a clean, diagnosable failure.
     /// </remarks>
+    [Obsolete("No secret manager uses this value (FDW-8562). Set RequestTimeoutSeconds on the secret manager's row, or change the default the HashiCorpVault type declares when the host registers its services.")]
     public static TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Registers the named client, idempotently.</summary>
     /// <param name="services">The service collection to register into.</param>
+    [Obsolete("The HashiCorpVault type registers this client itself, and its factory sets each secret manager's own timeout (FDW-8562). Remove this call.")]
     public static void Register(IServiceCollection services)
         => services.AddHttpClient(Name, client => client.Timeout = Timeout);
 }

@@ -1,6 +1,6 @@
 using System;
 using Fdw.Services.SecretManagers.Abstractions;
-using Fdw.Services.Settings;
+using Fdw.Services.Connections.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.Sqlite.Tests;
@@ -8,32 +8,28 @@ namespace FdwReferenceConnections.Sqlite.Tests;
 /// <summary>
 /// The command timeout a SQLite connection gives its commands and scripts (FDW-3279, FDW-3284). Microsoft.Data.Sqlite gives a command the
 /// default timeout of the connection string it is attached to, so the resolved number has to be in that string whatever it is, 30
-/// included, and not left to the driver's own default. The number is the connection's own or the instance's setting; a connection with
-/// neither is not built.
+/// included, and not left to the driver's own default. The number is the connection's own, else the default its connection type declares,
+/// which a host changes at registration (FDW-4904).
 /// </summary>
 public sealed class SqliteConnectionStringTests
 {
     private static SqliteConnectionConfiguration Configuration(int? defaultTimeout)
         => new() { Name = "Work", DataSource = "work.db", DefaultTimeout = defaultTimeout };
 
-    private static SqliteConnectionFactory Factory(Lazy<IEffectiveSettingsProvider>? settings)
+    private static SqliteConnectionFactory Factory(int? declaredTimeout)
         => new(
             NullLogger<SqliteConnectionFactory>.Instance,
             NullLogger<SqliteConnection>.Instance,
-            new Mock<ISecretManagerProvider>().Object,
-            settings)
+            new Mock<ISecretManagerProvider>().Object)
         {
             DefaultMaxParametersBeforeTempTable = 50,
+            DefaultCommandTimeoutSeconds = declaredTimeout,
         };
 
-    private static Lazy<IEffectiveSettingsProvider> SettingHolds(int seconds)
+    private static int TimeoutOf(IGenericConnection created)
     {
-        var settings = new Mock<IEffectiveSettingsProvider>();
-        var value = seconds;
-        settings
-            .Setup(s => s.TryGetEffectiveValue(SettingDefinitions.DefaultCommandTimeoutSeconds, out value, null, null))
-            .Returns(true);
-        return new Lazy<IEffectiveSettingsProvider>(() => settings.Object);
+        using var ado = created.ShouldBeOfType<SqliteConnection>().CreateAdoConnection();
+        return new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(ado.ConnectionString).DefaultTimeout;
     }
 
     [Theory]
@@ -48,6 +44,26 @@ public sealed class SqliteConnectionStringTests
 
         new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DefaultTimeout.ShouldBe(seconds);
         connectionString.ShouldContain($"Default Timeout={seconds}");
+    }
+
+    [Theory]
+    [InlineData("work.db;Mode=ReadOnly")]
+    [InlineData("work.db;Password=other")]
+    [InlineData("work\"db'file=name")]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public void ADataSourceAndAKeyThatCarryASecondSettingParseBackAsExactlyTheirValues(string value)
+    {
+        var configuration = new SqliteConnectionConfiguration { Name = "Work", DataSource = value, DefaultTimeout = 30 };
+
+        var built = SqliteConnectionFactory.BuildConnectionString(configuration, 30, value + "key");
+        var parsed = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(built);
+
+        parsed.DataSource.ShouldBe(value);
+        parsed.Password.ShouldBe(value + "key");
+        parsed.Mode.ShouldBe(Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate);
+        parsed.DefaultTimeout.ShouldBe(30);
+        new System.Data.Common.DbConnectionStringBuilder { ConnectionString = built }.Count.ShouldBe(3);
     }
 
     [Fact]
@@ -81,36 +97,40 @@ public sealed class SqliteConnectionStringTests
     [Fact]
     [Trait("Priority", "P0")]
     [Trait("Category", "DataIntegrity")]
-    public void AConnectionThatStatesATimeoutIsBuiltWithoutReadingTheSetting()
-    {
-        var settings = SettingHolds(99);
+    public void TheTypeDeclaresItsTimeoutDefault()
+        => new SqliteConnectionType().DeclaredDefaults[nameof(SqliteConnectionConfiguration.DefaultTimeout)].ShouldBe(30);
 
-        var created = Factory(settings).Create(Configuration(45), resolvedSecret: null);
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public void AValueTheConnectionStatesWinsOverTheTypesDefault()
+    {
+        var created = Factory(60).Create(Configuration(45), resolvedSecret: null);
 
         created.IsSuccess.ShouldBeTrue();
-        settings.IsValueCreated.ShouldBeFalse();
+        TimeoutOf(created.Value!).ShouldBe(45);
     }
 
     [Fact]
     [Trait("Priority", "P0")]
     [Trait("Category", "DataIntegrity")]
-    public void AConnectionThatStatesNoTimeoutIsBuiltFromTheInstancesSetting()
+    public void AConnectionThatStatesNoTimeoutTakesTheTypesDefault()
     {
-        var created = Factory(SettingHolds(60)).Create(Configuration(null), resolvedSecret: null);
+        var created = Factory(60).Create(Configuration(null), resolvedSecret: null);
 
         created.IsSuccess.ShouldBeTrue();
+        TimeoutOf(created.Value!).ShouldBe(60);
     }
 
     [Fact]
     [Trait("Priority", "P0")]
     [Trait("Category", "DataIntegrity")]
-    public void AConnectionThatStatesNoTimeoutInAHostWithNoSettingsIsNotBuiltAndTheFailureNamesIt()
+    public void AConnectionThatStatesNoTimeoutFromAFactoryBuiltWithoutItsTypeIsNotBuiltAndTheFailureNamesIt()
     {
         var created = Factory(null).Create(Configuration(null), resolvedSecret: null);
 
         created.IsFailure.ShouldBeTrue();
-        created.Messages[^1].Code.ShouldBe("SETTINGS-62031");
-        created.Messages[^1].Message.ShouldContain("connection 'Work'");
-        created.Messages[^1].Message.ShouldContain(SettingDefinitions.DefaultCommandTimeoutSeconds);
+        created.Messages[^1].Code.ShouldBe("ABSTRACTIONS3-61028");
+        created.Messages[^1].Message.ShouldContain(nameof(SqliteConnectionConfiguration.DefaultTimeout));
     }
 }

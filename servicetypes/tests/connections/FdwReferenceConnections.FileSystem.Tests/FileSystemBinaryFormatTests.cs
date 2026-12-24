@@ -19,7 +19,7 @@ public sealed class FileSystemBinaryFormatTests
         var root = Directory.CreateTempSubdirectory("fdw-fs-xlsx-").FullName;
         try
         {
-            var connection = new FileSystemConnection(new FileSystemConnectionConfiguration { Root = root }, logger: null);
+            var connection = new FileSystemConnection(new FileSystemConnectionConfiguration { Root = root }, logger: null, joinPolicy: TestJoinPolicy.IgnoringCase);
             var container = ContainerStub.Build("people.xlsx", "Xlsx", Fields, new Dictionary<string, object>(), null);
             var rows = new List<Dictionary<string, object?>>
             {
@@ -52,7 +52,7 @@ public sealed class FileSystemBinaryFormatTests
         var root = Directory.CreateTempSubdirectory("fdw-fs-xlsx-read-").FullName;
         try
         {
-            var connection = new FileSystemConnection(new FileSystemConnectionConfiguration { Root = root }, logger: null);
+            var connection = new FileSystemConnection(new FileSystemConnectionConfiguration { Root = root }, logger: null, joinPolicy: TestJoinPolicy.IgnoringCase);
             // The writer always emits a header row, so a container that reads what it wrote says HasHeader.
             var metadata = new Dictionary<string, object> { ["HasHeader"] = true, ["SheetName"] = "Staff" };
             var container = ContainerStub.Build("people.xlsx", "Xlsx", Fields, metadata, null);

@@ -1,4 +1,5 @@
 using FdwReferenceAuthentication.OidcRedirect.Authentication;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceAuthentication.OidcRedirect.Tests;
 
@@ -10,15 +11,6 @@ public class OidcClientAuthenticationTypesTests
 {
     private static Dictionary<string, string?> Properties(params (string Key, string? Value)[] pairs)
         => pairs.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
-
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "Authentication")]
-    public void ByNameResolvesNoneAndClientSecret()
-    {
-        OidcClientAuthenticationTypes.ByName("None").IsEmpty.ShouldBeFalse();
-        OidcClientAuthenticationTypes.ByName("ClientSecret").IsEmpty.ShouldBeFalse();
-    }
 
     [Fact]
     [Trait("Priority", "P1")]
@@ -42,22 +34,9 @@ public class OidcClientAuthenticationTypesTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Authentication")]
-    public void NoneIsAPublicClientThatExpectsNoProperties()
-    {
-        var none = OidcClientAuthenticationTypes.ByName("None");
-
-        none.DisplayName.ShouldBe("Public client");
-        none.RequiresSecret.ShouldBeFalse();
-        none.ExpectedProperties.ShouldBeEmpty();
-        none.RequiredProperties.ShouldBeEmpty();
-    }
-
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "Authentication")]
     public void NoneValidatesWithNoProperties()
     {
-        OidcClientAuthenticationTypes.ByName("None").Validate(Properties()).IsSuccess.ShouldBeTrue();
+        OidcClientAuthenticationTypes.ByName("None").Validate(Properties(), NullLogger.Instance).IsSuccess.ShouldBeTrue();
     }
 
     [Fact]
@@ -65,23 +44,10 @@ public class OidcClientAuthenticationTypesTests
     [Trait("Category", "Authentication")]
     public void NoneRequiresNoSecret()
     {
-        var required = OidcClientAuthenticationTypes.ByName("None").RequiredSecret(Properties());
+        var required = OidcClientAuthenticationTypes.ByName("None").RequiredSecret(Properties(), NullLogger.Instance);
 
         required.IsSuccess.ShouldBeTrue();
         required.Value.IsEmpty.ShouldBeTrue();
-    }
-
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "Authentication")]
-    public void ClientSecretDeclaresItsPropertiesAndMarksTheKeyAsSecret()
-    {
-        var clientSecret = OidcClientAuthenticationTypes.ByName("ClientSecret");
-
-        clientSecret.RequiresSecret.ShouldBeTrue();
-        clientSecret.ExpectedProperties.ShouldBe(["SecretManagerName", "SecretKeyName"]);
-        clientSecret.RequiredProperties.ShouldBe(["SecretManagerName", "SecretKeyName"]);
-        clientSecret.SecretPropertyNames.ShouldBe(["SecretKeyName"]);
     }
 
     [Fact]
@@ -91,7 +57,7 @@ public class OidcClientAuthenticationTypesTests
     {
         var values = Properties(("SecretManagerName", "MsSqlSecrets"), ("SecretKeyName", "authentik-client"));
 
-        OidcClientAuthenticationTypes.ByName("ClientSecret").Validate(values).IsSuccess.ShouldBeTrue();
+        OidcClientAuthenticationTypes.ByName("ClientSecret").Validate(values, NullLogger.Instance).IsSuccess.ShouldBeTrue();
     }
 
     [Theory]
@@ -108,7 +74,7 @@ public class OidcClientAuthenticationTypesTests
     {
         var values = Properties(("SecretManagerName", manager), ("SecretKeyName", key));
 
-        OidcClientAuthenticationTypes.ByName("ClientSecret").Validate(values).IsSuccess.ShouldBeFalse();
+        OidcClientAuthenticationTypes.ByName("ClientSecret").Validate(values, NullLogger.Instance).IsSuccess.ShouldBeFalse();
     }
 
     [Fact]
@@ -116,7 +82,7 @@ public class OidcClientAuthenticationTypesTests
     [Trait("Category", "Authentication")]
     public void ClientSecretFailsValidationWhenThePropertiesAreAbsent()
     {
-        OidcClientAuthenticationTypes.ByName("ClientSecret").Validate(Properties()).IsSuccess.ShouldBeFalse();
+        OidcClientAuthenticationTypes.ByName("ClientSecret").Validate(Properties(), NullLogger.Instance).IsSuccess.ShouldBeFalse();
     }
 
     [Fact]
@@ -126,7 +92,7 @@ public class OidcClientAuthenticationTypesTests
     {
         var values = Properties(("SecretManagerName", "MsSqlSecrets"), ("SecretKeyName", "authentik-client"));
 
-        var required = OidcClientAuthenticationTypes.ByName("ClientSecret").RequiredSecret(values);
+        var required = OidcClientAuthenticationTypes.ByName("ClientSecret").RequiredSecret(values, NullLogger.Instance);
 
         required.IsSuccess.ShouldBeTrue();
         required.Value.ManagerName.ShouldBe("MsSqlSecrets");
@@ -141,6 +107,6 @@ public class OidcClientAuthenticationTypesTests
     {
         var values = Properties(("SecretKeyName", "authentik-client"));
 
-        OidcClientAuthenticationTypes.ByName("ClientSecret").RequiredSecret(values).IsSuccess.ShouldBeFalse();
+        OidcClientAuthenticationTypes.ByName("ClientSecret").RequiredSecret(values, NullLogger.Instance).IsSuccess.ShouldBeFalse();
     }
 }

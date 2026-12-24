@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
+using Fdw.Data.RowSources.Abstractions;
+using Fdw.Messages;
 using Fdw.Data.Sqlite.Logging;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
@@ -35,6 +37,7 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
             command,
             read => ReadScript(read, cancellationToken),
             run => RunScript(run, cancellationToken),
+            stream => StreamScript(stream, cancellationToken),
             _connection.ScriptLogger);
 
     private static SqliteCommand ScriptStatement(IScriptedDataCommand command)
@@ -72,6 +75,57 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
         {
             return GenericResult<IReadOnlyList<IDictionary<string, object?>>>.Failure(
                 SqliteConnectionLog.ExecutionFailedWithException(logger, ex, name));
+        }
+    }
+
+    // Streams the rows (FDW-4903): opened as a read is, on its own connection whose command timeout is the configured one (the
+    // connection string's Default Timeout); then the connection, the statement and the reader belong to the record source, which
+    // releases them when the read ends.
+    private async Task<IGenericResult<IRecordSource<DataRecord>>> StreamScript(IScriptStreamCommand command, CancellationToken cancellationToken)
+    {
+        var logger = _connection.ScriptLogger;
+        var name = _connection.ScriptConnectionName;
+        var statement = ScriptStatement(command);
+        Microsoft.Data.Sqlite.SqliteConnection? adoConnection = null;
+        SqliteDataReader? reader = null;
+        try
+        {
+            adoConnection = _connection.CreateAdoConnection();
+            await adoConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            statement.Connection = adoConnection;
+            SqliteConnectionLog.ExecutingCommand(logger, name, command.Text, statement.Parameters.Count);
+
+            reader = await statement.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            return ScriptedRows.Open(reader, [reader, statement, adoConnection], command.Take, ex => ReadFailed(ex, name), logger);
+        }
+        catch (Exception ex)
+        {
+            await Release(reader, statement, adoConnection).ConfigureAwait(false);
+            return GenericResult<IRecordSource<DataRecord>>.Failure(ReadFailed(ex, name));
+        }
+    }
+
+    // What a failure of the database is, opening the stream or reading it: the same messages a failed read has.
+    private IEnumerable<IGenericMessage> ReadFailed(Exception exception, string name)
+    {
+        var logger = _connection.ScriptLogger;
+        return exception is SqliteException sqlite
+            ? ExceptionResultExtensions.FlattenException(sqlite).Prepend(SqliteConnectionLog.ExecutionFailedWithException(logger, sqlite, name))
+            : [SqliteConnectionLog.ExecutionFailedWithException(logger, exception, name)];
+    }
+
+    // Releases what a stream that did not open holds: the reader, the statement, then the connection.
+    private static async Task Release(SqliteDataReader? reader, SqliteCommand statement, Microsoft.Data.Sqlite.SqliteConnection? adoConnection)
+    {
+        if (reader is not null)
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+        }
+
+        await statement.DisposeAsync().ConfigureAwait(false);
+        if (adoConnection is not null)
+        {
+            await adoConnection.DisposeAsync().ConfigureAwait(false);
         }
     }
 

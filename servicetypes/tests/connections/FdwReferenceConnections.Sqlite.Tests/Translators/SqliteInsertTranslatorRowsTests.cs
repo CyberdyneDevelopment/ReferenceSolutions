@@ -6,6 +6,7 @@ using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Connections.Sql;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.Sqlite.Tests.Translators;
 
@@ -72,7 +73,7 @@ public sealed class SqliteInsertTranslatorRowsTests
         };
         var command = new InsertCommand<RowData>(rows);
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("INSERT INTO \"contacts\"");
@@ -90,7 +91,7 @@ public sealed class SqliteInsertTranslatorRowsTests
         var rows = new List<RowData> { new() { name = "Alice", age = 30 } };
         var command = new InsertCommand<RowData>(rows);
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         // Parameters must use @p0, @p1 ... naming convention.
@@ -108,7 +109,7 @@ public sealed class SqliteInsertTranslatorRowsTests
         var rows = new List<RowData> { new() { name = "Alice", age = 30 } };
         var command = new InsertCommand<RowData>(rows);
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("INSERT INTO \"contacts\"");
@@ -127,7 +128,7 @@ public sealed class SqliteInsertTranslatorRowsTests
         command.As<IDataCommand>();
         command.Setup(c => c.InputData).Returns(42);
 
-        var result = await _translator.Translate(command.Object, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command.Object, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNullOrEmpty();

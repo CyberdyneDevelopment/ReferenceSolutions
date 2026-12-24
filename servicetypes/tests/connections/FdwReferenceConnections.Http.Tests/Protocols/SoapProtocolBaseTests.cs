@@ -35,7 +35,7 @@ internal sealed class TestableSoapProtocol : SoapProtocolBase
         => ExtractSoapBody(doc);
 
     public IGenericResult TestCheckForSoapFault(XDocument doc)
-        => CheckForSoapFault(doc);
+        => CheckForSoapFault(doc, NullLogger.Instance);
 }
 
 public class SoapProtocolBaseTests

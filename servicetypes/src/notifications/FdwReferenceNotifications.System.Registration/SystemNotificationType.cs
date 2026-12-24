@@ -133,4 +133,9 @@ public sealed class SystemNotificationType
 
     /// <inheritdoc />
     public override INotificationImplementationConfiguration NewConfiguration() => new SystemNotificationConfiguration();
+
+    /// <inheritdoc/>
+    /// <remarks>A system channel calls no address: it writes to the platform's own store. (FDW-9245)</remarks>
+    protected override Fdw.Results.IGenericResult<global::System.Collections.Generic.IReadOnlyList<global::System.Uri>> DecideAddressesCalled(SystemNotificationConfiguration configuration, Microsoft.Extensions.Logging.ILogger logger)
+        => Fdw.Results.GenericResult<global::System.Collections.Generic.IReadOnlyList<global::System.Uri>>.Success([]);
 }

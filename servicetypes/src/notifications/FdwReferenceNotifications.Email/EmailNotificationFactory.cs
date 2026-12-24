@@ -4,6 +4,7 @@ using Fdw.Abstractions;
 using Fdw.Configuration;
 using Fdw.Results;
 using Fdw.Services.Notifications.Abstractions;
+using Fdw.Services.Outbound;
 using FdwReferenceNotifications.Email.Logging;
 using Microsoft.Extensions.Logging;
 
@@ -26,16 +27,24 @@ public sealed class EmailNotificationFactory : IEmailNotificationFactory
 {
     private readonly ILogger<EmailNotificationFactory> _logger;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly IOutboundAddressPolicy _outboundAddresses;
+    private readonly IRecipientDomainPolicy _recipientDomains;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EmailNotificationFactory"/> class.
     /// </summary>
     /// <param name="logger">The logger for factory operations.</param>
     /// <param name="loggerFactory">The logger factory for creating service instance loggers.</param>
+    /// <param name="outboundAddresses">The addresses the platform administrator allows the host to call; the mail server's is judged against them.</param>
+    /// <param name="recipientDomains">The domains the platform administrator allows the host to send mail to.</param>
     public EmailNotificationFactory(
         ILogger<EmailNotificationFactory> logger,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        IOutboundAddressPolicy outboundAddresses,
+        IRecipientDomainPolicy recipientDomains)
     {
+        _outboundAddresses = outboundAddresses ?? throw new ArgumentNullException(nameof(outboundAddresses));
+        _recipientDomains = recipientDomains ?? throw new ArgumentNullException(nameof(recipientDomains));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
     }
@@ -57,7 +66,7 @@ public sealed class EmailNotificationFactory : IEmailNotificationFactory
             // Get a scoped logger for the notification service instance
             var serviceLogger = _loggerFactory.CreateLogger<EmailNotificationService>();
 
-            var service = new EmailNotificationService(serviceLogger, configuration);
+            var service = new EmailNotificationService(serviceLogger, configuration, _outboundAddresses, _recipientDomains);
 
             EmailNotificationFactoryLogger.NotificationCreated(
                 _logger,
@@ -116,7 +125,7 @@ public sealed class EmailNotificationFactory : IEmailNotificationFactory
             EmailNotificationFactoryLogger.CreatingNotification(_logger, configuration.Name);
 
             var serviceLogger = _loggerFactory.CreateLogger<EmailNotificationService>();
-            var service = new EmailNotificationService(serviceLogger, configuration);
+            var service = new EmailNotificationService(serviceLogger, configuration, _outboundAddresses, _recipientDomains);
 
             EmailNotificationFactoryLogger.NotificationCreated(
                 _logger,
@@ -155,7 +164,7 @@ public sealed class EmailNotificationFactory : IEmailNotificationFactory
             EmailNotificationFactoryLogger.CreatingNotification(_logger, emailConfig.Name);
 
             var serviceLogger = _loggerFactory.CreateLogger<EmailNotificationService>();
-            var service = new EmailNotificationService(serviceLogger, emailConfig);
+            var service = new EmailNotificationService(serviceLogger, emailConfig, _outboundAddresses, _recipientDomains);
 
             EmailNotificationFactoryLogger.NotificationCreated(
                 _logger,
@@ -193,7 +202,7 @@ public sealed class EmailNotificationFactory : IEmailNotificationFactory
             EmailNotificationFactoryLogger.CreatingNotification(_logger, emailConfig.Name);
 
             var serviceLogger = _loggerFactory.CreateLogger<EmailNotificationService>();
-            var service = new EmailNotificationService(serviceLogger, emailConfig);
+            var service = new EmailNotificationService(serviceLogger, emailConfig, _outboundAddresses, _recipientDomains);
 
             EmailNotificationFactoryLogger.NotificationCreated(
                 _logger,
@@ -237,7 +246,7 @@ public sealed class EmailNotificationFactory : IEmailNotificationFactory
             EmailNotificationFactoryLogger.CreatingNotification(_logger, emailConfig.Name);
 
             var serviceLogger = _loggerFactory.CreateLogger<EmailNotificationService>();
-            var service = new EmailNotificationService(serviceLogger, emailConfig);
+            var service = new EmailNotificationService(serviceLogger, emailConfig, _outboundAddresses, _recipientDomains);
 
             EmailNotificationFactoryLogger.NotificationCreated(
                 _logger,

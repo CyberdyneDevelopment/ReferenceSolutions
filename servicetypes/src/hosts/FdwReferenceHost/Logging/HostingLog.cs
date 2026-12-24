@@ -52,6 +52,9 @@ public static partial class HostingLog
     [MessageLogging(EventId = 91000, Level = LogLevel.Error, Message = "Unhandled exception. RequestId: {requestId}, Path: {path}, Method: {method}")]
     public static partial IGenericMessage UnhandledException(ILogger logger, Exception ex, string requestId, string path, string method);
 
+    [MessageLogging(EventId = 11016, Level = LogLevel.Information, Message = "Request {requestId} {method} {path} was cancelled by its caller (FDW-8480)")]
+    public static partial IGenericMessage RequestCancelled(ILogger logger, string requestId, string path, string method);
+
     // ═══════════════════════════════════════════════════════════════════════════
     // Startup (540-545)
     // ═══════════════════════════════════════════════════════════════════════════

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
+using Fdw.Claims.Abstractions;
 using Fdw.Services.Etl.Projects.Abstractions;
 using Fdw.Services.Etl.Projects.Abstractions.Configuration;
 using Fdw.Services.Etl.Projects.Writers;
@@ -23,7 +24,8 @@ namespace FdwReferenceEtl.Endpoints.Nodes;
 [ExcludeFromCodeCoverage]
 public sealed class UpdateOrchestrationNodeRequest
 {
-    /// <summary>Gets or sets the node identifier (from route).</summary>
+    /// <summary>Gets or sets the node identifier (from route): the target a caller's tenant details must reach, through the tenant that holds the node (FDW-9808).</summary>
+    [AuthorizationTarget("tenant", Kind = "orchestration_node")]
     public Guid Id { get; set; }
 
     /// <summary>Gets or sets the new name, or null to leave unchanged.</summary>

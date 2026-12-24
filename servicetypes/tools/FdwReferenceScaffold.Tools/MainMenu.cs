@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using FdwReferenceScaffold.Tools.Vocabulary;
 using FdwReferenceScaffold.Tools.Steps;
 using Spectre.Console;
 
@@ -12,14 +14,14 @@ namespace FdwReferenceScaffold.Tools;
 /// </summary>
 internal static class MainMenu
 {
-    private const string ProjectItem = "Project (name, output directory)";
-    private const string ConnectionItem = "Platform Configuration connection (ConfigurationDb, authentication, secrets)";
-    private const string OtherConnectionsItem = "Other connections (additional DataStores)";
-    private const string HostItem = "Host configuration (secret manager, ServerConfiguration root)";
-    private const string ConfigurationItem = "Current configuration (walk the full tree)";
-    private const string ReviewItem = "Review and generate";
-    private const string HelpItem = "Help";
-    private const string QuitItem = "Quit without generating";
+    internal const string ProjectItem = "Project (name, output directory)";
+    internal const string ConnectionItem = "Platform Configuration connection (ConfigurationDb, authentication, secrets)";
+    internal const string OtherConnectionsItem = "Other connections (additional DataStores)";
+    internal const string HostItem = "Host configuration (secret manager, ServerConfiguration root)";
+    internal const string ConfigurationItem = "Current configuration (walk the full tree)";
+    internal const string ReviewItem = "Review and generate";
+    internal const string HelpItem = "Help";
+    internal const string QuitItem = "Quit without generating";
 
     public static async Task<int> Run()
     {
@@ -43,70 +45,37 @@ internal static class MainMenu
         {
             RenderHeader(answers);
 
-            var items = new List<string>
-            {
-                Mark(ProjectItem, visited),
-                Mark(ConnectionItem, visited),
-                Mark(OtherConnectionsItem, visited),
-                Mark(HostItem, visited),
-                ConfigurationItem,
-                ReviewItem,
-                HelpItem,
-                QuitItem,
-            };
+            var items = ScaffoldMenuItems.All()
+                .Where(item => !ReferenceEquals(item, ScaffoldMenuItems.NotFound))
+                .OrderBy(item => item.Order)
+                .ToList();
 
             var prompt = new SelectionPrompt<string>()
                 .Title(ReferenceTheme.Markup("What do you want to configure?"))
                 .HighlightStyle(ReferenceTheme.Selected)
                 .PageSize(14)
-                .AddChoices(items);
+                .AddChoices(items.Select(item => item.IsStep ? Mark(item.Title, visited) : item.Title));
 
             var choice = Strip(AnsiConsole.Prompt(prompt));
             AnsiConsole.WriteLine();
 
-            switch (choice)
+            var chosen = ScaffoldMenuItems.ByTitle(choice);
+            if (ReferenceEquals(chosen, ScaffoldMenuItems.NotFound))
             {
-                case ProjectItem:
-                    ProjectStep.Run(answers);
-                    visited.Add(ProjectItem);
-                    break;
-                case ConnectionItem:
-                    ConnectionStep.Run(answers);
-                    visited.Add(ConnectionItem);
-                    break;
-                case OtherConnectionsItem:
-                    OtherConnectionsStep.Run(answers);
-                    visited.Add(OtherConnectionsItem);
-                    break;
-                case HostItem:
-                    HostStep.Run(answers);
-                    visited.Add(HostItem);
-                    break;
-                case ConfigurationItem:
-                    AnsiConsole.Write(ConfigurationTree.Build(answers));
-                    AnsiConsole.WriteLine();
-                    PauseForEnter();
-                    break;
-                case ReviewItem:
-                    var exitCode = await ReviewAndMaybeGenerate(answers, templateReady).ConfigureAwait(false);
-                    if (exitCode.HasValue)
-                    {
-                        return exitCode.Value;
-                    }
+                throw new InvalidOperationException($"The menu offered no choice titled '{choice}'.");
+            }
 
-                    break;
-                case HelpItem:
-                    HelpText.Show();
-                    break;
-                case QuitItem:
-                    return 0;
+            var exitCode = await chosen.Choose(new ScaffoldMenuSession(answers, visited, templateReady)).ConfigureAwait(false);
+            if (exitCode.HasValue)
+            {
+                return exitCode.Value;
             }
 
             AnsiConsole.WriteLine();
         }
     }
 
-    private static async Task<int?> ReviewAndMaybeGenerate(WizardAnswers answers, bool templateReady)
+    internal static async Task<int?> ReviewAndMaybeGenerate(WizardAnswers answers, bool templateReady)
     {
         if (string.IsNullOrWhiteSpace(answers.Name))
         {
@@ -163,6 +132,22 @@ internal static class MainMenu
         AnsiConsole.WriteLine();
         AnsiConsole.Write(StatusPanel.Build(answers));
         AnsiConsole.WriteLine();
+    }
+
+    // The configuration tree, then the menu goes on.
+    internal static int? ShowConfiguration(WizardAnswers answers)
+    {
+        AnsiConsole.Write(ConfigurationTree.Build(answers));
+        AnsiConsole.WriteLine();
+        PauseForEnter();
+        return null;
+    }
+
+    // The help text, then the menu goes on.
+    internal static int? ShowHelp()
+    {
+        HelpText.Show();
+        return null;
     }
 
     private static void PauseForEnter()

@@ -18,6 +18,7 @@
          the document endpoint's page lookup finds no "WorkspaceReference" page and answers SERVICES-61001. This executable is the one
          place the reference belongs, as in a host. -->
     <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
   </ItemGroup>
   <PropertyGroup>
     <Include>[FdwReferenceWorkspaces.Endpoints]*</Include>

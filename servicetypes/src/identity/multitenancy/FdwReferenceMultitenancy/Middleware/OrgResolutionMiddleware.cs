@@ -37,7 +37,7 @@ public sealed class OrgResolutionMiddleware
         HttpContext context,
         ITenantContext tenantContext,
         IMutableOrgContext orgContext,
-        IOrganizationProvider orgProvider)
+        IOrganizationConfigurationProvider orgProvider)
     {
         // Why: Org resolution requires a tenant context. If tenant resolution didn't run or
         // the request has no tenant (anonymous/public routes), skip silently.

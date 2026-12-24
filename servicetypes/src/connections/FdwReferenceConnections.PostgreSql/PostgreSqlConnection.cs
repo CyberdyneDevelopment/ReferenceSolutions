@@ -94,6 +94,13 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
     /// </summary>
     public static string ConnectionType => "PostgreSql";
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// The PostgreSQL query translator writes a query's joins into one statement (FDW-6969), so a planner may push a join of two containers of
+    /// one store into it.
+    /// </remarks>
+    public override bool JoinsInStore => true;
+
     /// <summary>
     /// Gets a value indicating whether the connection is currently open.
     /// </summary>
@@ -266,7 +273,7 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
                 _logger, command.CommandType, _connectionName, "the PostgreSQL bulk mode copies inserts only"));
         }
 
-        var plan = PostgreSqlInsertTranslator.Plan(command, container);
+        var plan = PostgreSqlInsertTranslator.Plan(command, container, _logger);
         if (!plan.IsSuccess || plan.Value is null)
             return plan.ToNewResult<T>();
 
@@ -351,6 +358,54 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
         }
 
         return mapper.MapToParameters(entity);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The answer of a write that reports its unmatched keys (FDW-4988): every result set that has columns, read apart.</remarks>
+    protected override async Task<IGenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>> ExecuteResultSets(
+        NpgsqlCommand command, IStorageContainer container, CancellationToken cancellationToken)
+    {
+        PostgreSqlConnectionLog.TraceExecuteEntry(_logger, _connectionName);
+        try
+        {
+            if (_npgsqlConnection.State != ConnectionState.Open)
+            {
+                await _npgsqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                PostgreSqlConnectionLog.ConnectionOpened(_logger, _connectionName);
+            }
+
+            command.Connection = _npgsqlConnection;
+            PostgreSqlConnectionLog.ExecutingSqlCommand(_logger, command.CommandText, command.Parameters.Count);
+            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var sets = new List<IReadOnlyList<IReadOnlyDictionary<string, object?>>>();
+            do
+            {
+                var rows = new List<IReadOnlyDictionary<string, object?>>();
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    var row = MapReaderRowToObject(reader, typeof(Dictionary<string, object?>), container);
+                    if (!row.IsSuccess)
+                        return row.ToNewResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>();
+                    rows.Add((IReadOnlyDictionary<string, object?>)row.Value!);
+                }
+
+                // A statement that selects nothing (the lock, the temporary table, the drop) is not a set of the answer.
+                if (reader.FieldCount > 0)
+                    sets.Add(rows);
+            }
+            while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Success(sets);
+        }
+        catch (NpgsqlException ex)
+        {
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(
+                ExceptionResultExtensions.FlattenException(ex).Prepend(PostgreSqlConnectionLog.QueryFailed(_logger, ex, _connectionName)));
+        }
+        catch (Exception ex)
+        {
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(PostgreSqlConnectionLog.SqlExecutionFailed(_logger, ex, command.CommandText));
+        }
     }
 
     /// <inheritdoc />
@@ -572,20 +627,10 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
                 return GenericResult<T>.Success((T)ConvertToCollectionType(
                     await ReadDataRows(reader, cancellationToken).ConfigureAwait(false), targetType, itemType!));
 
-            var listResult = CreateElementList(itemType!);
-            if (!listResult.IsSuccess)
-                return listResult.ToNewResult<T>();
-
-            var list = listResult.Value!;
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                var itemResult = MapReaderRowToObject(reader, itemType!, container);
-                if (!itemResult.IsSuccess)
-                    return itemResult.ToNewResult<T>();
-                list.Add(itemResult.Value);
-            }
-
-            return GenericResult<T>.Success((T)ConvertToCollectionType(list, targetType, itemType!));
+            var read = await ReadElementList(reader, container, itemType!, cancellationToken).ConfigureAwait(false);
+            return read.IsSuccess
+                ? GenericResult<T>.Success((T)ConvertToCollectionType(read.Value!, targetType, itemType!))
+                : read.ToNewResult<T>();
         }
 
         if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -595,6 +640,32 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
         }
 
         return GenericResult<T>.Success(default!);
+    }
+
+    // Why every result set for dictionary rows (FDW-7403): the rows of a command that returns several sets are the rows of all of them, in order, as ExecuteRowsByType reads them and as
+    // MsSqlConnection reads them, so the two connection types answer a stored procedure alike. Any other element type is the rows of one query, so one set.
+    private async Task<IGenericResult<System.Collections.IList>> ReadElementList(
+        DbDataReader reader, IStorageContainer container, Type itemType, CancellationToken cancellationToken)
+    {
+        var listResult = CreateElementList(itemType);
+        if (!listResult.IsSuccess)
+            return listResult;
+
+        var list = listResult.Value!;
+        var everySet = itemType == typeof(Dictionary<string, object?>);
+        do
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var itemResult = MapReaderRowToObject(reader, itemType, container);
+                if (!itemResult.IsSuccess)
+                    return itemResult.ToNewResult<System.Collections.IList>();
+                list.Add(itemResult.Value);
+            }
+        }
+        while (everySet && await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+
+        return GenericResult<System.Collections.IList>.Success(list);
     }
 
     // Why: reflection-free element-list construction — same pattern as MsSqlConnection.
@@ -639,7 +710,7 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
             return GenericResult<object>.Failure(message);
         }
 
-        var mappingResult = mapper.MapFromReader(reader, container);
+        var mappingResult = mapper.MapFromReader(reader, container, _logger);
         if (!mappingResult.IsSuccess)
         {
             // Why: mapper already logged the detailed column-level failure; this log adds the
@@ -781,11 +852,18 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(container);
 
-        var translationResult = await GetTranslator(command.CommandType)
-            .Translate(command, container, cancellationToken).ConfigureAwait(false);
+        var translator = GetTranslator(command.CommandType);
+        var translationResult = await TranslatorOperations.Translate(translator, command, container, _logger, () => translator.Translate(command, container, _logger, cancellationToken)).ConfigureAwait(false);
         if (!translationResult.IsSuccess || translationResult.Value is null)
         {
             return translationResult.ToNewResult<IRecordSource<DataRecord>>();
+        }
+
+        // A query that joins or stacks containers returns columns the container does not declare: the cursor reads them by their aliases (FDW-6970).
+        var fields = CursorFields.Of(command, container, _logger);
+        if (fields.IsFailure || fields.Value is not { } recordFields)
+        {
+            return fields.ToNewResult<IRecordSource<DataRecord>>();
         }
 
         var npgsqlCommand = translationResult.Value;
@@ -801,8 +879,7 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
             PostgreSqlConnectionLog.ExecutingSqlCommand(_logger, npgsqlCommand.CommandText, npgsqlCommand.Parameters.Count);
             reader = await npgsqlCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
-            var fields = container.Schema.Fields.OfType<Fdw.Data.Abstractions.IDataField>().ToList();
-            var cursor = new CursorRecordSource(new DataReaderRowSource(reader), fields, _logger);
+            var cursor = new CursorRecordSource(new DataReaderRowSource(reader), recordFields, _logger);
             var scoped = new PostgreSqlRecordSource(cursor, npgsqlCommand, reader);
             reader = null;
             return GenericResult<IRecordSource<DataRecord>>.Success(scoped);

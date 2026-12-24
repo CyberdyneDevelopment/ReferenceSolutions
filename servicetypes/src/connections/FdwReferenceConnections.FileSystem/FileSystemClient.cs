@@ -98,6 +98,37 @@ internal sealed class FileSystemClient : IFileSystemClient
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The path is resolved and isolated to the root exactly as every read's is; the file is opened read-only and shared for reading, and
+    /// nothing of it is read here (FDW-4967).
+    /// </remarks>
+    public Task<IGenericResult<Stream>> OpenRead(string relativePath, CancellationToken ct = default)
+    {
+        FileSystemLog.OpeningReadStream(_logger, _connectionName, relativePath);
+        var resolveResult = PathCanonicalizer.Resolve(_canonicalRoot, relativePath, _connectionName, _logger);
+        if (!resolveResult.IsSuccess || resolveResult.Value is not { } path)
+            return Task.FromResult(resolveResult.ToNewResult<Stream>());
+
+        if (!File.Exists(path))
+            return Task.FromResult(GenericResult<Stream>.Failure(FileSystemLog.FileNotFound(_logger, _connectionName, path)));
+
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(GenericResult<Stream>.Success(File.OpenRead(path)));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(GenericResult<Stream>.Failure(
+                FileSystemLog.IoFailed(_logger, ex, _connectionName, relativePath, ex.Message)));
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<IGenericResult<byte[]>> ReadBytes(string relativePath, CancellationToken ct = default)
     {
         FileSystemLog.ReadingBytes(_logger, _connectionName, relativePath);

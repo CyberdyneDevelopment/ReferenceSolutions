@@ -1,11 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
 using Fdw.Web.RestEndpoints.ErrorMapping;
-using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -22,15 +21,15 @@ namespace FdwReferenceProxy.Endpoints;
 [ExcludeFromCodeCoverage]
 public sealed class LookupPipelinesProxyEndpoint : EndpointWithoutRequest
 {
-    private readonly IHttpClientFactory _factory;
+    private readonly IPipelineJobClientProvider _jobClients;
     private readonly ILogger<LookupPipelinesProxyEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="LookupPipelinesProxyEndpoint"/> class.</summary>
-    /// <param name="factory">The HTTP client factory.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger for this endpoint.</param>
-    public LookupPipelinesProxyEndpoint(IHttpClientFactory factory, ILogger<LookupPipelinesProxyEndpoint> logger)
+    public LookupPipelinesProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<LookupPipelinesProxyEndpoint> logger)
     {
-        _factory = factory;
+        _jobClients = jobClients;
         _logger = logger;
     }
 
@@ -50,10 +49,10 @@ public sealed class LookupPipelinesProxyEndpoint : EndpointWithoutRequest
     /// <inheritdoc/>
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var relayed = await EtlGetForwarder.Forward(HttpContext, _factory, _logger, "pipelines/lookup", ct).ConfigureAwait(false);
-        if (relayed)
-            return;
-
-        await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo(_logger)), HttpContext)).ConfigureAwait(false);
+        var relayed = await EtlGetForwarder.Forward(HttpContext, _jobClients, _logger, "pipelines/lookup", FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo, ct).ConfigureAwait(false);
+        if (!relayed.IsSuccess)
+        {
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(relayed, HttpContext)).ConfigureAwait(false);
+        }
     }
 }

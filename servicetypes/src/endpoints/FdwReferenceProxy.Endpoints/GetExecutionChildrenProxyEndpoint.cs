@@ -1,12 +1,11 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
 using Fdw.Web.RestEndpoints.ErrorMapping;
-using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -14,15 +13,15 @@ namespace FdwReferenceProxy.Endpoints;
 [ExcludeFromCodeCoverage]
 public sealed class GetExecutionChildrenProxyEndpoint : EndpointWithoutRequest
 {
-    private readonly IHttpClientFactory _factory;
+    private readonly IPipelineJobClientProvider _jobClients;
     private readonly ILogger<GetExecutionChildrenProxyEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="GetExecutionChildrenProxyEndpoint"/> class.</summary>
-    /// <param name="factory">The HTTP client factory.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger for this endpoint.</param>
-    public GetExecutionChildrenProxyEndpoint(IHttpClientFactory factory, ILogger<GetExecutionChildrenProxyEndpoint> logger)
+    public GetExecutionChildrenProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<GetExecutionChildrenProxyEndpoint> logger)
     {
-        _factory = factory;
+        _jobClients = jobClients;
         _logger = logger;
     }
 
@@ -42,10 +41,10 @@ public sealed class GetExecutionChildrenProxyEndpoint : EndpointWithoutRequest
     /// <inheritdoc/>
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var relayed = await EtlGetForwarder.Forward(HttpContext, _factory, _logger, $"executions/{Route<Guid>("id")}/children", ct).ConfigureAwait(false);
-        if (relayed)
-            return;
-
-        await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceProxyAnswerLog.GetExecutionChildrenProxyFailedToProxyRequestTo(_logger)), HttpContext)).ConfigureAwait(false);
+        var relayed = await EtlGetForwarder.Forward(HttpContext, _jobClients, _logger, $"executions/{Route<Guid>("id")}/children", FdwReferenceProxyAnswerLog.GetExecutionChildrenProxyFailedToProxyRequestTo, ct).ConfigureAwait(false);
+        if (!relayed.IsSuccess)
+        {
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(relayed, HttpContext)).ConfigureAwait(false);
+        }
     }
 }

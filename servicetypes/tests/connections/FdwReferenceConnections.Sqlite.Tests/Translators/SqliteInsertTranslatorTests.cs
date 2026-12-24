@@ -5,6 +5,7 @@ using Fdw.Commands.Data;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Connections.Sql;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.Sqlite.Tests.Translators;
 
@@ -67,7 +68,7 @@ public sealed class SqliteInsertTranslatorTests
         var container = CreateContainer("contacts");
         var command = new InsertCommand<ContactData>(new ContactData { name = "Alice", age = 30 });
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("\"name\"");
@@ -82,7 +83,7 @@ public sealed class SqliteInsertTranslatorTests
         var container = CreateContainer("contacts");
         var command = new InsertCommand<ContactData>(new ContactData { name = "Alice", age = 30 });
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         // SQLite is schemaless — table name must be bare "contacts", no dot-qualified prefix.
@@ -98,7 +99,7 @@ public sealed class SqliteInsertTranslatorTests
         var container = CreateContainer("contacts");
         var command = new InsertCommand<ContactData>(new ContactData { id = 99, name = "Alice", age = 30 });
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         // "id" is isIdentity=true — must NOT appear in the INSERT column list.
@@ -113,7 +114,7 @@ public sealed class SqliteInsertTranslatorTests
         var container = CreateContainer("contacts");
         var command = new InsertCommand<ContactData>(new ContactData { name = "Alice", age = 30 });
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("@p0");
@@ -128,7 +129,7 @@ public sealed class SqliteInsertTranslatorTests
         var container = CreateContainer("contacts");
         var command = new InsertCommand<ContactData?>((ContactData?)null);
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNullOrEmpty();
@@ -150,7 +151,7 @@ public sealed class SqliteInsertTranslatorTests
 
         var command = new InsertCommand<ContactData>(new ContactData { name = "Alice", age = 30 });
 
-        var result = await _translator.Translate(command, container.Object, Settings, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, Settings, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNullOrEmpty();

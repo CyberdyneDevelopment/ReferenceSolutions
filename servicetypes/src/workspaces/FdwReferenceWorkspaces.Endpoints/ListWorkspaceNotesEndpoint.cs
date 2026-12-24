@@ -1,6 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
-using Fdw.Data.DataSets.Abstractions;
 using Fdw.Services.Workspaces;
 using Fdw.Services.Workspaces.Endpoints;
 using Fdw.Services.Users;
@@ -22,9 +21,9 @@ public sealed class ListWorkspaceNotesEndpoint : ListWorkspaceNotesEndpointBase
         IWorkspaceConfigurationProvider workspaces,
         INoteConfigurationProvider notes,
         IUserConfigurationProvider users,
-        IDataSetConfigurationProvider dataSets,
+        IWorkspaceSubjectLabels labels,
         IWorkspaceAccessPolicy access)
-        : base(logger, workspaces, notes, users, dataSets, access)
+        : base(logger, workspaces, notes, users, labels, access)
     {
     }
 }

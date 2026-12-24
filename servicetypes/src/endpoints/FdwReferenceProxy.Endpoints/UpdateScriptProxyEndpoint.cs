@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using Microsoft.Extensions.Logging;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -9,8 +10,8 @@ namespace FdwReferenceProxy.Endpoints;
 public sealed class UpdateScriptProxyEndpoint : ScriptProxyEndpointBase
 {
     /// <inheritdoc />
-    public UpdateScriptProxyEndpoint(IHttpClientFactory factory, ILogger<UpdateScriptProxyEndpoint> logger)
-        : base(factory, logger)
+    public UpdateScriptProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<UpdateScriptProxyEndpoint> logger)
+        : base(jobClients, logger)
     {
     }
 

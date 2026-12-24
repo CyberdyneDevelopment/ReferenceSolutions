@@ -22,7 +22,7 @@ public sealed class FileSystemWriteCommand : FileSystemRecordCommand
         IDataContainer container,
         IReadOnlyList<IReadOnlyDictionary<string, object?>> rows,
         IReadOnlyList<string>? returnColumns = null)
-        : base(relativePath, container)
+        : base("Write", relativePath, container)
     {
         Rows = rows;
         ReturnColumns = returnColumns;

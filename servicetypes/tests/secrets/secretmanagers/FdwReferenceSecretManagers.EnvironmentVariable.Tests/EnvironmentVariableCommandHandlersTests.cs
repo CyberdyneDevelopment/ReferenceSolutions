@@ -55,7 +55,7 @@ public class EnvironmentVariableCommandHandlersTests
         var command = new GetSecretManagerCommand(null, "SOME_KEY");
 
         // Act
-        var result = handler.Validate(command);
+        var result = handler.Validate(command, NullLogger.Instance);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
@@ -70,7 +70,7 @@ public class EnvironmentVariableCommandHandlersTests
         var handler = new EnvironmentVariableGetSecretHandler();
 
         // Act
-        var result = handler.Validate(null!);
+        var result = handler.Validate(null!, NullLogger.Instance);
 
         // Assert
         result.IsSuccess.ShouldBeFalse();
@@ -86,7 +86,7 @@ public class EnvironmentVariableCommandHandlersTests
         var command = ListSecretsManagerCommand.All(null);
 
         // Act
-        var result = handler.Validate(command);
+        var result = handler.Validate(command, NullLogger.Instance);
 
         // Assert
         result.IsSuccess.ShouldBeFalse();

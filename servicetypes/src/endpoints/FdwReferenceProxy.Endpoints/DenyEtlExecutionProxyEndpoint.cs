@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
 using Fdw.Web.RestEndpoints.ErrorMapping;
-using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -20,15 +20,15 @@ namespace FdwReferenceProxy.Endpoints;
 [ExcludeFromCodeCoverage]
 public sealed class DenyEtlExecutionProxyEndpoint : EndpointWithoutRequest
 {
-    private readonly IHttpClientFactory _factory;
+    private readonly IPipelineJobClientProvider _jobClients;
     private readonly ILogger<DenyEtlExecutionProxyEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="DenyEtlExecutionProxyEndpoint"/> class.</summary>
-    /// <param name="factory">Supplies the named client that reaches the ETL server.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger.</param>
-    public DenyEtlExecutionProxyEndpoint(IHttpClientFactory factory, ILogger<DenyEtlExecutionProxyEndpoint> logger)
+    public DenyEtlExecutionProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<DenyEtlExecutionProxyEndpoint> logger)
     {
-        _factory = factory;
+        _jobClients = jobClients;
         _logger = logger;
     }
 
@@ -51,12 +51,10 @@ public sealed class DenyEtlExecutionProxyEndpoint : EndpointWithoutRequest
         // Why "!": the route template is "/etl/executions/{id}/deny", so a request that reaches this handler always carries the segment.
         var id = Route<string>("id")!;
         var relayed = await EtlForwarder.Forward(
-            HttpContext, _factory, _logger, System.Net.Http.HttpMethod.Post, $"executions/{System.Uri.EscapeDataString(id)}/deny", ct).ConfigureAwait(false);
-        if (relayed)
+            HttpContext, _jobClients, _logger, System.Net.Http.HttpMethod.Post, $"executions/{System.Uri.EscapeDataString(id)}/deny", FdwReferenceProxyAnswerLog.DenyEtlExecutionProxyFailedToProxyRequestTo, ct).ConfigureAwait(false);
+        if (!relayed.IsSuccess)
         {
-            return;
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(relayed, HttpContext)).ConfigureAwait(false);
         }
-
-        await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceProxyAnswerLog.DenyEtlExecutionProxyFailedToProxyRequestTo(_logger)), HttpContext)).ConfigureAwait(false);
     }
 }

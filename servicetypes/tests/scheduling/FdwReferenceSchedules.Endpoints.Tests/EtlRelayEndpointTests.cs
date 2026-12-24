@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using FastEndpoints;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 using FdwReferenceProxy.Endpoints;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -25,13 +26,7 @@ public sealed class EtlRelayEndpointTests
         }
     }
 
-    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name)
-            => new(handler, disposeHandler: false) { BaseAddress = new Uri("http://etl.test/api/v1/") };
-    }
-
-    private static readonly IHttpClientFactory NoCalls = new Factory(new Handler(_ => throw new InvalidOperationException("A route table test makes no call.")));
+    private static readonly IPipelineJobClientProvider NoCalls = new StatedJobClients(new Handler(_ => throw new InvalidOperationException("A route table test makes no call.")));
 
     private static readonly (EtlRelayEndpointBase Endpoint, Http Verb, string Route, string Policy, string Upstream)[] Declared =
     [
@@ -128,9 +123,9 @@ public sealed class EtlRelayEndpointTests
         context.Response.Body = new MemoryStream();
 
         var relayed = await EtlForwarder.Forward(
-            context, new Factory(handler), NullLogger.Instance, cancel.Method, cancel.UpstreamFor(_ => "7c1f"), TestContext.Current.CancellationToken);
+            context, new StatedJobClients(handler), NullLogger.Instance, cancel.Method, cancel.UpstreamFor(_ => "7c1f"), FdwReferenceProxyAnswerLog.EtlRelayFailedToProxyRequestTo, TestContext.Current.CancellationToken);
 
-        relayed.ShouldBeTrue();
+        relayed.IsSuccess.ShouldBeTrue();
         handler.Seen.ShouldNotBeNull();
         handler.Seen.Method.ShouldBe(HttpMethod.Post);
         handler.Seen.RequestUri.ShouldNotBeNull();

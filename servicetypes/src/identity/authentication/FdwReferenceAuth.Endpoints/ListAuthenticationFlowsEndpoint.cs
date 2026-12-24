@@ -1,5 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using Fdw.Services.Authentication.Abstractions.Steps;
+using Fdw.Services.Authentication.Flow;
 using Fdw.Services.Authentication.Endpoints;
 using Microsoft.Extensions.Logging;
 
@@ -12,8 +12,8 @@ namespace FdwReferenceAuth.Endpoints;
 public class ListAuthenticationFlowsEndpoint : ListAuthenticationFlowsEndpointBase
 {
     /// <inheritdoc />
-    public ListAuthenticationFlowsEndpoint(IAuthenticationFlowAdministration administration, ILogger<ListAuthenticationFlowsEndpoint> logger)
-        : base(logger, administration)
+    public ListAuthenticationFlowsEndpoint(IAuthenticationFlowSearch flows, ILogger<ListAuthenticationFlowsEndpoint> logger)
+        : base(logger, flows)
     {
     }
 

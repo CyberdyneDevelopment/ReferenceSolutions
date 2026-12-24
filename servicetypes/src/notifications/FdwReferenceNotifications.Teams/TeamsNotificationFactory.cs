@@ -6,6 +6,7 @@ using Fdw.Configuration;
 using Fdw.Messages;
 using Fdw.Results;
 using Fdw.Services.Notifications.Abstractions;
+using Fdw.Services.Outbound;
 using Microsoft.Extensions.Logging;
 using FdwReferenceNotifications.Teams.Logging;
 
@@ -17,16 +18,19 @@ public sealed class TeamsNotificationFactory : ITeamsNotificationFactory
     private readonly ILogger<TeamsNotificationFactory> _logger;
     private readonly ILoggerFactory _loggerFactory;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IOutboundAddressPolicy _outboundAddresses;
 
     /// <summary>Initializes a new instance of the <see cref="TeamsNotificationFactory"/> class.</summary>
     public TeamsNotificationFactory(
         ILogger<TeamsNotificationFactory> logger,
         ILoggerFactory loggerFactory,
-        IHttpClientFactory httpClientFactory)
+        IHttpClientFactory httpClientFactory,
+        IOutboundAddressPolicy outboundAddresses)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
+        _outboundAddresses = outboundAddresses ?? throw new ArgumentNullException(nameof(outboundAddresses));
     }
 
     /// <inheritdoc/>
@@ -119,7 +123,8 @@ public sealed class TeamsNotificationFactory : ITeamsNotificationFactory
             var service = new TeamsNotificationService(
                 _loggerFactory.CreateLogger<TeamsNotificationService>(),
                 _httpClientFactory,
-                configuration);
+                configuration,
+                _outboundAddresses);
 
             TeamsNotificationFactoryLogger.NotificationCreated(_logger, configuration.Name);
             return GenericResult<INotificationService>.Success(service);

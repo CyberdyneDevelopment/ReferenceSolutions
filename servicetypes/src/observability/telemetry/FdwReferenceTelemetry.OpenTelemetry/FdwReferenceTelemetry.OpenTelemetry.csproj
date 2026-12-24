@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
-    <Description>Email notification service — the aggregation over FDW's Notifications machinery, plus its service type registration.</Description>
+    <Description>OpenTelemetry telemetry pipeline — the aggregation over FDW's Telemetry machinery, plus its service type registration.</Description>
   </PropertyGroup>
 
   <!-- Why: the AGGREGATION lives here; the components it composes stay in FDW. Reference
@@ -33,7 +33,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="MailKit" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 

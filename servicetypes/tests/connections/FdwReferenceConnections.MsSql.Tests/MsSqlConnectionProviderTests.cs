@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Fdw.Messages;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.SecretManagers;
 using Fdw.Services.SecretManagers.Abstractions;
@@ -59,14 +60,13 @@ public sealed class MsSqlConnectionProviderTests
     }
 
     private MsSqlConnectionProvider NewProvider(ISecretManagerProvider secretManagerProvider)
-        => new(_factoryMock.Object, secretManagerProvider, _providerLogger.Object);
+        => new(_factoryMock.Object, secretManagerProvider, new AuthenticationContextAccessor(), _providerLogger.Object);
 
     [Theory]
     [InlineData("SqlAuth")]
-    [InlineData("WindowsAuth")]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public async Task CreateRefusesAConnectionWithNoAdditionalPropertiesNamingItInsteadOfReadingAnEmptyDictionary(string authenticationType)
+    public async Task CreateRefusesAConnectionWhoseMethodReadsValuesAndWhoseAdditionalPropertiesAreNullNamingItInsteadOfReadingAnEmptyDictionary(string authenticationType)
     {
         // FDW-3454: the provider read a missing dictionary as an empty one.
         var configuration = new MsSqlConnectionConfiguration
@@ -86,9 +86,40 @@ public sealed class MsSqlConnectionProviderTests
         var result = await NewProvider(Mock.Of<ISecretManagerProvider>()).Create(configuration, TestContext.Current.CancellationToken);
 
         result.IsFailure.ShouldBeTrue();
-        result.Messages[^1].Code.ShouldEndWith("-21101");
+        result.Messages[^1].Code.ShouldNotBeNull().ShouldEndWith("-21101");
         result.CurrentMessage.ShouldNotBeNull().ShouldContain("Orders");
         _factoryMock.Verify(f => f.Create(It.IsAny<MsSqlConnectionConfiguration>(), It.IsAny<string?>()), Times.Never);
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task CreateAcceptsAWindowsAuthConnectionThatStatesNoAdditionalPropertiesBecauseItsMethodReadsNone()
+    {
+        // FDW-6360: a bootstrap connection declares only what its method uses. WindowsAuth reads no value, so null is not an absence that matters.
+        var configuration = new MsSqlConnectionConfiguration
+        {
+            Name = "Platform", Server = "localhost", Database = "TestDb", AuthenticationType = "WindowsAuth", AdditionalProperties = null!,
+        };
+        _factoryMock
+            .Setup(f => f.Create(It.IsAny<MsSqlConnectionConfiguration>(), (string?)null))
+            .Returns(GenericResult<IGenericConnection>.Success(Mock.Of<IGenericConnection>()));
+
+        var result = await NewProvider(Mock.Of<ISecretManagerProvider>()).Create(configuration, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        _factoryMock.Verify(f => f.Create(It.IsAny<MsSqlConnectionConfiguration>(), (string?)null), Times.Once);
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public void TheKindBuildsItsOwnProviderFromItsFactoryAndTheSecretManagersItIsHanded()
+    {
+        var built = new MsSqlConnectionType().ImplementationProvider(_factoryMock.Object, Mock.Of<ISecretManagerProvider>(), null);
+
+        built.IsSuccess.ShouldBeTrue(built.CurrentMessage);
+        built.Value.ShouldBeOfType<MsSqlConnectionProvider>();
     }
 
     [Fact]

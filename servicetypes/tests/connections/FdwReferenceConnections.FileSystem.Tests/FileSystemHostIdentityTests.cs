@@ -1,4 +1,5 @@
 using FdwReferenceConnections.FileSystem.Registration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.FileSystem.Tests;
 
@@ -13,7 +14,7 @@ public class FileSystemHostIdentityTests
     [Trait("Category", "Security")]
     public void EveryFileSystemConnectionActsAsTheHost()
     {
-        var answer = new FileSystemConnectionType().UsesHostIdentity(new FileSystemConnectionConfiguration { Name = "LocalFs" });
+        var answer = new FileSystemConnectionType().UsesHostIdentity(new FileSystemConnectionConfiguration { Name = "LocalFs" }, NullLogger.Instance);
 
         answer.IsSuccess.ShouldBeTrue();
         answer.Value.ShouldBeTrue();

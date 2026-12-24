@@ -1,0 +1,379 @@
+{
+  "ConfigurationSchema": {
+    "Connections": [
+      {
+        "Name": "PlatformConfiguration",
+        "Implementation": "FileSystem",
+        "Configuration": {
+          "Root": "setting-store"
+        }
+      }
+    ],
+    "SecretManagers": [],
+    "DataStores": [
+      {
+        "Name": "PlatformConfiguration",
+        "Implementation": "FileSystem",
+        "Paths": [
+          {
+            "Name": "settings",
+            "PathType": "DatabasePath",
+            "Containers": [
+              {
+                "Name": "ServerSetting",
+                "TypeId": "File",
+                "Format": "Json",
+                "ContinueOnError": false,
+                "PropertyNameCaseInsensitive": true,
+                "FlattenNestedObjects": false,
+                "SkipValidation": false,
+                "Keys": [
+                  {
+                    "Id": "E1AA5EED-E0E9-B182-50D2-838E6F176B6A",
+                    "Name": "PK_ServerSetting",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "F2156329-23DE-DFA0-F7E2-B90D6BA056A0",
+                    "Name": "PK_ServerSetting_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ],
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Domain",
+                    "Ordinal": 3,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Implementation",
+                    "Ordinal": 4,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 5,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 6,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 7,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 9,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 10,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 11,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 12,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 13,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 14,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  }
+                ]
+              },
+              {
+                "Name": "ServerSettingConfiguration",
+                "TypeId": "File",
+                "Format": "Json",
+                "ContinueOnError": false,
+                "PropertyNameCaseInsensitive": true,
+                "FlattenNestedObjects": false,
+                "SkipValidation": false,
+                "Keys": [
+                  {
+                    "Id": "4D8BE95B-29C8-96CE-2143-4F8C19CAC767",
+                    "Name": "PK_ServerSettingConfiguration",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "C69775D7-7A4E-0660-3F8C-EF6737DA5691",
+                    "Name": "FK_ServerSettingConfiguration_ServerSetting",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "E1AA5EED-E0E9-B182-50D2-838E6F176B6A",
+                    "KeyFields": [
+                      {
+                        "Name": "ServerSettingRowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ],
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "ServerSettingRowId",
+                    "Ordinal": 2,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "SettingValue",
+                    "Ordinal": 3,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "DataType",
+                    "Ordinal": 4,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MinValue",
+                    "Ordinal": 5,
+                    "DataType": "varchar",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MaxValue",
+                    "Ordinal": 6,
+                    "DataType": "varchar",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsActive",
+                    "Ordinal": 7,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsLocked",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 9,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 10,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 11,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 12,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 13,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 14,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 16,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 17,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 18,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 19,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

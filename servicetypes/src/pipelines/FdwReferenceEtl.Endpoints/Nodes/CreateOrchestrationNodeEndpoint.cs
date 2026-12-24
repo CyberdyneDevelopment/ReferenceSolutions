@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
+using Fdw.Claims.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Etl.Projects.Abstractions.Configuration;
 using Fdw.Services.Etl.Projects.Writers;
@@ -32,7 +33,9 @@ public sealed class CreateOrchestrationNodeRequest
     public string? NodeType { get; set; }
 
     /// <summary>Gets or sets the optional parent's durable logical Id. The physical RowId is DB-managed
-    /// and invisible to the application, so the parent is addressed by its durable Id only.</summary>
+    /// and invisible to the application, so the parent is addressed by its durable Id only. A parent the request states is the target a caller's
+    /// tenant details must reach, through the tenant that holds it (FDW-9808); a root node states none, so there is nothing to check.</summary>
+    [AuthorizationTarget("tenant", Kind = "orchestration_node", Optional = true)]
     public Guid? ParentId { get; set; }
 
     /// <summary>Gets or sets the optional description.</summary>

@@ -24,9 +24,11 @@ namespace FdwReferenceDataStores.Endpoints;
 [ExcludeFromCodeCoverage]
 public class AddDataStorePathEndpoint : Endpoint<AddDataStorePathRequest, DataStorePathResponse>
 {
-    // Why: IDataStoreConfigurationProvider carries GetWithChildren which loads the full path list,
-    // enabling the duplicate-path-name guard without a separate query.
+    // Why: the store is found for a write through PermittedDataStore, which reads it with its paths and asks the tenant gate.
     private readonly IDataStoreConfigurationProvider _dataStoreProvider;
+
+    // Why: a store that exists is changed only through the checked writes, which decide each path it touches at its owner's scope or the store's (FDW-6968).
+    private readonly IDataStoreWrites _writes;
 
     private readonly ILogger<AddDataStorePathEndpoint> _logger;
 
@@ -35,9 +37,11 @@ public class AddDataStorePathEndpoint : Endpoint<AddDataStorePathRequest, DataSt
     /// </summary>
     public AddDataStorePathEndpoint(
         IDataStoreConfigurationProvider dataStoreProvider,
+        IDataStoreWrites writes,
         ILogger<AddDataStorePathEndpoint> logger)
     {
         _dataStoreProvider = dataStoreProvider;
+        _writes = writes;
         _logger = logger ?? NullLogger<AddDataStorePathEndpoint>.Instance;
     }
 
@@ -59,9 +63,9 @@ public class AddDataStorePathEndpoint : Endpoint<AddDataStorePathRequest, DataSt
     {
         DataStoreLog.AddingPath(_logger, req.PathName, req.Name);
 
-        // Why: Get now cascades the full Paths hierarchy (single source — no GetWithChildren verb),
-        // so the duplicate-name guard below has the existing path list without a separate query.
-        var storeResult = await _dataStoreProvider.Get(req.Name, ct).ConfigureAwait(false);
+        // Why: the read cascades the full Paths hierarchy, so the duplicate-name guard below has the existing path list without a separate query; the caller's
+        // tenant is asked as the store is found, before anything is said about its paths (FDW-5598).
+        var storeResult = await PermittedDataStore.Find(_dataStoreProvider, req.Name, ct).ConfigureAwait(false);
         if (storeResult.IsFailure)
         {
             await Send.ResultAsync(ResultHttpStatusMapper.Answer(storeResult, HttpContext)).ConfigureAwait(false);
@@ -104,7 +108,7 @@ public class AddDataStorePathEndpoint : Endpoint<AddDataStorePathRequest, DataSt
         store.Paths.Add(path);
 
         // One save for the whole aggregate: the implementation provider cascades its children.
-        var saveResult = await _dataStoreProvider.UpdateStore(store, ct).ConfigureAwait(false);
+        var saveResult = await _writes.UpdateStore(store, ct).ConfigureAwait(false);
         if (!saveResult.IsSuccess)
         {
             // Why: a store of another tenant that the cross-tenant change setting forbids changing is a 403 whose reason is the client text of its message, which names the setting (FDW-4459), not a fault and not the log line.

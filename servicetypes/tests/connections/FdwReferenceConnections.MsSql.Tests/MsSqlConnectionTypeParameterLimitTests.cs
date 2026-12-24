@@ -33,10 +33,10 @@ public sealed class MsSqlConnectionTypeParameterLimitTests
             NullLogger<MsSqlConnectionFactory>.Instance,
             NullLogger<MsSqlConnection>.Instance,
             new Mock<ISecretManagerProvider>().Object,
-            authenticationContextAccessor: null,
-            settings: null)
+            authenticationContextAccessor: null)
         {
             DefaultMaxParametersBeforeTempTable = declaredDefault,
+            DefaultProbeTimeoutSeconds = 5, DefaultSessionContextApplyTimeoutSeconds = 5, DefaultBulkCopyBatchSize = 1000, DefaultBulkCopyTimeoutSeconds = 300, DefaultBulkCopyTableLock = false,
         };
 
     [Fact]

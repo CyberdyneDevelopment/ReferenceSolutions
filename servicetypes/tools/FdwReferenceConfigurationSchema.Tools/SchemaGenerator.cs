@@ -18,10 +18,12 @@ namespace FdwReferenceConfigurationSchema.Tools;
 /// FDW's DefaultConfigurationProvider read path):
 /// <list type="bullet">
 /// <item>Physical key "PK_&lt;table&gt;" on the PK column (RowId).</item>
-/// <item>Logical key on Id (no ReferencedContainerName) when an Id column exists.</item>
+/// <item>Logical key on Id (no ReferencedKeyId) when an Id column exists.</item>
 /// <item>Foreign key only when FkColumn == RefTable + "RowId" (a structural parent; excludes
 /// incidental refs like AssociatedDataStoreRowId and the cross-cutting TenantRowId /
-/// VisibilityGroupRowId).</item>
+/// VisibilityGroupRowId), and only when the referenced table's primary key is itself generated:
+/// the key holds that key's id (<see cref="SchemaKey.IdOf"/>) and no table name.</item>
+/// <item>Every key states its id, <see cref="SchemaKey.IdOf"/> of its schema, table and name.</item>
 /// <item>IsSystemProvided = is_identity OR is_computed OR has-default.</item>
 /// <item>Field Name is the real column name from sys.columns, never hardcoded — a renamed column
 /// (e.g. ServiceOptionType to Implementation) is picked up automatically.</item>
@@ -96,7 +98,6 @@ public static class SchemaGenerator
                 IsNullable = column.IsNullable,
                 IsSystemProvided = column.IsSystem,
                 HasDefault = column.IsSystem,
-                Visible = true,
             });
         }
 
@@ -109,13 +110,14 @@ public static class SchemaGenerator
                 keyFields.Add(new SchemaKeyField { Name = pkColumn, Ordinal = 0 });
             }
 
-            keys.Add(new SchemaKey { Name = $"PK_{table}", TypeId = "Physical", KeyFields = keyFields });
+            keys.Add(new SchemaKey { Id = SchemaKey.IdOf(tableKey.Schema, table, $"PK_{table}"), Name = $"PK_{table}", TypeId = "Physical", KeyFields = keyFields });
         }
 
         if (fieldNames.Contains("Id"))
         {
             keys.Add(new SchemaKey
             {
+                Id = SchemaKey.IdOf(tableKey.Schema, table, $"LK_{table}_Id"),
                 Name = $"LK_{table}_Id",
                 TypeId = "Logical",
                 KeyFields = [new SchemaKeyField { Name = "Id", Ordinal = 0 }],
@@ -136,18 +138,23 @@ public static class SchemaGenerator
                     continue;
                 }
 
+                if (!primaryKeysByTable.ContainsKey(new TableKey(fk.ReferencedSchema, fk.ReferencedTable)))
+                {
+                    continue;
+                }
+
                 keys.Add(new SchemaKey
                 {
+                    Id = SchemaKey.IdOf(tableKey.Schema, table, $"FK_{table}_{fk.ReferencedTable}"),
                     Name = $"FK_{table}_{fk.ReferencedTable}",
                     TypeId = "Foreign",
-                    ReferencedContainerName = fk.ReferencedTable,
-                    ReferencedKeyName = $"PK_{fk.ReferencedTable}",
+                    ReferencedKeyId = SchemaKey.IdOf(fk.ReferencedSchema, fk.ReferencedTable, $"PK_{fk.ReferencedTable}"),
                     KeyFields = [new SchemaKeyField { Name = fk.ForeignKeyColumn, Ordinal = 0 }],
                 });
             }
         }
 
-        return new SchemaContainer { Name = table, ContainerType = "Table", Format = "Table", Fields = fields, Keys = keys };
+        return new SchemaContainer { Name = table, TypeId = "Table", Format = "Table", Fields = fields, Keys = keys };
     }
 
     private static async Task<Dictionary<TableKey, List<ColumnRow>>> ReadColumns(SqlConnection connection, CancellationToken cancellationToken)
@@ -221,13 +228,14 @@ public static class SchemaGenerator
     private static async Task<Dictionary<TableKey, List<ForeignKeyRow>>> ReadForeignKeys(SqlConnection connection, CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT ps.name AS sch, pt.name AS tbl, pc.name AS fkcol, rt.name AS reftbl, rc.name AS refcol
+            SELECT ps.name AS sch, pt.name AS tbl, pc.name AS fkcol, rs.name AS refsch, rt.name AS reftbl, rc.name AS refcol
             FROM sys.foreign_keys fk
             JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
             JOIN sys.tables pt ON pt.object_id = fk.parent_object_id
             JOIN sys.schemas ps ON ps.schema_id = pt.schema_id
             JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id AND pc.column_id = fkc.parent_column_id
             JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id
+            JOIN sys.schemas rs ON rs.schema_id = rt.schema_id
             JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id
             WHERE ps.name IN ({0})
             ORDER BY ps.name, pt.name;
@@ -245,7 +253,7 @@ public static class SchemaGenerator
                 result[key] = list;
             }
 
-            list.Add(new ForeignKeyRow(reader.GetString(2), reader.GetString(3)));
+            list.Add(new ForeignKeyRow(reader.GetString(2), reader.GetString(3), reader.GetString(4)));
         }
 
         return result;
@@ -266,5 +274,5 @@ public static class SchemaGenerator
 
     private sealed record ColumnRow(string Name, int Ordinal, string SqlType, bool IsNullable, bool IsSystem);
 
-    private sealed record ForeignKeyRow(string ForeignKeyColumn, string ReferencedTable);
+    private sealed record ForeignKeyRow(string ForeignKeyColumn, string ReferencedSchema, string ReferencedTable);
 }

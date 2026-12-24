@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Services.Authorization;
+using Fdw.Services.Authorization.Configuration;
 using Fdw.Services.Authorization.Endpoints;
 using Fdw.Web.RestEndpoints.Query;
 using Microsoft.Extensions.Logging;
@@ -28,7 +29,9 @@ public class QueryRolesEndpoint : QueryRolesEndpointBase
         new("id", "Id", typeof(Guid)),
         new("name", "Name", typeof(string)),
         new("displayName", "DisplayName", typeof(string)),
-        new("description", "Description", typeof(string)),
+        // Filled, not a column: a role's description is kept in the descriptions table in the caller's language (FDW-6208); asked for, it is the text the role provider filled for the
+        // page; a filter on it is answered over the descriptions table in the same query (FDW-8148); a sort on it is refused (FDW-6273).
+        QueryableField.Description<RoleDomainConfiguration>("description", nameof(RoleDomainConfiguration.Description), role => role.Description),
         new("isTenantScoped", "IsTenantScoped", typeof(bool)),
         new("createdAt", "CreatedAt", typeof(DateTimeOffset)),
     ];

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Data;
 using Fdw.Services.Data.Endpoints;
 using Microsoft.Extensions.Logging;
@@ -18,8 +19,9 @@ public class AddDataStoreContainerEndpoint : AddDataStoreContainerEndpointBase
     /// <summary>
     /// Initializes a new instance of the <see cref="AddDataStoreContainerEndpoint"/> class.
     /// </summary>
-    public AddDataStoreContainerEndpoint(IDataStoreConfigurationProvider dataStoreProvider, ILogger<AddDataStoreContainerEndpoint> logger)
-        : base(logger, dataStoreProvider) {
+    public AddDataStoreContainerEndpoint(
+        IDataStoreConfigurationProvider dataStoreProvider, IConnectionConfigurationProvider connectionProvider, ILogger<AddDataStoreContainerEndpoint> logger)
+        : base(logger, dataStoreProvider, connectionProvider) {
         _logger = logger ?? NullLogger<AddDataStoreContainerEndpoint>.Instance;
     }
 

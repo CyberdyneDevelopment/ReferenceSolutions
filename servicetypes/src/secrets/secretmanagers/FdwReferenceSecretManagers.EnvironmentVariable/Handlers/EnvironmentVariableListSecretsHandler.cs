@@ -42,6 +42,7 @@ public sealed class EnvironmentVariableListSecretsHandler
         {
             return Task.FromResult(GenericResult<IReadOnlyList<ISecretMetadata>>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(EnvironmentVariableExecutionContext))));
         }
 

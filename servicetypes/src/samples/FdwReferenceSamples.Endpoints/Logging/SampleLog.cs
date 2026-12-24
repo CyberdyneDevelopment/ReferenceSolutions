@@ -10,6 +10,7 @@ namespace FdwReferenceSamples.Endpoints.Logging;
 /// EventId range: 10400-10449
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class SampleLog
 {
     // Why Debug: this fires on every authenticated request to the demonstration endpoint; it is a

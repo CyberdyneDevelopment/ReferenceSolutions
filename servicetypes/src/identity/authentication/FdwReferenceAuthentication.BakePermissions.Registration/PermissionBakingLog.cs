@@ -7,7 +7,7 @@ namespace FdwReferenceAuthentication.BakePermissions.Registration;
 /// <summary>
 /// MessageLogging for baking a principal's permissions into a token.
 /// </summary>
-/// <remarks>EventId range: 91244–91249, 91251, 91293.</remarks>
+/// <remarks>EventIds: 61136, 91244–91249, 91251, 91293, 91294.</remarks>
 [MessageLoggingTypeCode("AUTHENTICATION")]
 internal static partial class PermissionBakingLog
 {
@@ -90,4 +90,20 @@ internal static partial class PermissionBakingLog
     [MessageLogging(EventId = 91293, Level = LogLevel.Information,
         Message = "Principal {principalId} acts in department {organizationId}; the token carries the orgId claim")]
     internal static partial IGenericMessage ActsInDepartment(ILogger logger, Guid principalId, Guid organizationId);
+
+    /// <summary>The person signing in was not found, so whom they serve is unknown and no token is issued (FDW-8366).</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="principalId">Who was signing in.</param>
+    /// <returns>The structured failure.</returns>
+    [MessageLogging(EventId = 91294, Level = LogLevel.Error,
+        Message = "Principal {principalId} was not found when their audience was read; a token cannot be issued without knowing which tenant they serve")]
+    internal static partial IGenericMessage PersonMissing(ILogger logger, Guid principalId);
+
+    /// <summary>A host takes this step and nothing registered the users domain's provider, so it does not start (FDW-8366).</summary>
+    /// <param name="logger">The logger.</param>
+    /// <returns>The structured failure.</returns>
+    [MessageLogging(EventId = 61136, Level = LogLevel.Critical,
+        Message = "The BakePermissions step is registered but nothing registered IUserConfigurationProvider, which it reads each person's audience with; register the users domain (Fdw.Services.Users, UserServiceTypes), or skip the step; the host does not start",
+        ClientMessage = "Sign-ins need the users domain to be registered, and it is not")]
+    internal static partial IGenericMessage UsersProviderNotRegistered(ILogger logger);
 }

@@ -19,14 +19,22 @@ public sealed class FileSystemConnectionFactory : ServiceFactoryBase<IGenericCon
 {
     private readonly ILogger<FileSystemConnectionFactory> _logger;
     private readonly ILogger<FileSystemConnection> _connectionLogger;
+    private readonly Fdw.Data.Abstractions.IInMemoryJoinPolicy? _joinPolicy;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileSystemConnectionFactory"/> class.
     /// </summary>
+    /// <remarks>
+    /// The join policy is optional because a host resolves this factory while it starts, to build the connection its server configuration is read
+    /// through, before any service type has registered the policy (FDW-8053). A connection built without one refuses a join whose key texts differ
+    /// only in case; every other query runs.
+    /// </remarks>
     public FileSystemConnectionFactory(
         ILogger<FileSystemConnectionFactory> logger,
-        ILogger<FileSystemConnection> connectionLogger)
+        ILogger<FileSystemConnection> connectionLogger,
+        Fdw.Data.Abstractions.IInMemoryJoinPolicy? joinPolicy = null)
     {
+        _joinPolicy = joinPolicy;
         _logger = logger ?? NullLogger<FileSystemConnectionFactory>.Instance;
         _connectionLogger = connectionLogger ?? NullLogger<FileSystemConnection>.Instance;
     }
@@ -77,7 +85,7 @@ public sealed class FileSystemConnectionFactory : ServiceFactoryBase<IGenericCon
                     $"Root directory does not exist: {canonicalRoot}"));
 
         return GenericResult<IGenericConnection>.Success(
-            new FileSystemConnection(configuration, _connectionLogger));
+            new FileSystemConnection(configuration, _connectionLogger, _joinPolicy));
     }
 
 }

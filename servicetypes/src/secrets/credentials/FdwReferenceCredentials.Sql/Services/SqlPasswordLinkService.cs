@@ -126,7 +126,11 @@ public sealed class SqlPasswordLinkService : IPasswordLinkService, IDisposable
             var vaultResult = await _vaultProvider
                 .Get(new DataVaultRequest(null, vaultName), cancellationToken)
                 .ConfigureAwait(false);
-            if (!vaultResult.IsSuccess || vaultResult.Value is not IPasswordLinkVault linkVault)
+            // Why Caused: a failed lookup carries the vault's own code and messages, which pass up under this service's resolve message (FDW-8491).
+            if (!vaultResult.IsSuccess)
+                return GenericResult.Caused(vaultResult, PasswordLinkLog.VaultResolveFailed(_logger, vaultName)).ToNewResult<IPasswordLinkVault>();
+
+            if (vaultResult.Value is not IPasswordLinkVault linkVault)
                 return GenericResult<IPasswordLinkVault>.Failure(PasswordLinkLog.VaultResolveFailed(_logger, vaultName));
 
             _vault = linkVault;
@@ -148,7 +152,12 @@ public sealed class SqlPasswordLinkService : IPasswordLinkService, IDisposable
                 CredentialServiceLog.CredentialServiceNameMissing(_logger));
 
         var headerResult = await _configProvider.Get(name, cancellationToken).ConfigureAwait(false);
-        if (!headerResult.IsSuccess || headerResult.Value is null)
+        // Why Caused: a failed configuration read carries its own code and messages, which pass up under this message (FDW-8538).
+        if (!headerResult.IsSuccess)
+            return GenericResult.Caused(headerResult, CredentialServiceLog.CredentialServiceResolveFailed(_logger, name))
+                .ToNewResult<SqlCredentialServiceConfiguration>();
+
+        if (headerResult.Value is null)
             return GenericResult<SqlCredentialServiceConfiguration>.Failure(
                 CredentialServiceLog.CredentialServiceResolveFailed(_logger, name));
 

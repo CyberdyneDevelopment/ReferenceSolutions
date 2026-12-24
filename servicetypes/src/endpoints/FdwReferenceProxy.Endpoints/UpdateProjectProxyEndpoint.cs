@@ -1,6 +1,6 @@
-using System.Net.Http;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -8,10 +8,10 @@ namespace FdwReferenceProxy.Endpoints;
 public sealed class UpdateProjectProxyEndpoint : EtlRelayEndpointBase
 {
     /// <summary>Initializes a new instance of the <see cref="UpdateProjectProxyEndpoint"/> class.</summary>
-    /// <param name="factory">The HTTP client factory that holds the ETL server's named client.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger.</param>
-    public UpdateProjectProxyEndpoint(IHttpClientFactory factory, ILogger<UpdateProjectProxyEndpoint> logger)
-        : base(factory, logger, new EtlRelay(
+    public UpdateProjectProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<UpdateProjectProxyEndpoint> logger)
+        : base(jobClients, logger, new EtlRelay(
             Http.PATCH, "/etl/projects/{id}", "projects:write", "projects/{id}",
             "Update an ETL project (proxy)",
             "Forwards to the ETL server, which patches fields on an existing project orchestration node.",

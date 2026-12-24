@@ -8,6 +8,7 @@ namespace FdwReferenceEtl.Endpoints.Tests;
 /// A request that says neither a name nor a number, says two that disagree, or names a type that does not exist is refused
 /// with a client error and nothing is stored.
 /// </summary>
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class NodeTypeEndpointTests : NodeEndpointTestBase
 {
     [Fact]

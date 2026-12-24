@@ -75,7 +75,7 @@ public sealed class SampleStepType
 
     /// <inheritdoc />
     public Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, ITenantProvider tenants, CancellationToken cancellationToken = default)
+        AuthenticationContext context, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
     {
         // An option whose Initialize never ran has nothing to work from, and proceeding anyway would
         // hide that the host is missing a registration this step depends on.

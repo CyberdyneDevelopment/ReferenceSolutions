@@ -26,8 +26,8 @@ namespace FdwReferenceConnections.MsSql.DataVault.Registration;
 /// <c>DataVaultTypes</c>.
 /// </summary>
 /// <remarks>
-/// Three-phase registration: bind IOptions from "DataVaults:Default", register the factory (which
-/// resolves its own connection + secret-manager providers) and the typed-body config provider backed
+/// Three-phase registration: bind IOptions from "DataVaults:Default", register the factory, the
+/// implementation provider (which resolves the connection and pepper) and the typed-body config provider backed
 /// by <c>sec.DefaultDataVault</c>, then wire the factory into the domain provider and register the
 /// typed provider with the header provider.
 /// </remarks>
@@ -61,20 +61,21 @@ public sealed class CredentialVaultType
         Registration((builder, loggerFactory) =>
         {
 
-            // Why: the factory resolves its own connection + secret-manager providers, exactly as
-            // MsSqlConnectionFactory takes ISecretManagerProvider as its own constructor dependency. The
-            // connection is a declared one: the vault's store is the host's, never a ConfigurationDb row (FDW-1084).
+            // Why: the implementation provider resolves the connection and pepper, and the factory builds from them,
+            // as MsSqlConnectionProvider and MsSqlConnectionFactory do (FDW-8471). The connection is a declared one:
+            // the vault's store is the host's, never a ConfigurationDb row (FDW-1084).
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(ICredentialVaultFactory),
-                sp => new CredentialVaultFactory(
-                    sp.GetRequiredService<IDeclaredConnectionProvider>(),
-                    sp.GetRequiredService<ISecretManagerProvider>(),
-                    sp.GetRequiredService<IAuthenticationContextAccessor>(),
-                    sp.GetService<ILoggerFactory>()),
+                sp => new CredentialVaultFactory(sp.GetService<ILoggerFactory>()),
                 ServiceLifetime.Singleton));
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(ICredentialVaultProvider),
-                sp => new CredentialVaultProvider(sp.GetRequiredService<ICredentialVaultFactory>()),
+                sp => new CredentialVaultProvider(
+                    sp.GetRequiredService<ICredentialVaultFactory>(),
+                    sp.GetRequiredService<IDeclaredConnectionProvider>(),
+                    sp.GetRequiredService<ISecretManagerProvider>(),
+                    sp.GetRequiredService<IAuthenticationContextAccessor>(),
+                    sp.GetService<ILoggerFactory>()?.CreateLogger<CredentialVaultProvider>()),
                 ServiceLifetime.Singleton));
 
             // The factory takes its own SqlDataVaultConfiguration record; DataVaultProvider hands it the

@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Results;
 using FdwReferenceSecretManagers.HashiCorpVault.Logging;
+using FdwReferenceSecretManagers.HashiCorpVault.Responses;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Fdw.Services.SecretManagers;
@@ -289,23 +290,15 @@ public sealed class VaultApiClient : IDisposable
             if (response.IsSuccessStatusCode)
                 return GenericResult<string>.Success(payload);
 
-            // Why 403 is called out separately: Vault answers "your token is fine but your policy does
-            // not permit this path" with 403, which is a grant problem an operator fixes in Vault —
-            // materially different from a bad credential (400/401) or Vault being down.
-            // Why matched on the numeric status rather than the HttpStatusCode enum: an enum switch
-            // here trips FDW018, which steers dispatch onto TypeCollections. That rule is right about
-            // domain concepts and wrong about HTTP status codes — they are a fixed external protocol
-            // that no consumer extends, so a TypeCollection would add a registration ceremony around
-            // three numbers defined by an RFC.
-            return GenericResult<string>.Failure((int)response.StatusCode switch
-            {
-                // Vault authenticated the caller but its policy forbids this path — a grant problem an
-                // operator fixes in Vault, materially different from a bad credential.
-                403 => VaultLog.PermissionDenied(_logger, context.ConfigurationName, path, DescribeErrors(context, payload)),
-                400 or 401 => VaultLog.AuthenticationRejected(_logger, context.ConfigurationName, context.AuthMethod.Name, DescribeErrors(context, payload)),
-                404 => VaultLog.SecretNotFound(_logger, context.ConfigurationName, path),
-                var other => VaultLog.VaultReturnedError(_logger, context.ConfigurationName, context.Address, other),
-            });
+            // Why each status is looked up rather than switched on: Vault answers "your token is fine but your policy does not permit
+            // this path" with 403, a grant problem an operator fixes in Vault, materially different from a bad credential (400/401) or
+            // Vault being down. A status the collection does not name is reported as Vault returning an error.
+            var statusCode = (int)response.StatusCode;
+            var known = VaultErrorResponses.ByStatus(statusCode);
+            return GenericResult<string>.Failure(
+                ReferenceEquals(known, VaultErrorResponses.NotFound)
+                    ? VaultLog.VaultReturnedError(_logger, context.ConfigurationName, context.Address, statusCode)
+                    : known.Describe(_logger, context, path, known.ReportsErrorDetail ? DescribeErrors(context, payload) : string.Empty));
         }
     }
 

@@ -85,9 +85,11 @@ public sealed partial class SqliteSecretManagerConfiguration : ISecretManagerImp
     /// Gets or sets the command timeout in seconds for SQLite operations, or <see langword="null"/> when the secret manager states none (FDW-3284).
     /// </summary>
     /// <remarks>
-    /// No number is assumed here or in the column. A secret manager that states none takes the instance's setting DefaultCommandTimeoutSeconds,
-    /// and is not built when that is not set either.
+    /// No number is assumed here or in the column. A secret manager that states none takes the default its type declares
+    /// (<c>SqliteSecretManagerType</c>'s DeclaredDefaults), which a host changes with <c>ServiceTypeDefaults.Override</c> before Register (FDW-4904). A create that leaves it out stores
+    /// nothing (<see cref="ResolvedAtUseAttribute"/>), so the default is resolved each time the secret manager is built.
     /// </remarks>
+    [ResolvedAtUse]
     public int? CommandTimeoutSeconds { get; set; }
 
     #endregion

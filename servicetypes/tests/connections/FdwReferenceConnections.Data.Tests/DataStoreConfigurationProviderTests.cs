@@ -90,13 +90,14 @@ public sealed class DataStoreConfigurationProviderTests
 
         var keyContainer = Container("DataContainerKey", ("DataContainerKeyRowId", Container("DataContainerKeyField")));
         var containerContainer = Container("DataContainer",
-            ("DataContainerRowId", Container("DataContainerField")), ("DataContainerRowId", keyContainer));
+            ("DataContainerRowId", Container("DataContainerField")), ("DataContainerRowId", Container("DataContainerPagingSetting")), ("DataContainerRowId", keyContainer));
         var pathContainer = Container("DataPath",
             ("DataPathRowId", containerContainer),
             ("DataPathRowId", Container("DataPathPolicy")),
             ("DataPathRowId", Container("DataPathSegment")),
             ("DataPathRowId", Container("FileTypeHandlerOverride")));
-        var dataStoreContainer = Container("DataStoreConfiguration", ("DataStoreConfigurationRowId", pathContainer));
+        // The implementation row owns a second child, data.DataStoreWorkingPath, joined on DataStoreConfigurationRowId (FDW-6394).
+        var dataStoreContainer = Container("DataStoreConfiguration", ("DataStoreConfigurationRowId", pathContainer), ("DataStoreConfigurationRowId", Container("DataStoreWorkingPath")));
         Container("DataStore", ("DataStoreRowId", dataStoreContainer));
 
         var path = new Mock<IDataNodePath>();
@@ -147,7 +148,6 @@ public sealed class DataStoreConfigurationProviderTests
                     Domain = "DataStore",
                     Implementation = h.Implementation,
                     ConnectionId = h.ConnectionId,
-                    Description = h.Description,
                     ClassificationId = h.ClassificationId,
                     LastDiscoveredAt = h.LastDiscoveredAt,
                     CreatedAt = h.CreatedAt,
@@ -226,7 +226,8 @@ public sealed class DataStoreConfigurationProviderTests
             NullLogger<DataStoreConfigurationProvider>.Instance,
             GatewayProviderFor(mockGateway.Object),
             "PlatformConfiguration", "data", "DataStore", new Fdw.Services.Configuration.UnavailablePlacement(),
-            Moq.Mock.Of<Fdw.Services.Authentication.Abstractions.Security.IAuthenticationContextAccessor>(), Moq.Mock.Of<Fdw.Services.Multitenancy.Abstractions.ICrossTenantChangePolicy>());
+            Moq.Mock.Of<Fdw.Services.Authentication.Abstractions.Security.IAuthenticationContextAccessor>(), Moq.Mock.Of<Fdw.Services.Multitenancy.Abstractions.ICrossTenantChangePolicy>(),
+            DataStoreDescriptionDoubles.Writer(), DataStoreDescriptionDoubles.Reader(), DataStoreDescriptionDoubles.Queries(), DataStoreDescriptionDoubles.Cited(Fdw.Services.Abstractions.CitedStates.Current));
         provider.Register(Implementation, implementationProvider);
 
         return (mockGateway, provider);

@@ -12,6 +12,7 @@ using FdwReferenceSecretManagers.AzureKeyVault.Logging;
 using Fdw.Services.SecretManagers.Commands;
 using Fdw.Services.SecretManagers.Handlers;
 using Fdw.Services.SecretManagers;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceSecretManagers.AzureKeyVault.Handlers;
 
@@ -42,6 +43,7 @@ public sealed class GetCertificateCommandHandler
         {
             return GenericResult<SecretValue>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(AzureKeyVaultExecutionContext)));
         }
 
@@ -64,19 +66,20 @@ public sealed class GetCertificateCommandHandler
                 .DownloadCertificateAsync(certificateName, command.Version, cancellationToken)
                 .ConfigureAwait(false);
 
-            return BuildSecretValue(response.Value, certificateName, command);
+            return BuildSecretValue(response.Value, certificateName, command, akvContext.Logger);
         }
         catch (Exception ex)
         {
             return GenericResult<SecretValue>.Failure(
-                AzureKeyVaultLogger.OperationFailed(akvContext.Logger, "GetCertificate", command.SecretKey, ex.Message));
+                AzureKeyVaultLogger.OperationFailed(akvContext.Logger, "GetCertificate", command.SecretKey, ExceptionText.Of(ex)));
         }
     }
 
     private static IGenericResult<SecretValue> BuildSecretValue(
         X509Certificate2 certificate,
         string certificateName,
-        GetCertificateManagerCommand command)
+        GetCertificateManagerCommand command,
+        ILogger logger)
     {
         var exportFormat = command.IncludePrivateKey
             ? X509ContentType.Pfx
@@ -91,9 +94,10 @@ public sealed class GetCertificateCommandHandler
         {
             return GenericResult<SecretValue>.Failure(
                 SecretManagerResultCodes.ByName("CertificateExportFailed"),
+                logger,
                 ResultDetails.Create()
                     .With("CertificateName", certificateName)
-                    .With("ErrorMessage", ex.Message));
+                    .With("ErrorMessage", ExceptionText.Of(ex)));
         }
 
         var metadata = new Dictionary<string, object>(StringComparer.Ordinal)
@@ -119,12 +123,13 @@ public sealed class GetCertificateCommandHandler
     }
 
     /// <inheritdoc />
-    protected override IGenericResult ValidateTypedCommand(GetCertificateManagerCommand command)
+    protected override IGenericResult ValidateTypedCommand(GetCertificateManagerCommand command, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(command.SecretKey))
         {
             return GenericResult.Failure(
                 SecretManagerResultCodes.ByName("CertificateNameRequired"),
+                logger,
                 ResultDetails.Create().With("Operation", "GetCertificate"));
         }
 

@@ -1,14 +1,12 @@
 using Fdw.Services.Connections.Sql;
 using Fdw.Services;
 using System;
-using System.Globalization;
-using System.Text;
 using Fdw.Configuration;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Data.Sqlite.Logging;
 using Fdw.Services.SecretManagers.Abstractions;
-using Fdw.Services.Settings;
+using Fdw.ServiceTypes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -30,14 +28,17 @@ public sealed class SqliteConnectionFactory : ServiceFactoryBase<IGenericConnect
     /// Null when the factory was built without a connection type: the connections it builds then keep every value a parameter.
     /// </summary>
     public int? DefaultMaxParametersBeforeTempTable { get; init; }
+
+    /// <summary>
+    /// Gets the command timeout, in whole seconds, of a connection that states none: the default declared on the connection type and handed to the
+    /// factory when the type registers it (FDW-4904). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultCommandTimeoutSeconds { get; init; }
     private readonly ILogger<SqliteConnection> _connectionLogger;
     // Why: the factory owns secret resolution, exactly as HttpConnectionFactory owns its
     // IHttpClientFactory — SqliteConnectionType registers what this factory needs. Null only on the
     // provider-less constructor below, and the authentication type decides whether that matters.
     private readonly ISecretManagerProvider? _secretManagerProvider;
-    // Why Lazy: the settings are read through connections, so a factory that took the provider itself would wait on the connection it is
-    // building (FDW-3284). Null in a host that registers no settings and on the provider-less constructor.
-    private readonly Lazy<IEffectiveSettingsProvider>? _settings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SqliteConnectionFactory"/> class that resolves
@@ -46,20 +47,14 @@ public sealed class SqliteConnectionFactory : ServiceFactoryBase<IGenericConnect
     /// <param name="logger">The logger for factory operations.</param>
     /// <param name="connectionLogger">The logger for connection instances.</param>
     /// <param name="secretManagerProvider">The secret-manager provider, resolved by name per connection.</param>
-    /// <param name="settings">
-    /// The host's settings, read for the command timeout of a connection that states none (FDW-3284). Optional: a host that registers no
-    /// settings never builds a connection without a stated timeout.
-    /// </param>
     public SqliteConnectionFactory(
         ILogger<SqliteConnectionFactory> logger,
         ILogger<SqliteConnection> connectionLogger,
-        ISecretManagerProvider secretManagerProvider,
-        Lazy<IEffectiveSettingsProvider>? settings = null)
+        ISecretManagerProvider secretManagerProvider)
     {
         _logger = logger ?? NullLogger<SqliteConnectionFactory>.Instance;
         _connectionLogger = connectionLogger ?? NullLogger<SqliteConnection>.Instance;
         _secretManagerProvider = secretManagerProvider;
-        _settings = settings;
     }
 
     /// <summary>
@@ -75,7 +70,6 @@ public sealed class SqliteConnectionFactory : ServiceFactoryBase<IGenericConnect
         _logger = logger ?? NullLogger<SqliteConnectionFactory>.Instance;
         _connectionLogger = connectionLogger ?? NullLogger<SqliteConnection>.Instance;
         _secretManagerProvider = null;
-        _settings = null;
     }
 
 
@@ -118,12 +112,9 @@ public sealed class SqliteConnectionFactory : ServiceFactoryBase<IGenericConnect
         return Build(configuration, configuration.Name, resolvedSecret, declaredDefault);
     }
 
+    // A configuration of this connection type is read as it is; any other (or none) is no typed configuration, and the caller refuses it.
     private static (SqliteConnectionConfiguration? Typed, string Name) Unwrap(IGenericConfiguration? configuration)
-        => configuration switch
-        {
-            SqliteConnectionConfiguration typed => (typed, typed.Name),
-            _ => (null, string.Empty),
-        };
+        => configuration as SqliteConnectionConfiguration is { } typed ? (typed, typed.Name) : (null, string.Empty);
 
     private static string EffectiveName(SqliteConnectionConfiguration configuration, string connectionName)
         => connectionName.Length > 0 ? connectionName : configuration.Id.ToString();
@@ -141,9 +132,9 @@ public sealed class SqliteConnectionFactory : ServiceFactoryBase<IGenericConnect
             return GenericResult<IGenericConnection>.Failure(
                 SqliteConnectionLog.DataSourceMissing(_logger, effectiveName));
 
-        // Never defaulted (FDW-3284): the command timeout is the connection's own, else the instance's setting DefaultCommandTimeoutSeconds, and
-        // a connection that has neither is refused, naming it and the setting.
-        var commandTimeout = InstanceCommandTimeout.Resolve(configuration.DefaultTimeout, _settings, "connection", effectiveName, _logger);
+        // No number in code (FDW-4904): the command timeout is the connection's own, else the default its connection type declares, which a host
+        // changes at registration. A factory built without its type has none, and a connection that states none is refused, naming it.
+        var commandTimeout = DeclaredSeconds.Effective(configuration.DefaultTimeout, DefaultCommandTimeoutSeconds, "Sqlite", nameof(SqliteConnectionConfiguration.DefaultTimeout), _logger);
         if (commandTimeout.IsFailure)
             return commandTimeout.ToNewResult<IGenericConnection>();
 
@@ -167,26 +158,32 @@ public sealed class SqliteConnectionFactory : ServiceFactoryBase<IGenericConnect
     // internal only so the offline tests can read the string the driver is given.
     internal static string BuildConnectionString(SqliteConnectionConfiguration configuration, int commandTimeoutSeconds, string? password)
     {
-        var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $"Data Source={configuration.DataSource}");
+        // Typed properties of the provider's builder, which quotes each value: the data source and the password are values and nothing else.
+        var builder = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = configuration.DataSource };
 
-        if (!string.Equals(configuration.Mode, "ReadWriteCreate", StringComparison.OrdinalIgnoreCase))
-            sb.Append(CultureInfo.InvariantCulture, $";Mode={configuration.Mode}");
+        // A mode or cache the connection does not state is left to the driver, as it was when the string was written by text; one it states
+        // that is not a name the driver takes is refused.
+        if (!string.IsNullOrEmpty(configuration.Mode) && !string.Equals(configuration.Mode, "ReadWriteCreate", StringComparison.OrdinalIgnoreCase))
+            builder.Mode = Enum.TryParse<Microsoft.Data.Sqlite.SqliteOpenMode>(configuration.Mode, ignoreCase: true, out var mode)
+                ? mode
+                : throw new ArgumentException("The connection's Mode is not a SQLite open mode.", nameof(configuration));
 
-        if (!string.Equals(configuration.Cache, "Default", StringComparison.OrdinalIgnoreCase))
-            sb.Append(CultureInfo.InvariantCulture, $";Cache={configuration.Cache}");
+        if (!string.IsNullOrEmpty(configuration.Cache) && !string.Equals(configuration.Cache, "Default", StringComparison.OrdinalIgnoreCase))
+            builder.Cache = Enum.TryParse<Microsoft.Data.Sqlite.SqliteCacheMode>(configuration.Cache, ignoreCase: true, out var cache)
+                ? cache
+                : throw new ArgumentException("The connection's Cache is not a SQLite cache mode.", nameof(configuration));
 
         if (configuration.ForeignKeys)
-            sb.Append(";Foreign Keys=True");
+            builder.ForeignKeys = true;
 
         // Always written: SqliteCommand takes its timeout from the connection, so the stored value is what a command and a script get,
         // not whatever the driver defaults to (FDW-3279).
-        sb.Append(CultureInfo.InvariantCulture, $";Default Timeout={commandTimeoutSeconds}");
+        builder.DefaultTimeout = commandTimeoutSeconds;
 
         if (!string.IsNullOrEmpty(password))
-            sb.Append(CultureInfo.InvariantCulture, $";Password={password}");
+            builder.Password = password;
 
-        return sb.ToString();
+        return builder.ConnectionString;
     }
 
 }

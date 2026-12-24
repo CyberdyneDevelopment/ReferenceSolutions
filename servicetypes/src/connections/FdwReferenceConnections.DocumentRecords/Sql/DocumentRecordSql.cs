@@ -167,9 +167,9 @@ internal sealed class DocumentRecordSql
     /// <returns>The failure, coded DocumentRecordNotFound.</returns>
     internal IGenericResult<T> NotFound<T>(Guid organizationId, string entity, Guid id)
     {
-        DocumentRecordSqlLog.RecordNotFound(Logger, organizationId, entity, id);
         return GenericResult<T>.Failure(
             DocumentRecordResultCodes.ByName("DocumentRecordNotFound"),
+            Logger,
             ResultDetails.Create(
                 "OrganizationId", organizationId.ToString("D", CultureInfo.InvariantCulture),
                 "Entity", entity,
@@ -184,9 +184,9 @@ internal sealed class DocumentRecordSql
     /// <returns>The failure, coded DocumentRevisionConflict.</returns>
     internal IGenericResult<T> Conflict<T>(Guid organizationId, string current, string expected)
     {
-        DocumentRecordSqlLog.RevisionConflict(Logger, organizationId, current, expected);
         return GenericResult<T>.Failure(
             DocumentRecordResultCodes.ByName("DocumentRevisionConflict"),
+            Logger,
             ResultDetails.Create(
                 "OrganizationId", organizationId.ToString("D", CultureInfo.InvariantCulture),
                 "Current", current,

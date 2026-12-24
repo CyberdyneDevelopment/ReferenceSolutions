@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Fdw.Services.Connections.MsSql.Authentication;
-using Fdw.Services.Connections.PostgreSql.Authentication;
+using FdwReferenceScaffold.Tools.Vocabulary;
 using Spectre.Console;
 
 namespace FdwReferenceScaffold.Tools.Steps;
@@ -13,12 +12,11 @@ namespace FdwReferenceScaffold.Tools.Steps;
 internal static class ConnectionStep
 {
     private static readonly IReadOnlyList<(string Value, string Description)> ConnectionTypes =
-    [
-        ("MsSql", "SQL Server. Asks for server, database, port, login and how the password is supplied."),
-        ("PostgreSql", "PostgreSQL. Same details as SQL Server."),
-        ("Sqlite", "A SQLite file. Asks only for the file path."),
-        ("FileSystem", "Configuration held as files on disk. Asks only for the directory path."),
-    ];
+        ScaffoldConnectionKinds.All()
+            .Where(kind => !ReferenceEquals(kind, ScaffoldConnectionKinds.NotFound))
+            .OrderBy(kind => kind.Order)
+            .Select(kind => (kind.Name, kind.About))
+            .ToList();
 
     public static void Run(WizardAnswers answers)
     {
@@ -81,18 +79,19 @@ internal static class ConnectionStep
     /// table, so a new or changed FDW authentication method is correct here automatically instead
     /// of silently drifting out of sync.
     /// </summary>
-    public static bool RequiresSecret(string connectionType, string authenticationType) => connectionType switch
-    {
-        "MsSql" => MsSqlAuthenticationTypes.All().Any(option => option.Name == authenticationType && option.RequiresSecret),
-        "PostgreSql" => PostgreSqlAuthenticationTypes.All().Any(option => option.Name == authenticationType && option.RequiresSecret),
-        _ => false,
-    };
+    public static bool RequiresSecret(string connectionType, string authenticationType) =>
+        KindOf(connectionType).RequiresSecret(authenticationType);
 
     /// <summary>The real authentication choices for a connection type, read off its FDW TypeCollection.</summary>
-    public static IReadOnlyList<(string Value, string Description)> AuthenticationOptions(string connectionType) => connectionType switch
+    public static IReadOnlyList<(string Value, string Description)> AuthenticationOptions(string connectionType) =>
+        KindOf(connectionType).AuthenticationOptions;
+
+    // The connection type is one the wizard offered; one it did not is a defect of the caller, not a type without authentication.
+    private static IScaffoldConnectionKind KindOf(string connectionType)
     {
-        "MsSql" => MsSqlAuthenticationTypes.All().Select(option => (option.Name, option.Description)).ToList(),
-        "PostgreSql" => PostgreSqlAuthenticationTypes.All().Select(option => (option.Name, option.Description)).ToList(),
-        _ => [],
-    };
+        var kind = ScaffoldConnectionKinds.ByName(connectionType);
+        return ReferenceEquals(kind, ScaffoldConnectionKinds.NotFound)
+            ? throw new System.InvalidOperationException($"'{connectionType}' is not a connection type the wizard offers.")
+            : kind;
+    }
 }

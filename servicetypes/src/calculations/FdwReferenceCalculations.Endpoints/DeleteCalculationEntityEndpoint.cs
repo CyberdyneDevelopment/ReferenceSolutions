@@ -29,7 +29,9 @@ public class DeleteCalculationEntityEndpoint : DeleteCalculationEntityEndpointBa
         CalculationEntityIdRequest request, CancellationToken ct)
     {
         var result = await _service.GetCalculationById(request.Id, ct).ConfigureAwait(false);
-        return GenericResult<bool>.Success(result.IsSuccess);
+
+        // Missing is the answer this asks for; any other failure (a cancel, a store that is down) is passed up with its own code, never answered as not found (FDW-7144).
+        return result.IsFailure && !FailureCategory.IsMissing(result) ? result.ToNewResult<bool>() : GenericResult<bool>.Success(result.IsSuccess);
     }
 
     /// <inheritdoc/>

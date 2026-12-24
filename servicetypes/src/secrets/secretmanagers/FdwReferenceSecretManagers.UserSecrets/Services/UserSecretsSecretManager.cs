@@ -10,6 +10,7 @@ using Fdw.Results;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions.Handlers;
 using FdwReferenceSecretManagers.UserSecrets.Configuration;
+using FdwReferenceSecretManagers.UserSecrets.Flattening;
 using FdwReferenceSecretManagers.UserSecrets.Handlers;
 using FdwReferenceSecretManagers.UserSecrets.Logging;
 using Microsoft.Extensions.Logging;
@@ -221,7 +222,7 @@ public sealed class UserSecretsSecretManager : ISecretManager, IDisposable
                 UserSecretsLogger.UnknownCommandType(_logger, managementCommand.CommandType));
         }
 
-        return handler.Validate(managementCommand);
+        return handler.Validate(managementCommand, _logger);
     }
 
     /// <inheritdoc/>
@@ -339,7 +340,15 @@ public sealed class UserSecretsSecretManager : ISecretManager, IDisposable
             _lastModified = new DateTimeOffset(fileInfo.LastWriteTimeUtc, TimeSpan.Zero);
 
             // Parse JSON and flatten to key-value pairs (supporting nested objects)
-            _secrets = ParseJsonToFlatDictionary(json);
+            var parsed = ParseJsonToFlatDictionary(json, _logger);
+            if (parsed.IsFailure || parsed.Value is not { } flat)
+            {
+                _secrets = _configuration.Optional ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) : null;
+                _isAccessible = _configuration.Optional;
+                return;
+            }
+
+            _secrets = flat;
             _isAccessible = true;
 
             UserSecretsLogger.SecretsLoaded(_logger, _secrets.Count, _secretsFilePath);
@@ -352,62 +361,20 @@ public sealed class UserSecretsSecretManager : ISecretManager, IDisposable
         }
     }
 
-    private static Dictionary<string, string> ParseJsonToFlatDictionary(string json)
+    private static IGenericResult<Dictionary<string, string>> ParseJsonToFlatDictionary(string json, ILogger logger)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         if (string.IsNullOrWhiteSpace(json))
         {
-            return result;
+            return GenericResult<Dictionary<string, string>>.Success(result);
         }
 
         using var document = JsonDocument.Parse(json);
-        FlattenJsonElement(document.RootElement, string.Empty, result);
-
-        return result;
-    }
-
-    private static void FlattenJsonElement(JsonElement element, string prefix, Dictionary<string, string> result)
-    {
-#pragma warning disable FDW018 // External System.Text.Json JsonValueKind enum — cannot convert to TypeCollection
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                foreach (var property in element.EnumerateObject())
-                {
-                    var key = string.IsNullOrEmpty(prefix) ? property.Name : $"{prefix}:{property.Name}";
-                    FlattenJsonElement(property.Value, key, result);
-                }
-                break;
-
-            case JsonValueKind.Array:
-                var index = 0;
-                foreach (var item in element.EnumerateArray())
-                {
-                    var key = $"{prefix}:{index}";
-                    FlattenJsonElement(item, key, result);
-                    index++;
-                }
-                break;
-
-            case JsonValueKind.String:
-                result[prefix] = element.GetString() ?? string.Empty;
-                break;
-
-            case JsonValueKind.Number:
-                result[prefix] = element.GetRawText();
-                break;
-
-            case JsonValueKind.True:
-            case JsonValueKind.False:
-                result[prefix] = element.GetBoolean().ToString().ToLowerInvariant();
-                break;
-
-            case JsonValueKind.Null:
-                // Skip null values
-                break;
-        }
-#pragma warning restore FDW018
+        var flattened = JsonValueFlatteners.FlattenValue(document.RootElement, string.Empty, result, logger);
+        return flattened.IsFailure
+            ? flattened.ToNewResult<Dictionary<string, string>>()
+            : GenericResult<Dictionary<string, string>>.Success(result);
     }
 
     private void SetupFileWatcher()

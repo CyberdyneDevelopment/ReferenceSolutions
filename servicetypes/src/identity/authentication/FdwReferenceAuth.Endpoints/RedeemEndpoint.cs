@@ -68,12 +68,13 @@ public sealed class RedeemEndpoint : Endpoint<RedeemRequest, PasswordLoginRespon
         // A session-delivered flow's code carries a session id (FDW-903). This request comes from the
         // browser app's own origin, so the cookie set here is on the origin every later call goes to;
         // the id itself never reaches the body.
+        // The flow the code names may have been removed, switched off or broken since it issued the code. That is
+        // FlowSelectionStatus's one rule (FDW-910) with the lookup's own coded failure (FDW-6945), never an empty
+        // body; it was a bare 500 under a log line about the session cookie, which was not the reason.
         var flow = await _flows.Get(code.FlowName, ct).ConfigureAwait(false);
         if (flow.IsFailure || flow.Value is null)
         {
-            AuthenticationLog.RedeemSessionNotDelivered(_logger, code.FlowName);
-            await Send.ResponseAsync(new PasswordLoginResponse(), StatusCodes.Status500InternalServerError, ct)
-                .ConfigureAwait(false);
+            await Send.ResultAsync(FlowSelectionStatus.Answer(flow, HttpContext)).ConfigureAwait(false);
             return;
         }
 

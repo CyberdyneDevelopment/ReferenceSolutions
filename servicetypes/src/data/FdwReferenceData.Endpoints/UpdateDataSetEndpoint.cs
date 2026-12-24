@@ -12,8 +12,12 @@ namespace FdwReferenceDataSets.Endpoints;
 public class UpdateDataSetEndpoint : UpdateDataSetEndpointBase
 {
     /// <inheritdoc />
-    public UpdateDataSetEndpoint(IDataSetConfigurationProvider dataSetProvider, ICategoryConfigurationProvider categories, ILogger<UpdateDataSetEndpoint> logger)
-        : base(logger, dataSetProvider, categories) {
+    public UpdateDataSetEndpoint(
+        IDataSetConfigurationProvider dataSetProvider,
+        ICategoryConfigurationProvider categories,
+        IDataStoreConfigurationProvider dataStores,
+        ILogger<UpdateDataSetEndpoint> logger)
+        : base(logger, dataSetProvider, categories, dataStores) {
     }
 
     /// <inheritdoc />

@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\notifications\FdwReferenceNotifications.Console\FdwReferenceNotifications.Console.csproj" />
@@ -40,5 +41,7 @@
     <ProjectReference Include="..\..\..\src\pipelines\FdwReferenceTypeCollections.Endpoints\FdwReferenceTypeCollections.Endpoints.csproj" />
     <ProjectReference Include="..\..\..\src\catalog\FdwReferenceCatalog.Endpoints\FdwReferenceCatalog.Endpoints.csproj" />
     <ProjectReference Include="..\..\..\src\samples\FdwReferenceSamples.Endpoints\FdwReferenceSamples.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\observability\testing\FdwReferenceDataTests.Endpoints\FdwReferenceDataTests.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\apps\FdwReferenceApps.Endpoints\FdwReferenceApps.Endpoints.csproj" />
   </ItemGroup>
 </Project>

@@ -10,6 +10,7 @@ namespace Sample;
 /// event id, no structured fields and nothing to grep for when the same failure shows up in a log
 /// six months later. Pick event ids from a range this domain owns.
 /// </remarks>
+[MessageLoggingTypeCode("FDW")]
 public static partial class SampleAuthenticationLog
 {
     /// <summary>Reports an entry that named no authority.</summary>

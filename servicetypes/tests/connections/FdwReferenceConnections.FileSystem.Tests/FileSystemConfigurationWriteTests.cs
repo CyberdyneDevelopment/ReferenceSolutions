@@ -605,6 +605,95 @@ public sealed class FileSystemConfigurationWriteTests
         File.ReadAllText(Path.Combine(harness.Root, SecretManagerFile)).ShouldBe(before);
     }
 
+    // A staged key set is swept in the database that holds the stage (FDW-4956): a file connection refuses it, and the file is left as it was, never
+    // flagged whole for want of a source set.
+    [Fact]
+    [Trait("Category", "Write")]
+    public async Task SoftDeleteOfAStagedKeySetIsRefused()
+    {
+        using var harness = new GatewayHarness();
+        var id = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000026");
+        harness.Seed(SecretManagerFile, SecretManagerRowJson(1, id, "Alpha", "EnvironmentVariable", isCurrent: true, isDeleted: false));
+        var before = File.ReadAllText(Path.Combine(harness.Root, SecretManagerFile));
+        var sweep = new DeleteCommand
+        {
+            SoftDelete = new SoftDeleteOptions("IsDeleted", SoftDeleteModes.AbsentFromStage)
+            {
+                FlagValue = true,
+                AbsentFromStage = new StagedKeySet(Mock.Of<IStorageContainer>(stage => stage.Name == "SecretManagerStage"), "StageKey", "run/dst", ["Id"], 1),
+            },
+        };
+
+        var result = await harness.Gateway.Execute<int>(sweep, SecretManagerTarget, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.CurrentMessage?.ToString().ShouldContain("staged key set");
+        File.ReadAllText(Path.Combine(harness.Root, SecretManagerFile)).ShouldBe(before);
+    }
+
+    private static readonly DateTimeOffset ModifiedWithOffset = new(2026, 1, 31, 8, 0, 0, TimeSpan.FromHours(-6));
+
+    private static string RowModifiedJson(Guid id, string modified)
+        => $$"""
+             [
+               { "RowId": 1, "Id": "{{id}}", "Name": "Alpha", "Domain": "SecretManager", "Implementation": "EnvironmentVariable", "IsCurrent": true, "IsDeleted": false, "ModifyDate": "{{modified}}" }
+             ]
+             """;
+
+    // The filter's date has a time zone offset and the row's has none: which moment the row's is cannot be known, so the write is refused (FDW-10387).
+    private static async Task RefusesTheDate(IDataCommand command)
+    {
+        using var harness = new GatewayHarness();
+        harness.Seed(SecretManagerFile, RowModifiedJson(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000041"), "2026-01-31T08:00:00"));
+        var before = File.ReadAllText(Path.Combine(harness.Root, SecretManagerFile));
+
+        var result = await harness.Gateway.Execute<int>(command, SecretManagerTarget, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.CurrentMessage.ShouldNotBeNull().ToString().ShouldContain("ModifyDate");
+        File.ReadAllText(Path.Combine(harness.Root, SecretManagerFile)).ShouldBe(before);
+    }
+
+    private static DeleteCommand DeleteModified()
+        => Delete.From("SecretManager").DataStore("PlatformConfiguration").Path("sec").Where("ModifyDate", ModifiedWithOffset).Build().Command.ShouldBeOfType<DeleteCommand>();
+
+    [Fact]
+    [Trait("Category", "Write")]
+    public Task UpdateRefusesADateWithAnOffsetAgainstOneWithout()
+        => RefusesTheDate(Update.In<DomainConfiguration>("SecretManager")
+            .DataStore("PlatformConfiguration").Path("sec")
+            .Where("ModifyDate", ModifiedWithOffset)
+            .Value(new DomainConfiguration { Domain = "SecretManager", Id = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000041"), Name = "AlphaEdited", Implementation = "EnvironmentVariable" })
+            .Command);
+
+    [Fact]
+    [Trait("Category", "Write")]
+    public Task DeleteRefusesADateWithAnOffsetAgainstOneWithout() => RefusesTheDate(DeleteModified());
+
+    [Fact]
+    [Trait("Category", "Write")]
+    public Task SoftDeleteRefusesADateWithAnOffsetAgainstOneWithout()
+        => RefusesTheDate(new DeleteCommand
+        {
+            Filter = DeleteModified().Filter,
+            SoftDelete = new SoftDeleteOptions("IsDeleted", SoftDeleteModes.FilterMatches) { FlagValue = true },
+        });
+
+    // Both dates have an offset, so they are compared as moments: 14:00 UTC is 08:00 at -06:00.
+    [Fact]
+    [Trait("Category", "Write")]
+    public async Task DeleteMatchesTheSameMomentWrittenWithAnotherOffset()
+    {
+        using var harness = new GatewayHarness();
+        harness.Seed(SecretManagerFile, RowModifiedJson(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000042"), "2026-01-31T14:00:00+00:00"));
+
+        var result = await harness.Gateway.Execute<int>(DeleteModified(), SecretManagerTarget, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage?.ToString());
+        result.Value.ShouldBe(1);
+        harness.ReadRows(SecretManagerFile).ShouldBeEmpty();
+    }
+
     private static string TwoRowsJson(Guid first, Guid second)
         => $$"""
              [

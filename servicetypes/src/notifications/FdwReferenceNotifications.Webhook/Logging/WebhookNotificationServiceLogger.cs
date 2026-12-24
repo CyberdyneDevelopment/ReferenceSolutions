@@ -54,4 +54,15 @@ public static partial class WebhookNotificationServiceLogger
         ILogger<WebhookNotificationService> logger,
         string serviceName,
         int retryCount);
+
+    /// <summary>Logs a receiver that answered a delivery with a failure status, with the body it sent.</summary>
+    [MessageLogging(
+        EventId = 21064,
+        Level = LogLevel.Warning,
+        Message = "Webhook notification service '{serviceName}' was answered {statusCode} by its receiver, so the notification was not delivered: {responseBody}")]
+    public static partial IGenericMessage ResponseRejected(
+        ILogger<WebhookNotificationService> logger,
+        string serviceName,
+        int statusCode,
+        string responseBody);
 }

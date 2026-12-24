@@ -9,13 +9,13 @@ using Fdw.Results;
 using Fdw.Services.Abstractions;
 using Fdw.Services.Authentication.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Context;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Authentication.Abstractions.Steps;
 using Fdw.Services.Authentication.Flow;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Multitenancy.Abstractions;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions;
-using Fdw.Services.SecretManagers.Commands;
 using FdwReferenceAuthentication.OidcRedirect.Authentication;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -73,8 +73,9 @@ public sealed class OidcRedirectStepType
     private OidcAuthorityReader? _authorities;
     private ISigningKeyProvider? _keys;
     private IOidcCallbackAccessor? _callback;
+    private IOidcRedirectAddressResolver? _redirects;
     private IAuthorizationRequestStore? _requests;
-    private ISecretManagerProvider? _secretManagers;
+    private OidcClientSecretReader? _clientSecrets;
     private HttpClient? _http;
     private ILogger _logger = NullLogger<OidcRedirectStepType>.Instance;
 
@@ -85,6 +86,9 @@ public sealed class OidcRedirectStepType
                "OIDC Redirect",
                "Sends a caller to an OIDC provider and turns what comes back into a subject")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<OidcAuthorityConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             // The authority row THIS deployment declares. On the auth path beside the flow it
@@ -113,6 +117,9 @@ public sealed class OidcRedirectStepType
             // host don't collide on the default client's configuration.
             builder.Services.AddHttpClient(nameof(OidcRedirectStepType));
 
+            // The step looks up the secret manager the authority row names in the platform's scope, which is set on this accessor (FDW-9246).
+            builder.Services.TryAddSingleton<IAuthenticationContextAccessor, AuthenticationContextAccessor>();
+
             return GenericResult<IHostApplicationBuilder>.Success(builder);
         });
 
@@ -121,8 +128,10 @@ public sealed class OidcRedirectStepType
             _authorities = host.Services.GetRequiredService<OidcAuthorityReader>();
             _keys = host.Services.GetRequiredService<ISigningKeyProvider>();
             _callback = host.Services.GetRequiredService<IOidcCallbackAccessor>();
+            _redirects = host.Services.GetRequiredService<IOidcRedirectAddressResolver>();
             _requests = host.Services.GetRequiredService<IAuthorizationRequestStore>();
-            _secretManagers = host.Services.GetRequiredService<ISecretManagerProvider>();
+            _clientSecrets = new OidcClientSecretReader(
+                host.Services.GetRequiredService<ISecretManagerProvider>(), host.Services.GetRequiredService<IAuthenticationContextAccessor>());
             _http = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(OidcRedirectStepType));
             _logger = loggerFactory?.CreateLogger<OidcRedirectStepType>()
                 ?? NullLogger<OidcRedirectStepType>.Instance;
@@ -196,10 +205,11 @@ public sealed class OidcRedirectStepType
 
     /// <inheritdoc />
     public async Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, ITenantProvider tenants, CancellationToken cancellationToken = default)
+        AuthenticationContext context, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
     {
         if (_authorities is not { } authorities || _keys is not { } keys || _callback is not { } callback
-            || _requests is not { } requests || _secretManagers is not { } secretManagers || _http is not { } http)
+            || _redirects is not { } redirects || _requests is not { } requests || _clientSecrets is not { } clientSecrets
+            || _http is not { } http)
             return GenericResult<StepOutcome>.Failure(OidcLog.NotInitialized(_logger, Name));
 
         var authority = await authorities.Get(cancellationToken).ConfigureAwait(false);
@@ -209,14 +219,25 @@ public sealed class OidcRedirectStepType
         var configuration = authority.Value;
 
         return callback.Code is { Length: > 0 } code
-            ? await Complete(configuration, keys, callback, requests, secretManagers, http, code, cancellationToken)
+            ? await Complete(configuration, keys, callback, redirects, requests, clientSecrets, http, code, cancellationToken)
                 .ConfigureAwait(false)
-            : Begin(configuration, requests);
+            : Begin(configuration, redirects, requests);
     }
 
+    /// <remarks>
+    /// The callback address comes from the source the authority row names (FDW-5730), for this request: with
+    /// <c>RequestHost</c> it is built on the listed origin the person came in on, so a sign-in on a slot's staging
+    /// hostname returns to that slot. It is resolved before anything is stored, so a refused host stores no request
+    /// and the person is never sent to the provider. The address is stored with the request, because the code
+    /// exchange must send exactly what this request sent.
+    /// </remarks>
     private IGenericResult<StepOutcome> Begin(
-        IOidcAuthorityConfiguration configuration, IAuthorizationRequestStore requests)
+        IOidcAuthorityConfiguration configuration, IOidcRedirectAddressResolver redirects, IAuthorizationRequestStore requests)
     {
+        var redirectUri = redirects.Resolve(configuration);
+        if (redirectUri.IsFailure || redirectUri.Value is null)
+            return redirectUri.ToNewResult<StepOutcome>();
+
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
         var state = Base64Url(RandomNumberGenerator.GetBytes(32));
         var nonce = Base64Url(RandomNumberGenerator.GetBytes(32));
@@ -226,6 +247,7 @@ public sealed class OidcRedirectStepType
             CodeVerifier = verifier,
             Nonce = nonce,
             Issuer = configuration.Issuer,
+            RedirectUri = redirectUri.Value,
         });
 
         if (stored.IsFailure)
@@ -239,7 +261,7 @@ public sealed class OidcRedirectStepType
             [
                 "response_type=code",
                 $"client_id={Uri.EscapeDataString(configuration.ClientId)}",
-                $"redirect_uri={Uri.EscapeDataString(configuration.RedirectUri.AbsoluteUri)}",
+                $"redirect_uri={Uri.EscapeDataString(redirectUri.Value.AbsoluteUri)}",
                 $"scope={Uri.EscapeDataString(string.Join(' ', configuration.Scopes))}",
                 $"state={Uri.EscapeDataString(state)}",
                 $"nonce={Uri.EscapeDataString(nonce)}",
@@ -257,8 +279,9 @@ public sealed class OidcRedirectStepType
         IOidcAuthorityConfiguration configuration,
         ISigningKeyProvider keyProvider,
         IOidcCallbackAccessor callback,
+        IOidcRedirectAddressResolver redirects,
         IAuthorizationRequestStore requests,
-        ISecretManagerProvider secretManagers,
+        OidcClientSecretReader clientSecrets,
         HttpClient http,
         string code,
         CancellationToken cancellationToken)
@@ -274,7 +297,11 @@ public sealed class OidcRedirectStepType
             return GenericResult<StepOutcome>.Failure(
                 OidcLog.IssuerMismatch(_logger, configuration.Issuer, request.Value!.Issuer));
 
-        var exchanged = await Exchange(configuration, secretManagers, http, code, request.Value!.CodeVerifier, cancellationToken)
+        var returned = SameCallbackAddress(configuration, redirects, request.Value!.RedirectUri);
+        if (returned.IsFailure)
+            return returned.ToNewResult<StepOutcome>();
+
+        var exchanged = await Exchange(configuration, clientSecrets, http, code, request.Value!, cancellationToken)
             .ConfigureAwait(false);
         if (exchanged.IsFailure)
             return exchanged.ToNewResult<StepOutcome>();
@@ -335,12 +362,37 @@ public sealed class OidcRedirectStepType
         }));
     }
 
+    /// <summary>
+    /// Checks the callback came back to the address the authorization request sent (FDW-5730): the callback request's
+    /// own address, resolved the way <see cref="Begin"/> resolved it, is the stored one.
+    /// </summary>
+    /// <remarks>
+    /// The provider returns the person to the address it was given, so a difference means the state was carried to
+    /// another host than the one that started the sign-in. That is refused rather than exchanged: the session cookie
+    /// would land on an origin the person did not sign in on.
+    /// </remarks>
+    private IGenericResult SameCallbackAddress(
+        IOidcAuthorityConfiguration configuration, IOidcRedirectAddressResolver redirects, Uri sent)
+    {
+        var here = redirects.Resolve(configuration);
+        if (here.IsFailure || here.Value is null)
+            return here;
+
+        return string.Equals(here.Value.AbsoluteUri, sent.AbsoluteUri, StringComparison.Ordinal)
+            ? GenericResult.Success()
+            : GenericResult.Failure(OidcLog.CallbackAddressChanged(_logger, configuration.Issuer, sent.AbsoluteUri, here.Value.AbsoluteUri));
+    }
+
+    /// <remarks>
+    /// Sends the redirect_uri the authorization request sent, from the stored request, never one worked out again:
+    /// RFC 6749 section 4.1.3 requires the two to be identical (FDW-5730).
+    /// </remarks>
     private async Task<IGenericResult<string>> Exchange(
         IOidcAuthorityConfiguration configuration,
-        ISecretManagerProvider secretManagers,
+        OidcClientSecretReader clientSecrets,
         HttpClient http,
         string code,
-        string verifier,
+        AuthorizationRequest request,
         CancellationToken cancellationToken)
     {
         var clientAuthentication = OidcClientAuthenticationTypes.ByName(configuration.ClientAuthenticationType ?? string.Empty);
@@ -349,7 +401,7 @@ public sealed class OidcRedirectStepType
                 _logger, configuration.Name, configuration.ClientAuthenticationType ?? string.Empty,
                 OidcClientAuthenticationTypes.KnownNames()));
 
-        var required = clientAuthentication.RequiredSecret(configuration.ClientAuthenticationProperties);
+        var required = clientAuthentication.RequiredSecret(configuration.ClientAuthenticationProperties, _logger);
         if (required.IsFailure)
             return required.ToNewResult<string>();
 
@@ -359,9 +411,9 @@ public sealed class OidcRedirectStepType
             new("code", code),
             // AbsoluteUri, as the authorize request sent it: ToString() undoes percent-encoding, and the provider
             // compares redirect_uri exactly (FDW-1037).
-            new("redirect_uri", configuration.RedirectUri.AbsoluteUri),
+            new("redirect_uri", request.RedirectUri.AbsoluteUri),
             new("client_id", configuration.ClientId),
-            new("code_verifier", verifier),
+            new("code_verifier", request.CodeVerifier),
         };
 
         // A type that names no secret is a public client: PKCE alone proves the exchange, so no
@@ -369,7 +421,7 @@ public sealed class OidcRedirectStepType
         // ClientCredentialsIdentityService does: Auth0, Entra and Authentik all accept it in the form.
         if (!required.Value.IsEmpty)
         {
-            var clientSecret = await ReadClientSecret(configuration, required.Value, secretManagers, cancellationToken)
+            var clientSecret = await ReadClientSecret(configuration, required.Value, clientSecrets, cancellationToken)
                 .ConfigureAwait(false);
             if (clientSecret.IsFailure)
                 return clientSecret;
@@ -411,16 +463,10 @@ public sealed class OidcRedirectStepType
     private async Task<IGenericResult<string>> ReadClientSecret(
         IOidcAuthorityConfiguration configuration,
         SecretRequirement requirement,
-        ISecretManagerProvider secretManagers,
+        OidcClientSecretReader clientSecrets,
         CancellationToken cancellationToken)
     {
-        var manager = await secretManagers.Get(requirement.ManagerName, cancellationToken).ConfigureAwait(false);
-        if (!manager.IsSuccess || manager.Value is null)
-            return manager.ToNewResult<string>();
-
-        var secret = await manager.Value
-            .Execute(GetSecretManagerCommand.Latest(container: null, secretKey: requirement.KeyName), cancellationToken)
-            .ConfigureAwait(false);
+        var secret = await clientSecrets.Read(requirement.ManagerName, requirement.KeyName, cancellationToken).ConfigureAwait(false);
         if (!secret.IsSuccess || secret.Value is null)
             return secret.ToNewResult<string>();
 

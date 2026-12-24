@@ -6,7 +6,7 @@ using Fdw.Results;
 using Fdw.Security.Hashing;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions;
-using Fdw.Services.Settings;
+using Fdw.ServiceTypes;
 using FdwReferenceSecretManagers.MsSql.Configuration;
 using FdwReferenceSecretManagers.MsSql.Logging;
 using FdwReferenceSecretManagers.MsSql.Services;
@@ -35,9 +35,11 @@ public sealed class MsSqlSecretManagerFactory : ServiceFactoryBase<ISecretManage
     private readonly IPersonalAccessTokenHasher? _tokenHasher;
     private readonly IPersonalAccessTokenGenerator? _tokenGenerator;
     private readonly string? _hmacKey;
-    // Why Lazy: the settings are read through connections, so a factory that took the provider itself would wait on the connection it is
-    // building (FDW-3284). Null in a host that registers no settings.
-    private readonly Lazy<IEffectiveSettingsProvider>? _settings;
+    /// <summary>
+    /// Gets the command timeout, in whole seconds, of a secret manager that states none: the default declared on its secret manager type and handed to
+    /// the factory when the type registers it (FDW-4904). Null when the factory was built without its type: a secret manager must then state its own.
+    /// </summary>
+    public int? DefaultCommandTimeoutSeconds { get; init; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MsSqlSecretManagerFactory"/> class.
@@ -49,7 +51,6 @@ public sealed class MsSqlSecretManagerFactory : ServiceFactoryBase<ISecretManage
     /// <param name="tokenHasher">Optional PAT hasher for API key verification.</param>
     /// <param name="tokenGenerator">Optional PAT generator for API key creation.</param>
     /// <param name="hmacKey">Optional HMAC key for API key hashing operations.</param>
-    /// <param name="settings">The host's settings, read for the command timeout of a secret manager that states none (FDW-3284). Optional: a host that registers no settings never builds one without a stated timeout.</param>
     public MsSqlSecretManagerFactory(
         ILoggerFactory? loggerFactory,
         IConfigurationGatewayProvider gatewayProvider,
@@ -57,8 +58,7 @@ public sealed class MsSqlSecretManagerFactory : ServiceFactoryBase<ISecretManage
         IPasswordHasher? passwordHasher = null,
         IPersonalAccessTokenHasher? tokenHasher = null,
         IPersonalAccessTokenGenerator? tokenGenerator = null,
-        string? hmacKey = null,
-        Lazy<IEffectiveSettingsProvider>? settings = null)
+        string? hmacKey = null)
     {
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggerFactory.CreateLogger<MsSqlSecretManagerFactory>();
@@ -68,7 +68,6 @@ public sealed class MsSqlSecretManagerFactory : ServiceFactoryBase<ISecretManage
         _tokenHasher = tokenHasher;
         _tokenGenerator = tokenGenerator;
         _hmacKey = hmacKey;
-        _settings = settings;
     }
 
     /// <inheritdoc/>
@@ -86,10 +85,11 @@ public sealed class MsSqlSecretManagerFactory : ServiceFactoryBase<ISecretManage
         {
             MsSqlSecretManagerLogger.CreatingSecretManager(_logger, effectiveName);
 
-            // Never defaulted (FDW-3284): the command timeout is the secret manager's own, else the instance's setting
-            // DefaultCommandTimeoutSeconds, and a secret manager that has neither is refused, naming it and the setting. This manager runs its
-            // commands through its data store's gateway, so the number is checked here and the connection of that data store applies its own.
-            var commandTimeout = InstanceCommandTimeout.Resolve(configuration.CommandTimeoutSeconds, _settings, "secret manager", effectiveName, _logger);
+            // No number in code (FDW-4904): the command timeout is the secret manager's own, else the default its secret manager type declares,
+            // which a host changes at registration; a factory built without its type has none, and one that states none is refused, naming it.
+            // This manager runs its commands through its data store's gateway, so the number is checked here and the connection of that data store
+            // applies its own.
+            var commandTimeout = DeclaredSeconds.Effective(configuration.CommandTimeoutSeconds, DefaultCommandTimeoutSeconds, "MsSql secret manager", nameof(MsSqlSecretManagerConfiguration.CommandTimeoutSeconds), _logger);
             if (commandTimeout.IsFailure)
                 return Task.FromResult(commandTimeout.ToNewResult<ISecretManager>());
 

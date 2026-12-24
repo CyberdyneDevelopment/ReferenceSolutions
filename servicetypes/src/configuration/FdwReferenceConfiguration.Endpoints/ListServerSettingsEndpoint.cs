@@ -1,3 +1,4 @@
+using Fdw.Services.Descriptions.Abstractions;
 using Fdw.Services.Settings;
 ﻿using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
@@ -14,8 +15,8 @@ public class ListServerSettingsEndpoint : ListServerSettingsEndpointBase
     /// <summary>
     /// Initializes a new instance of the <see cref="ListServerSettingsEndpoint"/> class.
     /// </summary>
-    public ListServerSettingsEndpoint(IServerSettingConfigurationProvider provider, ILogger<ListServerSettingsEndpoint> logger)
-        : base(logger, provider) {
+    public ListServerSettingsEndpoint(IServerSettingConfigurationProvider provider, IDescriptionReader reader, ILogger<ListServerSettingsEndpoint> logger)
+        : base(logger, provider, reader) {
     }
 
     /// <inheritdoc />

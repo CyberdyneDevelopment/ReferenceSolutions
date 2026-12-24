@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Fdw.Configuration;
 using Fdw.Data;
 using Fdw.Services.Hosts.Abstractions;
+using FdwReferenceHosts.SqlServerEndpoint.PortSources;
 
 namespace FdwReferenceHosts.SqlServerEndpoint.Configuration;
 
@@ -39,6 +40,7 @@ public sealed partial class SqlServerEndpointHostConfiguration : ISqlServerEndpo
     public string ListenAddress { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the TCP port listened on; SQL Server's own is 1433.</summary>
+    /// <remarks>Read for the <c>OwnPort</c> source only. With <c>SlotFile</c> the row states none: 0, which is never a TCP port, is "not stated".</remarks>
     public int Port { get; set; }
 
     /// <summary>Gets or sets the name @@SERVERNAME and SERVERPROPERTY('ServerName') answer.</summary>
@@ -82,4 +84,14 @@ public sealed partial class SqlServerEndpointHostConfiguration : ISqlServerEndpo
 
     /// <summary>Gets or sets how many seconds a new connection has to finish its handshake and login.</summary>
     public int LoginTimeoutSeconds { get; set; }
+
+    /// <summary>Gets or sets where the TCP port comes from (FDW-5848).</summary>
+    /// <remarks>
+    /// Names an option of <see cref="SqlServerEndpointPortSources"/>: <c>OwnPort</c>, the row's Port, or
+    /// <c>SlotFile</c>, <c>ports.tds</c> of the file <c>APP_SLOT_FILE</c> names, so each copy of an app on A/B slots
+    /// binds its own port. Empty, never a chosen default, is the "not yet supplied" marker, and the endpoint refuses a
+    /// row that carries it.
+    /// </remarks>
+    [ValuesFrom(typeof(SqlServerEndpointPortSources))]
+    public string PortSource { get; set; } = string.Empty;
 }

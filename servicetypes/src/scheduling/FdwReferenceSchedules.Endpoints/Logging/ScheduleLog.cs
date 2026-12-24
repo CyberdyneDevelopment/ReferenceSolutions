@@ -10,6 +10,7 @@ namespace FdwReferenceSchedules.Endpoints.Logging;
 /// EventId range: 8300-8399
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class ScheduleLog
 {
     // ═══════════════════════════════════════════════════════════════════════════

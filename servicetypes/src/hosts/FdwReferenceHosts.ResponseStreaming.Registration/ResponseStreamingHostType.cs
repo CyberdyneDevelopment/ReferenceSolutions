@@ -45,6 +45,9 @@ public sealed class ResponseStreamingHostType
             displayName: "Response Streaming",
             description: "The row ceiling and concurrent-stream limit every streaming endpoint on this host runs under", defaultPathName: "hst", defaultContainerName: "HostResponseStreamingConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<ResponseStreamingConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(

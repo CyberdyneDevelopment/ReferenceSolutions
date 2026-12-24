@@ -10,6 +10,7 @@ namespace FdwReferenceMessages.Endpoints.Logging;
 /// EventId range: 8800-8899
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class MessagingLog
 {
     // ═══════════════════════════════════════════════════════════════════════════

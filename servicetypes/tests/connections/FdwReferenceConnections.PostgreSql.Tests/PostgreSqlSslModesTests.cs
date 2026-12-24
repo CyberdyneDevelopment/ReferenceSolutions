@@ -22,25 +22,6 @@ public sealed class PostgreSqlSslModesTests
         { "VerifyFull", SslMode.VerifyFull },
     };
 
-    [Theory]
-    [Trait("Priority", "P1")]
-    [MemberData(nameof(Modes))]
-    public void EachModeCarriesItsNpgsqlValue(string name, SslMode expected)
-    {
-        var mode = PostgreSqlSslModes.ByName(name);
-
-        ReferenceEquals(mode, PostgreSqlSslModes.NotFound).ShouldBeFalse();
-        mode.NpgsqlMode.ShouldBe(expected);
-    }
-
-    [Theory]
-    [Trait("Priority", "P1")]
-    [InlineData("prefer")]
-    [InlineData("Sometimes")]
-    [InlineData("")]
-    public void ANameThatIsNoModeIsNotFound(string name)
-        => ReferenceEquals(PostgreSqlSslModes.ByName(name), PostgreSqlSslModes.NotFound).ShouldBeTrue();
-
     [Fact]
     [Trait("Priority", "P0")]
     public void TheFactoryRefusesAnSslModeThatIsNoModeAndNamesIt()

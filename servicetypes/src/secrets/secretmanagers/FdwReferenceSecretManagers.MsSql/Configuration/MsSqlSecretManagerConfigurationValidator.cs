@@ -43,6 +43,6 @@ public sealed class MsSqlSecretManagerConfigurationValidator : AbstractValidator
         RuleFor(x => x.CommandTimeoutSeconds)
             .GreaterThan(0)
             .When(x => x.CommandTimeoutSeconds.HasValue)
-            .WithMessage("Command timeout must be a positive number of seconds when it is stated (no ceiling in code, FDW-3823); leave it out to take the instance's DefaultCommandTimeoutSeconds.");
+            .WithMessage("Command timeout must be a positive number of seconds when it is stated (no ceiling in code, FDW-3823); leave it out to take the default its secret manager type declares.");
     }
 }

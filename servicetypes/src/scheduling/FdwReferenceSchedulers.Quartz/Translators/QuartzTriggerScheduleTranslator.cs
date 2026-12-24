@@ -37,6 +37,13 @@ public sealed class QuartzTriggerScheduleTranslator : QuartzSchedulingTranslator
         {
             try
             {
+                // Why checked first (FDW-8219): a job is stored by the reconciliation pass, so a schedule created or enabled less than a pass ago has
+                // none yet, and TriggerJob would throw an engine error that tells the caller nothing.
+                if (!await scheduler.CheckExists(jobKey, ct).ConfigureAwait(false))
+                {
+                    return GenericResult.Failure(QuartzSchedulingLog.ScheduleJobNotStored(NullLogger.Instance, trigger.ScheduleId));
+                }
+
                 // A catch-up run (FDW-3788) carries the time it was due in the job data of its own trigger; the job records it as a Catchup due then.
                 if (trigger.CatchupDueTime is { } due)
                 {
@@ -45,7 +52,9 @@ public sealed class QuartzTriggerScheduleTranslator : QuartzSchedulingTranslator
                     return GenericResult.Success();
                 }
 
-                await scheduler.TriggerJob(jobKey, cancellationToken: ct).ConfigureAwait(false);
+                // A fire asked for now (FDW-8219) is marked so the job records it as Manual, scheduled for the moment it fired.
+                var manual = new JobDataMap { [ScheduledPipelineJob.ManualFireKey] = bool.TrueString };
+                await scheduler.TriggerJob(jobKey, manual, ct).ConfigureAwait(false);
                 return GenericResult.Success();
             }
             catch (Exception ex)

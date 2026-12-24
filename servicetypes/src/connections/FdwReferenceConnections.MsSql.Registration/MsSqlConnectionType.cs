@@ -1,5 +1,4 @@
 using Fdw.ServiceTypes;
-using Fdw.Services.Settings;
 using Fdw.Services.Connections.MsSql.Authentication;
 using Fdw.Services.Connections.Logging;
 using System.Linq;
@@ -17,6 +16,7 @@ using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Connections.MsSql.Logging;
 using Fdw.Services.Data.Abstractions;
+using Fdw.Services.Data.DataNodes;
 using Fdw.Services.SecretManagers.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -28,6 +28,11 @@ using Fdw.Services.Connections.MsSql.Validation;
 using FdwReferenceConnections.MsSql.Discovery;
 using Fdw.Services.Connections.Abstractions.Authentication;
 using Fdw.Commands.Data.Abstractions.Logging;
+using Fdw.Schema.Ddl;
+using Fdw.Schema.Ddl.Commands;
+using Fdw.Schema.Ddl.Definitions;
+using Fdw.Schema.Ddl.MsSql;
+using FdwReferenceConnections.MsSql.ColumnTypes;
 
 namespace FdwReferenceConnections.MsSql;
 
@@ -40,6 +45,8 @@ namespace FdwReferenceConnections.MsSql;
 public sealed class MsSqlConnectionType
     : ConnectionTypeBase<IGenericConnection, IMsSqlConnectionFactory, MsSqlConnectionConfiguration>,
       ISchemaDiscovery<MsSqlConnection>,
+      ISingleContainerDiscovery,
+      IDdlExecution<MsSqlConnection>,
       ISupportsCalculationPushdown,
       ISupportsContainerTypes,
       ISupportsFieldTypes,
@@ -51,12 +58,12 @@ public sealed class MsSqlConnectionType
     private IMsSqlSchemaDiscoverer? _discoverer;
 
     /// <summary>
-    /// Gets the tuning defaults this type carries (FDW-3823, Mike: "the thing you select carries it"), Port 1433, Encrypt true, EnableConnectionPooling true, MinPoolSize 0, MaxPoolSize 100, EnableMultipleActiveResultSets false, AutoDiscoverSchema false: a configuration that states its own
+    /// Gets the tuning defaults this type carries (FDW-3823, Mike: "the thing you select carries it"), Port 1433, Encrypt true, EnableConnectionPooling true, MinPoolSize 0, MaxPoolSize 100, EnableMultipleActiveResultSets false, AutoDiscoverSchema false, CommandTimeoutSeconds 30, ConnectionTimeoutSeconds 15, ProbeTimeoutSeconds 5, SessionContextApplyTimeoutSeconds 5 (FDW-4904), BulkCopyBatchSize 1000, BulkCopyTimeoutSeconds 300, BulkCopyTableLock false (FDW-4959): a configuration that states its own
     /// value uses it, and a host can change one at registration with ServiceTypeDefaults.Override. What the caller chooses (where it connects,
     /// which schema, how it authenticates, whether it trusts a certificate) has no default.
     /// </summary>
     public override IReadOnlyDictionary<string, object> DeclaredDefaults
-        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(MsSqlConnectionConfiguration.Port), 1433), (nameof(MsSqlConnectionConfiguration.Encrypt), true), (nameof(MsSqlConnectionConfiguration.EnableConnectionPooling), true), (nameof(MsSqlConnectionConfiguration.MinPoolSize), 0), (nameof(MsSqlConnectionConfiguration.MaxPoolSize), 100), (nameof(MsSqlConnectionConfiguration.EnableMultipleActiveResultSets), false), (nameof(MsSqlConnectionConfiguration.AutoDiscoverSchema), false), (nameof(IDatabaseConnectionConfiguration.MaxParametersBeforeTempTable), 50));
+        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(MsSqlConnectionConfiguration.Port), 1433), (nameof(MsSqlConnectionConfiguration.Encrypt), true), (nameof(MsSqlConnectionConfiguration.EnableConnectionPooling), true), (nameof(MsSqlConnectionConfiguration.MinPoolSize), 0), (nameof(MsSqlConnectionConfiguration.MaxPoolSize), 100), (nameof(MsSqlConnectionConfiguration.EnableMultipleActiveResultSets), false), (nameof(MsSqlConnectionConfiguration.AutoDiscoverSchema), false), (nameof(IDatabaseConnectionConfiguration.MaxParametersBeforeTempTable), 50), (nameof(MsSqlConnectionConfiguration.CommandTimeoutSeconds), 30), (nameof(MsSqlConnectionConfiguration.ConnectionTimeoutSeconds), 15), (nameof(MsSqlConnectionConfiguration.ProbeTimeoutSeconds), 5), (nameof(MsSqlConnectionConfiguration.SessionContextApplyTimeoutSeconds), 5), (nameof(MsSqlConnectionConfiguration.BulkCopyBatchSize), 1000), (nameof(MsSqlConnectionConfiguration.BulkCopyTimeoutSeconds), 300), (nameof(MsSqlConnectionConfiguration.BulkCopyTableLock), false));
 
     private IReadOnlyDictionary<string, object>? _declaredDefaults;
 
@@ -149,6 +156,28 @@ public sealed class MsSqlConnectionType
             var maxParameters = ResolveMaxParametersBeforeTempTable(loggerFactory ?? NullLoggerFactory.Instance);
             if (maxParameters.IsFailure) return maxParameters.ToNewResult<IHostApplicationBuilder>();
 
+            // The timeouts (FDW-4904) are read once, here, where a host has had its chance to change them, and the factory takes the values: a
+            // change made after Register does not apply half-way. Each is refused here, naming it, when it is missing or not whole seconds.
+            var registrationLogger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<MsSqlConnectionType>();
+            var commandTimeout = DeclaredSeconds.Resolve(this, nameof(MsSqlConnectionConfiguration.CommandTimeoutSeconds), registrationLogger);
+            if (commandTimeout.IsFailure) return commandTimeout.ToNewResult<IHostApplicationBuilder>();
+            var connectTimeout = DeclaredSeconds.Resolve(this, nameof(MsSqlConnectionConfiguration.ConnectionTimeoutSeconds), registrationLogger);
+            if (connectTimeout.IsFailure) return connectTimeout.ToNewResult<IHostApplicationBuilder>();
+            // The probe's and the separate session context batch's own bounds: short, so a server that does not answer is reported promptly
+            // however long the connection's command timeout is.
+            var probeTimeout = DeclaredSeconds.Resolve(this, nameof(MsSqlConnectionConfiguration.ProbeTimeoutSeconds), registrationLogger);
+            if (probeTimeout.IsFailure) return probeTimeout.ToNewResult<IHostApplicationBuilder>();
+            var applyTimeout = DeclaredSeconds.Resolve(this, nameof(MsSqlConnectionConfiguration.SessionContextApplyTimeoutSeconds), registrationLogger);
+            if (applyTimeout.IsFailure) return applyTimeout.ToNewResult<IHostApplicationBuilder>();
+
+            // The bulk copy's batch size, timeout and table lock (FDW-4959), read once here like the timeouts and handed to the factory.
+            var bulkBatchSize = DeclaredSetting.Count(this, nameof(MsSqlConnectionConfiguration.BulkCopyBatchSize), registrationLogger);
+            if (bulkBatchSize.IsFailure) return bulkBatchSize.ToNewResult<IHostApplicationBuilder>();
+            var bulkTimeout = DeclaredSeconds.Resolve(this, nameof(MsSqlConnectionConfiguration.BulkCopyTimeoutSeconds), registrationLogger);
+            if (bulkTimeout.IsFailure) return bulkTimeout.ToNewResult<IHostApplicationBuilder>();
+            var bulkTableLock = DeclaredSetting.Flag(this, nameof(MsSqlConnectionConfiguration.BulkCopyTableLock), registrationLogger);
+            if (bulkTableLock.IsFailure) return bulkTableLock.ToNewResult<IHostApplicationBuilder>();
+
             // Why Singleton: MsSqlConnectionFactory is itself Singleton (required for the three-phase
             // eager-resolve/cache pattern), so it cannot safely ctor-inject a Scoped IAuthenticationContext
             // (captive dependency). IAuthenticationContextAccessor is AsyncLocal-backed, so it is safe to
@@ -175,16 +204,24 @@ public sealed class MsSqlConnectionType
                 sp => new MsSqlConnectionFactory(
                 sp.GetRequiredService<ILogger<MsSqlConnectionFactory>>(),
                 sp.GetRequiredService<ILogger<MsSqlConnection>>(),
-                sp.GetRequiredService<ISecretManagerProvider>(),
-                sp.GetRequiredService<IAuthenticationContextAccessor>(),
-                sp.GetService<Lazy<IEffectiveSettingsProvider>>())
-                { DefaultMaxParametersBeforeTempTable = maxParameters.Value },
+                sp.GetRequiredService<IAuthenticationContextAccessor>())
+                {
+                    DefaultMaxParametersBeforeTempTable = maxParameters.Value,
+                    DefaultCommandTimeoutSeconds = commandTimeout.Value,
+                    DefaultConnectionTimeoutSeconds = connectTimeout.Value,
+                    DefaultProbeTimeoutSeconds = probeTimeout.Value,
+                    DefaultSessionContextApplyTimeoutSeconds = applyTimeout.Value,
+                    DefaultBulkCopyBatchSize = bulkBatchSize.Value,
+                    DefaultBulkCopyTimeoutSeconds = bulkTimeout.Value,
+                    DefaultBulkCopyTableLock = bulkTableLock.Value,
+                },
                 ServiceLifetime.Singleton));
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(IMsSqlConnectionProvider),
                 sp => new MsSqlConnectionProvider(
                     sp.GetRequiredService<IMsSqlConnectionFactory>(),
-                    sp.GetRequiredService<ISecretManagerProvider>()),
+                    sp.GetRequiredService<ISecretManagerProvider>(),
+                    sp.GetRequiredService<IAuthenticationContextAccessor>()),
                 ServiceLifetime.Singleton));
             builder.Services.AddSingleton<IMsSqlConnectionConfigurationProvider, MsSqlConnectionConfigurationProvider>(sp => new MsSqlConnectionConfigurationProvider(
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger<MsSqlConnectionConfigurationProvider>(),
@@ -218,15 +255,117 @@ public sealed class MsSqlConnectionType
     // travel as one JSON parameter, are staged by OPENJSON into a temp table typed like the target, then an UPDATE
     // (or, versioned, a close) and an INSERT run (FDW-1107).
     // SoftDelete flags rows; UnitOfWork runs commands in one transaction.
+    // KeyStage: an absent-key soft delete stages each batch's keys in a table on this connection and sweeps once, the count checked in the same batch (FDW-4956).
     // Vectorized: SQL Server 2025 holds vectors, and MsSqlConnection answers the nearest rows by VECTOR_DISTANCE (FDW-1354).
     public override IReadOnlyList<ICommandCapabilityType> SupportedCommands =>
     [
         CommandCapabilityTypes.ByName("CompoundQuery"),
         CommandCapabilityTypes.ByName("SoftDelete"),
+        CommandCapabilityTypes.ByName("KeyStage"),
         CommandCapabilityTypes.ByName("UnitOfWork"),
         CommandCapabilityTypes.ByName("Stream"),
         CommandCapabilityTypes.ByName("Vectorized"),
     ];
+
+    // ── DdlGenerator ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// SQL Server states its DDL dialect: the generator that writes SQL Server DDL text (bracket-quoted identifiers,
+    /// <c>IDENTITY</c> columns), so the generate-DDL endpoint answers a SQL Server connection with that text (FDW-5959).
+    /// </summary>
+    public override IGenericResult<IDdlGenerator> DdlGenerator(ILogger logger) =>
+        GenericResult<IDdlGenerator>.Success(new MsSqlDdlGenerator());
+
+    // ── IDdlExecution<MsSqlConnection> ─────────────────────────────────────────
+
+    /// <summary>
+    /// Runs DDL on a SQL Server connection (FDW-3617): the commands are written by this kind's own generator, a column's type is one of
+    /// <see cref="SqlColumnTypes"/>, and the statements run in one transaction.
+    /// </summary>
+    /// <param name="connection">The live SQL Server connection.</param>
+    /// <param name="commands">The commands.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A success once every command ran, or the refusal or the failure of the first that did not.</returns>
+    public async Task<IGenericResult> ExecuteDdl(
+        MsSqlConnection connection,
+        IReadOnlyList<IDdlCommand> commands,
+        CancellationToken cancellationToken = default)
+    {
+        var logger = _logger ?? NullLogger<MsSqlConnectionType>.Instance;
+        var generator = new MsSqlDdlGenerator();
+        var statements = new List<string>(commands.Count);
+
+        foreach (var command in commands)
+        {
+            var typed = TypedColumns(command, logger);
+            if (typed.IsFailure)
+                return typed;
+
+            var sql = generator.GenerateSql(typed.Value!);
+            if (sql.IsFailure)
+                return sql;
+
+            statements.Add(sql.Value!);
+        }
+
+        return await connection.ExecuteStatements(statements, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Non-generic IDdlExecution implementation: refuses a connection that is not a SQL Server connection and delegates to the typed overload.
+    /// </summary>
+    /// <param name="connection">The live connection.</param>
+    /// <param name="commands">The commands.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<IGenericResult> ExecuteDdl(
+        IGenericConnection connection,
+        IReadOnlyList<IDdlCommand> commands,
+        CancellationToken cancellationToken = default)
+        => connection is MsSqlConnection msSql
+            ? ExecuteDdl(msSql, commands, cancellationToken)
+            : Task.FromResult(GenericResult.Failure(MsSqlDdlLog.ConnectionTypeMismatch(_logger ?? NullLogger<MsSqlConnectionType>.Instance)));
+
+    // A table's columns state their type by name, and a name that is none of the SQL Server column types is refused naming the column and the
+    // type; it is never taken as another type. The type is written as the option's own name, whatever spelling the request used.
+    private static IGenericResult<IDdlCommand> TypedColumns(IDdlCommand command, ILogger logger)
+    {
+        if (command is not CreateTableCommand table)
+            return GenericResult<IDdlCommand>.Success(command);
+
+        var columns = new List<DdlColumnDefinition>(table.Columns.Count);
+        foreach (var column in table.Columns)
+        {
+            var type = SqlColumnTypes.Named(column.SqlType);
+            if (ReferenceEquals(type, SqlColumnTypes.NotFound))
+                return GenericResult<IDdlCommand>.Failure(MsSqlDdlLog.ColumnTypeUnknown(logger, column.Name, column.SqlType));
+
+            columns.Add(new DdlColumnDefinition
+            {
+                Name = column.Name,
+                SqlType = type.Name,
+                MaxLength = column.MaxLength,
+                Precision = column.Precision,
+                Scale = column.Scale,
+                IsNullable = column.IsNullable,
+                IsIdentity = column.IsIdentity,
+                IsUnique = column.IsUnique,
+                DefaultValue = column.DefaultValue,
+                Collation = column.Collation,
+                ComputedExpression = column.ComputedExpression,
+            });
+        }
+
+        return GenericResult<IDdlCommand>.Success(new CreateTableCommand
+        {
+            SchemaName = table.SchemaName,
+            TableName = table.TableName,
+            Columns = columns,
+            Indexes = table.Indexes,
+            ForeignKeys = table.ForeignKeys,
+            PrimaryKeyName = table.PrimaryKeyName,
+            PrimaryKeyColumns = table.PrimaryKeyColumns,
+        });
+    }
 
     // ── SupportedDiscoveryTypes ────────────────────────────────────────────────
 
@@ -347,38 +486,103 @@ public sealed class MsSqlConnectionType
         };
 
         var discoverResult = await _discoverer.DiscoverSchema(connection, msSqlOptions, cancellationToken).ConfigureAwait(false);
+        return ContainersOf(logger, connection.Name, discoverResult);
+    }
+
+    /// <summary>
+    /// Turns what the discoverer read into the containers a discovery returns, each carrying the keys the catalog declares on it (FDW-6309).
+    /// </summary>
+    /// <param name="logger">The logger the coded messages are written through.</param>
+    /// <param name="connectionName">The connection the discovery was made through, for the log line.</param>
+    /// <param name="discoverResult">The discoverer's result.</param>
+    /// <returns>
+    /// The containers; a foreign key whose target was not read, and what the login could not see, come back as coded warnings on the
+    /// success; a failed discovery, and a key naming a column its container lacks, come back as a failure.
+    /// </returns>
+    public static IGenericResult<IReadOnlyList<IStorageContainer>> ContainersOf(
+        ILogger logger,
+        string connectionName,
+        IGenericResult<Fdw.Services.Connections.MsSql.Discovery.SchemaDiscoveryResult> discoverResult)
+    {
         if (!discoverResult.IsSuccess || discoverResult.Value == null)
             return discoverResult.ToNewResult<IReadOnlyList<IStorageContainer>>();
 
-        var containers = new List<IStorageContainer>();
+        var specs = new List<DiscoveredContainerSpec>();
         foreach (var path in discoverResult.Value.Paths)
         {
             foreach (var discovered in path.Containers)
             {
-                var fields = new List<IField>();
-                foreach (var field in discovered.Fields)
-                    fields.Add(MsSqlSchemaConversion.MapToField(field));
+                var spec = MsSqlSchemaConversion.ToSpec(logger, path.SchemaName, discovered);
+                if (spec.IsFailure || spec.Value is not { } described)
+                    return spec.ToNewResult<IReadOnlyList<IStorageContainer>>();
 
-                var schema = new ContainerSchema { Fields = fields };
-                var containerPath = new SimplePath(path.SchemaName, "Sql", path.SchemaName, discovered.Name);
-                var containerType = MsSqlSchemaConversion.GetContainerType(discovered.ContainerType);
-
-                containers.Add(new DiscoveredStorageContainer(
-                    name: discovered.Name,
-                    containerType: containerType,
-                    format: FormatTypes.Tabular,
-                    schema: schema,
-                    path: containerPath,
-                    schemaName: path.SchemaName,
-                    primaryKeyColumns: discovered.PrimaryKeyColumns,
-                    indexes: discovered.Indexes));
+                specs.Add(described);
             }
         }
 
-        MsSqlSchemaDiscoveryLog.ContainersRegisteredFromDiscovery(logger, containers.Count, connection.Name);
-        return GenericResult<IReadOnlyList<IStorageContainer>>.Success(containers);
+        // Each container carries the keys the catalog declares on it; a foreign key whose target was not read, and what the login could not
+        // see, come back as coded warnings on the success (FDW-6309).
+        var assembled = DiscoveredContainers.AsStorageContainers(DiscoveredContainers.Assemble(
+            specs,
+            new DiscoveredKeyMessages(
+                (key, schema, table, referencedSchema, referencedTable) =>
+                    MsSqlSchemaDiscoveryLog.ForeignKeyTargetNotDiscovered(logger, key, schema, table, referencedSchema, referencedTable),
+                (key, schema, table, column) => MsSqlSchemaDiscoveryLog.KeyColumnNotFound(logger, key, schema, table, column))));
+        if (assembled.IsFailure || assembled.Value is not { } containers)
+            return assembled;
+
+        MsSqlSchemaDiscoveryLog.ContainersRegisteredFromDiscovery(logger, containers.Count, connectionName);
+        return DiscoveredContainers.WithWarnings(assembled, discoverResult.Messages);
     }
 
+
+    // ── ISingleContainerDiscovery ──────────────────────────────────────────────
+
+    /// <summary>
+    /// Reads one table or view of the SQL Server store from its catalog (FDW-7988): what a pipeline run uses for a table that is not a recorded container.
+    /// </summary>
+    /// <param name="connection">The open connection to read through.</param>
+    /// <param name="discoveryType">The connection's chosen option; this kind has one strategy, its catalog.</param>
+    /// <param name="pathValue">The schema the table is in.</param>
+    /// <param name="containerName">The table or view.</param>
+    /// <param name="cancellationToken">Cancellation token; a cancel is passed up as a cancel.</param>
+    /// <returns>The table with its fields and primary key; a success that holds nothing when the login sees no such table; a failure when the read failed.</returns>
+    public async Task<IGenericResult<IStorageContainer?>> DiscoverContainer(
+        IGenericConnection connection,
+        ISchemaDiscoveryType discoveryType,
+        string pathValue,
+        string containerName,
+        CancellationToken cancellationToken)
+    {
+        var logger = _logger ?? NullLogger<MsSqlConnectionType>.Instance;
+        if (_discoverer == null)
+            return GenericResult<IStorageContainer?>.Failure(MsSqlSchemaDiscoveryLog.SchemaDiscovererNotRegistered(logger));
+
+        if (connection is not MsSqlConnection typed)
+            return GenericResult<IStorageContainer?>.Failure(MsSqlSchemaDiscoveryLog.ConnectionTypeMismatch(logger));
+
+        var read = await _discoverer.DiscoverContainer(typed, pathValue, containerName, cancellationToken).ConfigureAwait(false);
+        if (read.IsFailure || read.Value is not { } discovered)
+            return read.ToNewResult<IStorageContainer?>();
+
+        var described = MsSqlSchemaConversion.ToSpec(logger, pathValue, discovered);
+        if (described.IsFailure || described.Value is not { } table)
+            return described.ToNewResult<IStorageContainer?>();
+
+        var assembled = DiscoveredContainers.AsStorageContainers(DiscoveredContainers.Assemble(
+            [table],
+            new DiscoveredKeyMessages(
+                (key, schema, name, referencedSchema, referencedTable) =>
+                    MsSqlSchemaDiscoveryLog.ForeignKeyTargetNotDiscovered(logger, key, schema, name, referencedSchema, referencedTable),
+                (key, schema, name, column) => MsSqlSchemaDiscoveryLog.KeyColumnNotFound(logger, key, schema, name, column))));
+        if (assembled.IsFailure || assembled.Value is not { } containers)
+            return assembled.ToNewResult<IStorageContainer?>();
+
+        return containers.Count == 1
+            ? GenericResult<IStorageContainer?>.Success(containers[0])
+            : GenericResult<IStorageContainer?>.Failure(MsSqlSchemaDiscoveryLog.ContainerDiscoveryFailed(
+                logger, pathValue, containerName, $"the catalog read gave {containers.Count} containers for one table"));
+    }
 
     /// <summary>
     /// Non-generic ISchemaDiscovery implementation — casts and delegates to the typed overload.
@@ -421,8 +625,10 @@ public sealed class MsSqlConnectionType
                 .Select(property => $"{property} is required for {authentication.Name} authentication"));
         }
 
+        // A name the method reads (a user name, a client id) that is not plain text is refused here, before anything is built or opened; the
+        // refusal names the property, never its value.
         return problems.Count == 0
-            ? GenericResult.Success()
+            ? authentication.ValidateNames(new System.Collections.Generic.Dictionary<string, string?>(configuration.AdditionalProperties, System.StringComparer.OrdinalIgnoreCase), logger)
             : GenericResult.Failure(ConnectionEndpointBehaviorLog.ConfigurationRejected(logger, "MsSql", string.Join("; ", problems)));
     }
 
@@ -431,17 +637,25 @@ public sealed class MsSqlConnectionType
         => ConnectionAuthentication<MsSqlConnectionConfiguration>.Of(nameof(MsSqlConnectionConfiguration.AdditionalProperties), configuration => MsSqlAuthenticationTypes.ByName(configuration.AuthenticationType));
 
     /// <inheritdoc/>
+    /// <remarks>Builds the kind's own provider, which reads a connection's secret from the managers it is handed (FDW-6360). At start-up those are the ones the schema declares; the factory it is given was registered without a secret-manager provider, so nothing here reads the configuration store.</remarks>
+    protected override Fdw.Results.IGenericResult<Fdw.Services.Abstractions.IImplementationServiceProvider<Fdw.Services.Connections.Abstractions.IGenericConnection, Fdw.Services.Connections.Abstractions.IConnectionImplementationConfiguration>> BuildImplementationProvider(
+        IMsSqlConnectionFactory factory, Fdw.Services.SecretManagers.Abstractions.ISecretManagerProvider secretManagers, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory)
+        => Fdw.Results.GenericResult<Fdw.Services.Abstractions.IImplementationServiceProvider<Fdw.Services.Connections.Abstractions.IGenericConnection, Fdw.Services.Connections.Abstractions.IConnectionImplementationConfiguration>>.Success(
+            new MsSqlConnectionProvider(factory, secretManagers, new AuthenticationContextAccessor(), loggerFactory?.CreateLogger<MsSqlConnectionProvider>()));
+
+    /// <inheritdoc/>
     /// <remarks>
     /// Asked of the authentication method the connection names, which states its own answer
     /// (<c>ConnectionAuthenticationTypeBase.UsesHostIdentity</c>). A method this kind does not know cannot be
     /// answered for, so it is refused rather than read as "no".
     /// </remarks>
-    protected override IGenericResult<bool> DecideHostIdentity(MsSqlConnectionConfiguration configuration)
+    protected override IGenericResult<bool> DecideHostIdentity(MsSqlConnectionConfiguration configuration, ILogger logger)
     {
         if (string.IsNullOrEmpty(configuration.AuthenticationType))
         {
             return GenericResult<bool>.Failure(
                 ConnectionsResultCodes.ByName("HostIdentityUndetermined"),
+                logger,
                 ResultDetails.Create("name", configuration.Name, "reason", "it names no authentication method"));
         }
 
@@ -450,23 +664,34 @@ public sealed class MsSqlConnectionType
         {
             return GenericResult<bool>.Failure(
                 ConnectionsResultCodes.ByName("HostIdentityUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' is not a MsSql authentication method"));
         }
 
-        return GenericResult<bool>.Success(authentication.UsesHostIdentity(
-            new System.Collections.Generic.Dictionary<string, string?>(configuration.AdditionalProperties, System.StringComparer.OrdinalIgnoreCase)));
+        // The method's own answer is not the whole answer: the string the connection would be opened with is built and read too, so a connection whose
+        // string signs in as the host is a host-identity connection whatever its method says. Nothing is opened here; no secret is read.
+        var values = new System.Collections.Generic.Dictionary<string, string?>(configuration.AdditionalProperties, System.StringComparer.OrdinalIgnoreCase);
+        var identity = FdwReferenceConnections.MsSql.MsSqlConnectionString.Identity(configuration, authentication, values, null, logger);
+        return identity.IsSuccess
+            ? GenericResult<bool>.Success(authentication.UsesHostIdentity(values) || FdwReferenceConnections.MsSql.MsSqlConnectionString.ActsAsHost(identity.Value!))
+            : identity.ToNewResult<bool>();
     }
+
+    /// <inheritdoc/>
+    /// <remarks>This kind calls no address that the platform administrator's list of allowed addresses governs: it opens what its configuration states (a server, a file, a path), not an http or https address.</remarks>
+    protected override IGenericResult<System.Collections.Generic.IReadOnlyList<System.Uri>> DecideAddressesCalled(MsSqlConnectionConfiguration configuration, ILogger logger)
+        => GenericResult<System.Collections.Generic.IReadOnlyList<System.Uri>>.Success([]);
 
     /// <inheritdoc/>
     /// <remarks>
     /// Asked of the authentication method the connection names: its credential fields, read against the connection's
     /// authentication values. Names only; a credential's value is never read here (FDW-1086).
     /// </remarks>
-    protected override IGenericResult<ConnectionCredentialSlots> DescribeCredentials(MsSqlConnectionConfiguration configuration)
+    protected override IGenericResult<ConnectionCredentialSlots> DescribeCredentials(MsSqlConnectionConfiguration configuration, ILogger logger)
     {
-        var credentials = CredentialsOf(configuration);
+        var credentials = CredentialsOf(configuration, logger);
         return credentials.IsFailure
             ? credentials.ToNewResult<ConnectionCredentialSlots>()
             : GenericResult<ConnectionCredentialSlots>.Success(
@@ -474,13 +699,30 @@ public sealed class MsSqlConnectionType
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A connection that names no authentication method reads no secret, so it answers <see langword="false"/> and is not asked for its
+    /// credential slots at start-up (FDW-6387); <see cref="DescribeCredentials"/> still refuses it where connections are saved and read.
+    /// A method this kind does not know is refused, as there. Otherwise the answer is whether the method has a secret credential.
+    /// </remarks>
+    protected override IGenericResult<bool> DecideReadsStoredSecret(MsSqlConnectionConfiguration configuration, ILogger logger)
+    {
+        if (string.IsNullOrEmpty(configuration.AuthenticationType))
+            return GenericResult<bool>.Success(false);
+
+        var credentials = CredentialsOf(configuration, logger);
+        return credentials.IsFailure
+            ? credentials.ToNewResult<bool>()
+            : GenericResult<bool>.Success(credentials.Value.Credentials.Any(credential => credential.Secret));
+    }
+
+    /// <inheritdoc/>
     /// <remarks>Refuses a field the connection's authentication method does not use rather than storing a reference nothing reads.</remarks>
     protected override IGenericResult BindCredentialReferences(
         MsSqlConnectionConfiguration configuration,
         string secretManagerName,
-        IReadOnlyDictionary<string, string> secretKeyByField)
+        IReadOnlyDictionary<string, string> secretKeyByField, ILogger logger)
     {
-        var credentials = CredentialsOf(configuration);
+        var credentials = CredentialsOf(configuration, logger);
         if (credentials.IsFailure)
             return credentials;
 
@@ -491,6 +733,7 @@ public sealed class MsSqlConnectionType
         {
             return GenericResult.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' uses no credential named {string.Join(", ", unused)}"));
@@ -503,12 +746,13 @@ public sealed class MsSqlConnectionType
     // The authentication method the connection names and its credentials; a connection that names none, or
     // one this kind does not know, cannot say which credentials it uses. The method travels with the credentials so a
     // caller never reads the configuration's AuthenticationType again after this has checked it.
-    private static IGenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)> CredentialsOf(MsSqlConnectionConfiguration configuration)
+    private static IGenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)> CredentialsOf(MsSqlConnectionConfiguration configuration, ILogger logger)
     {
         if (string.IsNullOrEmpty(configuration.AuthenticationType))
         {
             return GenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)>.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create("name", configuration.Name, "reason", "it names no authentication method"));
         }
 
@@ -517,6 +761,7 @@ public sealed class MsSqlConnectionType
         {
             return GenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)>.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' is not a MsSql authentication method"));

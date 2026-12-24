@@ -222,7 +222,7 @@ public sealed class MsSqlSecretManager : ISecretManager, IDisposable
                 MsSqlSecretManagerLogger.UnknownCommandType(_logger, managementCommand.CommandType));
         }
 
-        return handler.Validate(managementCommand);
+        return handler.Validate(managementCommand, _logger);
     }
 
     /// <inheritdoc/>

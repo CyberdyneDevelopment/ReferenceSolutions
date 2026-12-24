@@ -1,6 +1,7 @@
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Connections.Abstractions.Authentication;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceAuthentication.OidcRedirect.Authentication;
 
@@ -61,11 +62,13 @@ public abstract class OidcClientAuthenticationConfiguration
 
     /// <summary>Checks that <paramref name="values"/> satisfy this type.</summary>
     /// <param name="values">The authority row's client authentication properties.</param>
+    /// <param name="logger">The logger a refusal writes its line to.</param>
     /// <returns>Success, or a failure naming what is missing.</returns>
-    public abstract IGenericResult Validate(IReadOnlyDictionary<string, string?> values);
+    public abstract IGenericResult Validate(IReadOnlyDictionary<string, string?> values, ILogger logger);
 
     /// <summary>Reports the secret this type needs read before the code exchange.</summary>
     /// <param name="values">The authority row's client authentication properties.</param>
+    /// <param name="logger">The logger a refusal writes its line to.</param>
     /// <returns>
     /// The manager and key to read, or <see cref="SecretRequirement.None"/> when this type needs no
     /// secret - which is the default.
@@ -74,6 +77,6 @@ public abstract class OidcClientAuthenticationConfiguration
     /// Deciding which manager and key belong here because this type owns the property set they come
     /// from; reading the secret does not. The step does that, for each exchange, and keeps nothing.
     /// </remarks>
-    public virtual IGenericResult<SecretRequirement> RequiredSecret(IReadOnlyDictionary<string, string?> values)
+    public virtual IGenericResult<SecretRequirement> RequiredSecret(IReadOnlyDictionary<string, string?> values, ILogger logger)
         => GenericResult<SecretRequirement>.Success(SecretRequirement.None);
 }

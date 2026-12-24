@@ -37,17 +37,11 @@ public sealed class UpdateDataStoreRequestValidator : Validator<UpdateDataStoreR
             .NotEmpty()
             .WithMessage("DataStore name is required in the route");
 
-        // Every field the update applies counts, ClassificationId and Paths included: the console
-        // saves a classification change on its own, and that PATCH carries nothing else.
+        // Every member the update applies counts: UpdateDataStoreChanges is the one list of them, so the console's PATCH that carries only a classification change or only
+        // the working areas is an update, and a member added to the request cannot be forgotten here (FDW-6548).
         RuleFor(x => x)
-            .Must(req => req.StoreType is not null
-                || req.ConnectionName is not null
-                || req.Description is not null
-                || req.WriteMode is not null
-                || req.IsActive is not null
-                || req.ClassificationId is not null
-                || req.Paths is not null)
-            .WithMessage("At least one updateable field must be supplied (StoreType, ConnectionName, Description, WriteMode, IsActive, ClassificationId, or Paths)");
+            .Must(UpdateDataStoreChanges.Stated)
+            .WithMessage(UpdateDataStoreChanges.RefusalMessage);
     }
 }
 

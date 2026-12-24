@@ -63,9 +63,7 @@ public sealed class ProtectedEndpoint : AuthenticatedEndpointBase<ProtectedRespo
     protected override string EndpointDescription => "Returns information about the authenticated user. Requires valid JWT authentication.";
 
     /// <inheritdoc />
-#pragma warning disable AsyncFixer01 // Unnecessary async/await - required for FastEndpoints error handling
     public override async Task HandleAsync(CancellationToken ct)
-#pragma warning restore AsyncFixer01
     {
         var username = User.Identity?.Name ?? LogPlaceholders.Anonymous;
         var roles = User.Claims

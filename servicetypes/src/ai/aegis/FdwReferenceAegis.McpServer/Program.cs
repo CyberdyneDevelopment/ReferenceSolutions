@@ -5,6 +5,7 @@ using Fdw.Aegis;
 using Fdw.Aegis.Logging;
 using Fdw.Aegis.McpServer;
 using Fdw.Results;
+using Fdw.Services.Connections;
 using Fdw.Services.Data;
 using Fdw.Services.Data.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -76,6 +77,12 @@ public static class Program
 
     private static IGenericResult<IHostApplicationBuilder> Register(HostApplicationBuilder builder, ConfigurationSchema schema)
     {
+        // Why the monitor is off (FDW-9498): this host reads its own rows through its one declared connection and never judges a
+        // connection's health, so it holds no evaluations to judge a check with. A host that runs the monitor must register the
+        // Evaluations service type, and Initialize refuses one that does not (CONNECTIONS-60392). The collection reads the value once,
+        // in its Register, which RegisterConfigurationSource runs, so it is stated before that call.
+        ConnectionTypes.HealthMonitorRuns = false;
+
         var configurationSource = AegisHostRegistration.RegisterConfigurationSource(
             builder, SchemaFileName, loggerFactory: null);
         if (configurationSource.IsFailure)

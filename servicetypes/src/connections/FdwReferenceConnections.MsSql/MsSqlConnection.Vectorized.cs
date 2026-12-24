@@ -6,6 +6,7 @@ using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
 using Fdw.Data.MsSql;
 using Fdw.Results;
+using Fdw.Services.Connections;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Connections.Abstractions.Logging;
 using Fdw.Services.Connections.MsSql.Logging;
@@ -34,7 +35,7 @@ public sealed partial class MsSqlConnection : IVectorizedDataConnection
         if (command is not INearestCommand nearest)
             return GenericResult<T>.Failure(MsSqlVectorizedLogger.CommandNotRead(_logger, command.CommandType));
 
-        var translated = await translator.Translate(command, container, cancellationToken).ConfigureAwait(false);
+        var translated = await TranslatorOperations.Translate(translator, command, container, Logger, () => translator.Translate(command, container, Logger, cancellationToken)).ConfigureAwait(false);
         if (!translated.IsSuccess || translated.Value is not { } sqlCommand)
         {
             return translated.Messages.Count > 0

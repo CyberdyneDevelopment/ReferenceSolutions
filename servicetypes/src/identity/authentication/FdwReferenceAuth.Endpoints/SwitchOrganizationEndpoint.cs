@@ -28,14 +28,14 @@ public sealed class SwitchOrganizationEndpoint : SwitchOrganizationEndpointBase
 
     /// <summary>Initializes a new instance of the <see cref="SwitchOrganizationEndpoint"/> class.</summary>
     public SwitchOrganizationEndpoint(
-        IOrganizationProvider organizations,
-        ITenantProvider tenants,
+        IOrganizationConfigurationProvider organizations,
+        ITenantAccess access,
         IAdministrativeAudit audit,
         IAuthenticationRunner runner,
         IAuthenticationFlowProvider flows,
         ISessionCookieDelivery sessions,
         ILogger<SwitchOrganizationEndpoint> logger)
-        : base(logger, organizations, tenants, audit)
+        : base(logger, organizations, access, audit)
     {
         _switch = new SwitchFlowRunner(runner, flows, sessions, logger);
     }
@@ -54,6 +54,6 @@ public sealed class SwitchOrganizationEndpoint : SwitchOrganizationEndpointBase
 
     /// <inheritdoc />
     protected override Task<IGenericResult<(string AccessToken, DateTimeOffset ExpiresAt)>> GenerateNewToken(
-        Guid userId, Guid tenantId, OrganizationConfiguration organization, CancellationToken cancellationToken)
+        Guid userId, Guid tenantId, IOrganizationImplementationConfiguration organization, CancellationToken cancellationToken)
         => _switch.Run(HttpContext, userId.ToString(), tenantId, organization.Id, cancellationToken);
 }

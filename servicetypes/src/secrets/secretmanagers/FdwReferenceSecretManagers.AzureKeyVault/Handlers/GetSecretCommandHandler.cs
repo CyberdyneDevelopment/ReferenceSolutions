@@ -11,6 +11,7 @@ using FdwReferenceSecretManagers.AzureKeyVault.Logging;
 using Fdw.Services.SecretManagers.Commands;
 using Fdw.Services.SecretManagers.Handlers;
 using Fdw.Services.SecretManagers;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceSecretManagers.AzureKeyVault.Handlers;
 
@@ -40,6 +41,7 @@ public sealed class GetSecretCommandHandler
         {
             return GenericResult<SecretValue>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(AzureKeyVaultExecutionContext)));
         }
 
@@ -71,17 +73,18 @@ public sealed class GetSecretCommandHandler
         catch (Exception ex)
         {
             return GenericResult<SecretValue>.Failure(
-                AzureKeyVaultLogger.OperationFailed(akvContext.Logger, "GetSecret", command.SecretKey, ex.Message));
+                AzureKeyVaultLogger.OperationFailed(akvContext.Logger, "GetSecret", command.SecretKey, ExceptionText.Of(ex)));
         }
     }
 
     /// <inheritdoc />
-    protected override IGenericResult ValidateTypedCommand(GetSecretManagerCommand command)
+    protected override IGenericResult ValidateTypedCommand(GetSecretManagerCommand command, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(command.SecretKey))
         {
             return GenericResult.Failure(
                 SecretManagerResultCodes.ByName("SecretKeyRequired"),
+                logger,
                 ResultDetails.Create().With("Operation", "GetSecret"));
         }
 

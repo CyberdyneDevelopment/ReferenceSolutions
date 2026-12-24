@@ -33,6 +33,9 @@ public static partial class UserSecretsLogger
     [MessageLogging(EventId = 71000, Level = LogLevel.Error, Message = "Failed to load secrets from '{filePath}': {errorMessage}")]
     public static partial IGenericMessage SecretsLoadFailed(ILogger logger, string filePath, string errorMessage);
 
+    [MessageLogging(EventId = 63001, Level = LogLevel.Error, Message = "The secrets file holds a JSON value of kind '{valueKind}' at '{key}' that no flattener reads")]
+    public static partial IGenericMessage JsonValueKindUnsupported(ILogger logger, string valueKind, string key);
+
     [MessageLogging(EventId = 11002, Level = LogLevel.Information, Message = "Loaded {count} secrets from '{filePath}'")]
     public static partial IGenericMessage SecretsLoaded(ILogger logger, int count, string filePath);
 

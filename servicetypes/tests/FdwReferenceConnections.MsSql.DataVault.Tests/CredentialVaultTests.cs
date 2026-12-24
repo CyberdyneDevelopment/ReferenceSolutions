@@ -178,7 +178,7 @@ public class CredentialVaultTests
         IPatVault vault = MakeVault(connection.Object);
 
         // Act
-        var result = await vault.Create(Guid.NewGuid(), "   ", "label", null, 5, TestContext.Current.CancellationToken);
+        var result = await vault.Create(Guid.NewGuid(), "   ", "prefix", "label", null, 5, statesAuthorizationDetails: false, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsSuccess.ShouldBeFalse();
@@ -194,7 +194,7 @@ public class CredentialVaultTests
         IPatVault vault = MakeVault();
 
         // Act
-        var result = await vault.Create(Guid.NewGuid(), "raw-token", "label", null, 5, TestContext.Current.CancellationToken);
+        var result = await vault.Create(Guid.NewGuid(), "raw-token", "prefix", "label", null, 5, statesAuthorizationDetails: false, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsSuccess.ShouldBeFalse();
@@ -287,7 +287,7 @@ public class CredentialVaultTests
         IAgentKeyVault vault = MakeVault(connection.Object);
 
         // Act
-        var result = await vault.Create(Guid.NewGuid(), "user", string.Empty, "label", null, TestContext.Current.CancellationToken);
+        var result = await vault.Create(Guid.NewGuid(), "user", string.Empty, "prefix", "label", null, statesAuthorizationDetails: false, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsSuccess.ShouldBeFalse();
@@ -303,7 +303,7 @@ public class CredentialVaultTests
         IAgentKeyVault vault = MakeVault();
 
         // Act
-        var result = await vault.Create(Guid.NewGuid(), "user", "raw-key", "label", null, TestContext.Current.CancellationToken);
+        var result = await vault.Create(Guid.NewGuid(), "user", "raw-key", "prefix", "label", null, statesAuthorizationDetails: false, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsSuccess.ShouldBeFalse();

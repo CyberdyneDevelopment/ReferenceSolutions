@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceHosts.WebMcp.Logging;
 
 /// <summary>Structured events for the WebMCP host option.</summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class WebMcpHostLog
 {
     /// <summary>Logs that the configuration handed to the factory was not a WebMCP record.</summary>

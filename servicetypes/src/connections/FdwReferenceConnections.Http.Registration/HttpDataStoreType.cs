@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Collections.Attributes;
 using Fdw.Services.Data;
 using Fdw.Services.Data.Abstractions;
+using Fdw.Services.Connections.Http.Paging;
 using Fdw.Services.Data.Builders;
 using Microsoft.Extensions.Logging;
 using Fdw.Services.Connections;
@@ -55,5 +57,20 @@ public sealed class HttpDataStoreType : DataStoreTypeBase<IDataStoreImplementati
     // preserved, never a silent substitute.
     public override IDataStoreBuilder SupplyBuilder(ILogger? logger = null)
         => new HttpDataStoreBuilder(ConnectionTypes.ByName("Http").DefaultResponseFormat, logger);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// An HTTP store's containers are endpoints that can page differently from each other and from their connection (FDW-5562): the rules lay a container's own
+    /// style and settings over its connection's and check them with the paging style's own code, the code a read of the container follows.
+    /// </remarks>
+    public override IContainerPagingRules? ContainerPaging => HttpContainerPagingRules.Instance;
+
+    /// <inheritdoc />
+    // Why: an Http store holds Endpoint containers only (FDW-6428).
+    public override IReadOnlyList<string> ContainerTypeNames => ["Endpoint"];
+
+    /// <inheritdoc />
+    // Why: an Http store is a real store, never a plan only (FDW-8723).
+    public override bool IsAbstract => false;
 
 }

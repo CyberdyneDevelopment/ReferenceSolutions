@@ -32,13 +32,18 @@ internal sealed class LimitedGatewayHarness
         container.Setup(c => c.Keys).Returns((IReadOnlyList<IContainerKey>)Array.Empty<IContainerKey>());
         container.Setup(c => c.Nodes).Returns((IReadOnlyList<IDataNode>)Array.Empty<IDataNode>());
         container.Setup(c => c.Description).Returns((string?)null);
+        // The gateway reads the fields a query returns off the container's schema (FDW-4911); this container declares none.
+        var schema = new Mock<IContainerSchema>();
+        schema.Setup(s => s.Fields).Returns((IReadOnlyList<IField>)Array.Empty<IField>());
+        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns((IReadOnlyList<IField>)Array.Empty<IField>());
+        container.As<IStorageContainer>().Setup(c => c.Schema).Returns(schema.Object);
         _dataStoreProvider
             .Setup(p => p.Get(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataContainer>.Success(container.Object));
 
         // The gateway reads the store's row alone, for its ConnectionId, on both paths (FDW-970).
         _dataStoreConfigProvider
-            .Setup(p => p.Get(Store, ConfigurationLevels.RecordOnly, It.IsAny<CancellationToken>()))
+            .Setup(p => p.Get(Store, ConfigurationLevels.RecordOnly, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(
                 new DataStoreImplementationConfiguration { Name = Store, ConnectionId = ConnectionId }));
 

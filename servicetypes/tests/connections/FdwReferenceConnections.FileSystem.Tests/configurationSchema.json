@@ -25,12 +25,11 @@
         "Paths": [
           {
             "Name": "sec",
-            "Path": "sec",
             "PathType": "DatabasePath",
             "Containers": [
               {
                 "Name": "SecretManager",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -48,11 +47,13 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "9595C70E-1E23-35FF-1E8E-FD2344681C81",
                     "Name": "PK_SecretManager",
                     "TypeId": "Physical",
                     "KeyFields": [ { "Name": "RowId", "Ordinal": 0 } ]
                   },
                   {
+                    "Id": "146F1C82-3583-93A1-CD8D-5F2016B50374",
                     "Name": "PK_SecretManager_Logical",
                     "TypeId": "Logical",
                     "KeyFields": [ { "Name": "Id", "Ordinal": 0 } ]
@@ -61,7 +62,7 @@
               },
               {
                 "Name": "EnvironmentVariableSecretManagerConfiguration",
-                "TypeId": "Table",
+                "TypeId": "File",
                 "Format": "Json",
                 "ContinueOnError": true,
                 "PropertyNameCaseInsensitive": true,
@@ -83,21 +84,23 @@
                 ],
                 "Keys": [
                   {
+                    "Id": "CEED1358-39A0-51AD-03FC-14134566B962",
                     "Name": "PK_EnvironmentVariableSecretManagerConfiguration",
                     "TypeId": "Physical",
                     "KeyFields": [ { "Name": "RowId", "Ordinal": 0 } ]
                   },
                   {
+                    "Id": "1857AD21-3FF4-91F4-614A-591407FFA058",
                     "Name": "PK_EnvironmentVariableSecretManagerConfiguration_Logical",
                     "TypeId": "Logical",
                     "KeyFields": [ { "Name": "Id", "Ordinal": 0 } ]
                   },
                   {
+                    "Id": "39B054DE-98B6-AF6F-0804-3918FFF8D32A",
                     "Name": "FK_EnvironmentVariableSecretManagerConfiguration_SecretManager",
                     "TypeId": "Foreign",
                     "KeyFields": [ { "Name": "SecretManagerRowId", "Ordinal": 0 } ],
-                    "ReferencedContainerName": "SecretManager",
-                    "ReferencedKeyName": "PK_SecretManager"
+                    "ReferencedKeyId": "9595C70E-1E23-35FF-1E8E-FD2344681C81"
                   }
                 ]
               }

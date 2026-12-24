@@ -1,3 +1,4 @@
+using Fdw.Services.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -143,7 +144,7 @@ internal static class NodePipelines
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        var found = await pipelines.Get(pipelineName, cancellationToken).ConfigureAwait(false);
+        var found = await pipelines.Get(pipelineName, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
         return found.IsSuccess && found.Value is { } pipeline
             ? GenericResult<Guid>.Success(pipeline.Id)
             : GenericResult<Guid>.Failure(NodePipelineLog.PipelineNotFound(logger, nodeName, pipelineName));

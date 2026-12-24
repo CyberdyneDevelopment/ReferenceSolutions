@@ -25,6 +25,9 @@ public sealed class DataSetAggregateCompositionTests
     private static readonly Guid DataSetId = Guid.NewGuid();
     private static readonly Guid Source1Id = Guid.NewGuid();
     private static readonly Guid Source2Id = Guid.NewGuid();
+    private static readonly Guid FieldBId = Guid.NewGuid();
+    private const string DataSetText = "The data set the composition test reads";
+    private const string FieldBText = "The second field of the data set";
 
     [Fact]
     [Trait("Priority", "P1")]
@@ -39,18 +42,78 @@ public sealed class DataSetAggregateCompositionTests
         var provider = new DataSetConfigurationProvider(
             NullLogger<DataSetConfigurationProvider>.Instance,
             GatewayProviderFor(gateway),
-            "PlatformConfiguration", "data", "DataSet", new Fdw.Services.Configuration.UnavailablePlacement());
+            "PlatformConfiguration", "data", "DataSet", new Fdw.Services.Configuration.UnavailablePlacement(),
+            // Why strict: a read never writes a description, so any call to the writer is a defect the test must see, not a null result it hides.
+            new Moq.Mock<Fdw.Services.Descriptions.IDescriptionWriter>(Moq.MockBehavior.Strict).Object,
+            new DescribedReader(),
+            // FDW-8143: a read of one data set takes its own description from the query parts.
+            OwnDescription(),
+            // The Transformation domain closes the attachments of field mappings a write removes (FDW-8006). Strict: this read removes none.
+            new Moq.Mock<Fdw.Services.Data.Transformations.ITransformationAttachmentProvider>(Moq.MockBehavior.Strict).Object,
+            // The data store domain, whose containers a save checks its columns against (FDW-8596). Strict: this read saves nothing.
+            new System.Lazy<Fdw.Services.Data.IDataStoreConfigurationProvider>(() => new Moq.Mock<Fdw.Services.Data.IDataStoreConfigurationProvider>(Moq.MockBehavior.Strict).Object), new Fdw.Services.Configuration.UnavailableAppLinks());
         provider.Register(Implementation, implementationProvider);
 
         var result = await provider.Get(DataSetId, TestContext.Current.CancellationToken);
 
-        result.IsSuccess.ShouldBeTrue();
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
         result.Value.ShouldNotBeNull();
         result.Value!.Fields.Count.ShouldBe(3);
         result.Value.KeyFields.Count.ShouldBe(1);
         result.Value.Sources.Count.ShouldBe(2);
         // SourceIds is computed from the composed Sources.
         result.Value.SourceIds.ShouldBe(new[] { Source1Id, Source2Id }, ignoreOrder: true);
+        // FDW-6208: the read fills each description from the descriptions table, once for the set; a field with no entry keeps none.
+        result.Value.Description.ShouldBe(DataSetText);
+        result.Value.Fields.Single(field => field.Id == FieldBId).Description.ShouldBe(FieldBText);
+        result.Value.Fields.Where(field => field.Id != FieldBId).ShouldAllBe(field => field.Description == null);
+    }
+
+    private static Fdw.Services.Descriptions.IDescriptionQueries OwnDescription()
+    {
+        var queries = new Moq.Mock<Fdw.Services.Descriptions.IDescriptionQueries>(Moq.MockBehavior.Strict);
+        queries
+            .Setup(q => q.OwnTexts("DataSet", Moq.It.IsAny<IReadOnlyCollection<Guid>>(), Moq.It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Fdw.Results.GenericResult<IReadOnlyDictionary<Guid, string>>.Success(new Dictionary<Guid, string> { [DataSetId] = DataSetText }));
+        return queries.Object;
+    }
+
+    // Why hand-written and not Mock.Of: a bare Moq stand-in answers a result-returning method with a result the provider cannot use, so the read
+    // fails for a reason that is not the code under test. This reader states what it answers, and any method the read does not use throws.
+    private sealed class DescribedReader : Fdw.Services.Descriptions.Abstractions.IDescriptionReader
+    {
+        private static Fdw.Services.Descriptions.Abstractions.DescriptionEntry Entry(string type, Guid thingId, string name, Guid? ownerId, string text)
+            => new(new Fdw.Services.Descriptions.Abstractions.DescriptionKey(type, "Text", thingId, "en"), name,
+                ownerId is { } owner ? new Fdw.Services.Descriptions.Abstractions.DescriptionOwner(owner, "DS1") : null, text);
+
+        public Task<IGenericResult<IReadOnlyDictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry>>> ReadMany(
+            string type, string subType, IReadOnlyCollection<Guid> thingIds, CancellationToken cancellationToken = default)
+        {
+            type.ShouldBe("DataSet");
+            IReadOnlyDictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry> found = thingIds.Contains(DataSetId)
+                ? new Dictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry> { [DataSetId] = Entry(type, DataSetId, "DS1", null, DataSetText) }
+                : new Dictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry>();
+            return Task.FromResult(GenericResult<IReadOnlyDictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry>>.Success(found));
+        }
+
+        public Task<IGenericResult<IReadOnlyDictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry>>> ReadOwnedBy(
+            string type, string subType, IReadOnlyCollection<Guid> ownerIds, CancellationToken cancellationToken = default)
+        {
+            type.ShouldBe("DataSetField");
+            IReadOnlyDictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry> found = ownerIds.Contains(DataSetId)
+                ? new Dictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry> { [FieldBId] = Entry(type, FieldBId, "B", DataSetId, FieldBText) }
+                : new Dictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry>();
+            return Task.FromResult(GenericResult<IReadOnlyDictionary<Guid, Fdw.Services.Descriptions.Abstractions.DescriptionEntry>>.Success(found));
+        }
+
+        public Task<IGenericResult> Fill<T>(string type, string subType, IReadOnlyList<T> things, Func<T, Guid> idOf, Action<T, string> fill, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("The data set read does not call Fill.");
+
+        public Task<IGenericResult<IReadOnlyCollection<Guid>>> Find(string type, string subType, string text, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("The data set read does not call Find.");
+
+        public Task<IGenericResult<IReadOnlyList<Fdw.Services.Descriptions.Abstractions.DescriptionVersion>>> Versions(string type, string subType, Guid thingId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("The data set read does not call Versions.");
     }
 
     // Why hand-written: exercises the real read — header read by [Id], then by-type child reads JOINed
@@ -67,7 +130,7 @@ public sealed class DataSetAggregateCompositionTests
         public void InvalidateCachedResults(DataStoreTarget target) => Invalidated.Add(target);
 
         private readonly IReadOnlyList<IDataStore> _stores;
-        private readonly List<DomainConfiguration> _domainRows;
+        private readonly List<DataSetDomainConfiguration> _domainRows;
         private readonly List<SimpleDataSetConfiguration> _datasets;
         private readonly List<DataSetFieldConfiguration> _fields;
         private readonly List<DataSetKeyFieldConfiguration> _keyFields;
@@ -116,12 +179,12 @@ public sealed class DataSetAggregateCompositionTests
 
         public AggregateGateway()
         {
-            _domainRows = [new DomainConfiguration { Id = DataSetId, Name = "DS1", Domain = "DataSet", Implementation = DataSetAggregateCompositionTests.Implementation }];
+            _domainRows = [new DataSetDomainConfiguration { Id = DataSetId, Name = "DS1", Domain = "DataSet", Implementation = DataSetAggregateCompositionTests.Implementation }];
             _datasets = [new SimpleDataSetConfiguration { Id = DataSetId, Name = "DS1" }];
             _fields =
             [
                 new DataSetFieldConfiguration { Id = Guid.NewGuid(), Name = "A", Ordinal = 0 },
-                new DataSetFieldConfiguration { Id = Guid.NewGuid(), Name = "B", Ordinal = 1 },
+                new DataSetFieldConfiguration { Id = FieldBId, Name = "B", Ordinal = 1 },
                 new DataSetFieldConfiguration { Id = Guid.NewGuid(), Name = "C", Ordinal = 2 }
             ];
             _keyFields = [new DataSetKeyFieldConfiguration { Id = Guid.NewGuid(), KeyName = "PK", KeyType = "Surrogate" }];
@@ -147,7 +210,8 @@ public sealed class DataSetAggregateCompositionTests
 
         public Task<IGenericResult<T>> Execute<T>(IDataCommand command, DataStoreTarget target, CancellationToken cancellationToken = default)
         {
-            if (typeof(T) == typeof(IEnumerable<DomainConfiguration>))
+            // Why DataSetDomainConfiguration: since 1.6.0 (FDW-6115) the data set provider's base reads the domain rows as its own domain record type.
+            if (typeof(T) == typeof(IEnumerable<DataSetDomainConfiguration>))
                 return Task.FromResult(GenericResult<T>.Success((T)(object)_domainRows.AsEnumerable()));
             if (typeof(T) == typeof(IEnumerable<SimpleDataSetConfiguration>))
                 return Task.FromResult(GenericResult<T>.Success((T)(object)_datasets.AsEnumerable()));
@@ -165,7 +229,7 @@ public sealed class DataSetAggregateCompositionTests
                 return Task.FromResult(GenericResult<T>.Success((T)(object)selected));
             }
 
-            return Task.FromResult(GenericResult<T>.Failure(new GenericMessage($"Unhandled type {typeof(T).Name} in AggregateGateway stub")));
+            return Task.FromResult(GenericResult<T>.Failure(new GenericMessage($"Unhandled type {typeof(T)} in AggregateGateway stub")));
         }
 
         public Task<IGenericResult<IEnumerable<object>>> Execute(IDataCommand command, DataStoreTarget target, Type rowType, CancellationToken cancellationToken = default)
@@ -189,6 +253,9 @@ public sealed class DataSetAggregateCompositionTests
         public Task<IGenericResult<Fdw.Data.RowSources.Abstractions.IRecordSource<Fdw.Data.RowSources.Abstractions.DataRecord>>> OpenRecordSource(IDataCommand command, DataStoreTarget target, CancellationToken cancellationToken = default)
             => throw new System.NotImplementedException();
 
+        public Task<IGenericResult<Fdw.Data.RowSources.Abstractions.IRecordSource<Fdw.Data.RowSources.Abstractions.DataRecord>>> OpenRecordSource(IDataCommand command, DataSetTarget target, CancellationToken cancellationToken = default)
+            => throw new System.NotImplementedException();
+
         public Task<IGenericResult<IDataGatewayTransaction>> BeginTransaction(string connectionName, CancellationToken cancellationToken = default)
             => Task.FromResult(GenericResult<IDataGatewayTransaction>.Failure(new GenericMessage("Transactions not used in this test")));
 
@@ -207,6 +274,8 @@ public sealed class DataSetAggregateCompositionTests
             var keyFieldContainer = Leaf("DataSetKeyField");
             var aggregateContainer = Leaf("DataSetAggregate");
             var joinContainer = Leaf("DataSetJoin");
+            // FDW-4997: a data set's own filter conditions hang from the implementation row like its other children (data.DataSetFilter).
+            var filterContainer = Leaf("DataSetFilter");
 
             var domainReferencing = new List<ReferencingKeyBinding>();
             var domainContainer = Container("DataSet", domainReferencing, Identity("DataSet"));
@@ -216,6 +285,7 @@ public sealed class DataSetAggregateCompositionTests
                 Binding("SimpleDataSetConfigurationRowId", fieldContainer),
                 Binding("SimpleDataSetConfigurationRowId", keyFieldContainer),
                 Binding("SimpleDataSetConfigurationRowId", sourceContainer),
+                Binding("SimpleDataSetConfigurationRowId", filterContainer),
             ],
             [
                 Key("Physical", "PK_SimpleDataSetConfiguration", "RowId", null),
@@ -229,7 +299,7 @@ public sealed class DataSetAggregateCompositionTests
             var containers = new List<IDataContainer>
             {
                 dataSetContainer, domainContainer, fieldContainer, keyFieldContainer, sourceContainer,
-                aggregateContainer, joinContainer, valueMapContainer, fieldMappingContainer,
+                aggregateContainer, joinContainer, valueMapContainer, fieldMappingContainer, filterContainer,
             };
             path.Setup(p => p.Containers).Returns(containers);
             path.Setup(p => p.Container(It.IsAny<string>())).Returns((string n) =>

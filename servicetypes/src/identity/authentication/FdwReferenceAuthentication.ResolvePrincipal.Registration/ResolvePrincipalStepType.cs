@@ -8,6 +8,7 @@ using Fdw.Services.Authentication.Flow;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Context;
+using Fdw.Services.Authentication.Abstractions.Results;
 using Fdw.Services.Authentication.Abstractions.Steps;
 using Fdw.Services.ExternalIdentityProviders.Abstractions;
 using Fdw.Services.ExternalIdentityProviders.Binding;
@@ -123,12 +124,12 @@ public sealed class ResolvePrincipalStepType
 
     /// <inheritdoc />
     public Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, ITenantProvider tenants, CancellationToken cancellationToken = default)
-        => Execute(context, configuration: null, tenants, cancellationToken);
+        AuthenticationContext context, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
+        => Execute(context, configuration: null, tenants, access, cancellationToken);
 
     /// <inheritdoc />
     public async Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, string? configuration, ITenantProvider tenants, CancellationToken cancellationToken = default)
+        AuthenticationContext context, string? configuration, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
     {
         InvitationRedemption? invitations = null;
         if (configuration is not null)
@@ -248,7 +249,7 @@ public sealed class ResolvePrincipalStepType
         // is exact. It used to be the row whose TenantId was null, but every tenant column is NOT NULL
         // and the seed writes the global tenant's id, so a null test matched nothing and every
         // first-time sign-in was refused as unbound (FDW-825).
-        var allTenants = await tenants.GetAllTenants(cancellationToken).ConfigureAwait(false);
+        var allTenants = await tenants.Get(cancellationToken).ConfigureAwait(false);
         if (allTenants.IsFailure)
             return allTenants.ToNewResult<StepOutcome>();
 
@@ -269,7 +270,7 @@ public sealed class ResolvePrincipalStepType
         // never seen. Refusing is the whole point of the step: the alternative is inventing a
         // principal for them.
         if (bindings.Value is not [var binding] || binding.ProvisionerName is not { Length: > 0 } name)
-            return GenericResult<StepOutcome>.Failure(ResolvePrincipalLog.NoBinding(_logger, subject.Issuer));
+            return CredentialRefusals.Refused(ResolvePrincipalLog.NoBinding(_logger, subject.Issuer)).ToNewResult<StepOutcome>();
 
         var provisioner = await _request!.Provisioners.Get(name, cancellationToken).ConfigureAwait(false);
         if (provisioner.IsFailure)

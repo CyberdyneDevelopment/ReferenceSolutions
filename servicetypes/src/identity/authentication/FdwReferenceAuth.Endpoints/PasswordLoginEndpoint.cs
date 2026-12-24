@@ -9,7 +9,11 @@ using Fdw.Services.Authentication.Abstractions.Steps;
 using Fdw.Services.Authentication.Flow;
 using Fdw.Services.Authentication.Sessions;
 using Fdw.Services.Users.Results;
+using FdwReferenceAuth.Endpoints.Logging;
+using Fdw.Web.RestEndpoints.ErrorMapping;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceAuth.Endpoints;
 
@@ -39,18 +43,22 @@ public sealed class PasswordLoginEndpoint : Endpoint<PasswordLoginRequest, Passw
     private readonly IAuthenticationFlowProvider _flows;
     private readonly ISessionCookieDelivery _sessions;
     private readonly IPresentedPasswordCredentialAccessor _presented;
+    private readonly ILogger<PasswordLoginEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="PasswordLoginEndpoint"/> class.</summary>
     /// <param name="runner">Runs the flow.</param>
     /// <param name="flows">Supplies the flow to run.</param>
     /// <param name="sessions">Sets the session cookie when the flow delivers a session (FDW-903).</param>
     /// <param name="presented">Presents the request's credential to the flow's credential step.</param>
+    /// <param name="logger">The logger.</param>
     public PasswordLoginEndpoint(
         IAuthenticationRunner runner,
         IAuthenticationFlowProvider flows,
         ISessionCookieDelivery sessions,
-        IPresentedPasswordCredentialAccessor presented)
+        IPresentedPasswordCredentialAccessor presented,
+        ILogger<PasswordLoginEndpoint>? logger = null)
     {
+        _logger = logger ?? NullLogger<PasswordLoginEndpoint>.Instance;
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
         _flows = flows ?? throw new ArgumentNullException(nameof(flows));
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
@@ -71,19 +79,19 @@ public sealed class PasswordLoginEndpoint : Endpoint<PasswordLoginRequest, Passw
         // whether a bearer token or a session comes back, and there is no default to fall back on.
         if (string.IsNullOrWhiteSpace(req.FlowName))
         {
-            await Send.ResponseAsync(new PasswordLoginResponse(), StatusCodes.Status400BadRequest, ct)
-                .ConfigureAwait(false);
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(
+                GenericResult.Failure(AuthenticationLog.FlowNameMissing(_logger)), HttpContext)).ConfigureAwait(false);
             return;
         }
 
         // Not 401: the caller's credentials were never reached, and reporting a flow that is missing,
         // switched off or broken as a rejected password would send whoever reads it looking at the
-        // wrong thing. Which of the three is FlowSelectionStatus's one mapping (FDW-910).
+        // wrong thing. Which of the three is FlowSelectionStatus's one mapping (FDW-910), and the body is the
+        // lookup's own coded failure (FDW-6945), never an empty success body.
         var flow = await _flows.Get(req.FlowName, ct).ConfigureAwait(false);
         if (flow.IsFailure || flow.Value is null)
         {
-            await Send.ResponseAsync(new PasswordLoginResponse(), FlowSelectionStatus.For(flow), ct)
-                .ConfigureAwait(false);
+            await Send.ResultAsync(FlowSelectionStatus.Answer(flow, HttpContext)).ConfigureAwait(false);
             return;
         }
 
@@ -110,8 +118,7 @@ public sealed class PasswordLoginEndpoint : Endpoint<PasswordLoginRequest, Passw
 
         if (result.IsFailure || result.Value is not FlowResult.Completed completed)
         {
-            await Send.ResponseAsync(new PasswordLoginResponse(), FlowRunStatus.For(result), ct)
-                .ConfigureAwait(false);
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(FlowRunStatus.Failed(result, _logger, flow.Value.Name), HttpContext)).ConfigureAwait(false);
             return;
         }
 
@@ -122,8 +129,8 @@ public sealed class PasswordLoginEndpoint : Endpoint<PasswordLoginRequest, Passw
             var delivered = await _sessions.Deliver(HttpContext, flow.Value, completed.Token, ct).ConfigureAwait(false);
             if (delivered.IsFailure)
             {
-                await Send.ResponseAsync(new PasswordLoginResponse(), StatusCodes.Status500InternalServerError, ct)
-                    .ConfigureAwait(false);
+                // The session was created and could not be handed to the browser: the host's fault, answered with the failure's own code.
+                await Send.ResultAsync(ResultHttpStatusMapper.Answer(delivered, HttpContext)).ConfigureAwait(false);
                 return;
             }
 

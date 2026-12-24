@@ -1,5 +1,8 @@
+using Fdw.Results;
 using Fdw.Services.Connections.MsSql.Authentication;
 using Fdw.Services.Connections.MsSql.Authentication.Types;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.MsSql.Tests;
 
@@ -23,26 +26,26 @@ public class WindowsAuthProcessorTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentAppendsIntegratedSecurity()
+    public void ApplyAuthenticationSetsIntegratedSecurity()
     {
-        var auth = new WindowsAuthConfiguration();
-        var result = auth.BuildAuthFragment(EmptyKvp, null);
+        var builder = new SqlConnectionStringBuilder();
+        var result = new WindowsAuthConfiguration().ApplyAuthentication(builder, EmptyKvp, null, NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("Integrated Security=True;");
+        builder.IntegratedSecurity.ShouldBeTrue();
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentDoesNotContainPasswordOrUserId()
+    public void ApplyAuthenticationSetsNoPasswordOrUserId()
     {
-        var auth = new WindowsAuthConfiguration();
-        var result = auth.BuildAuthFragment(EmptyKvp, null);
+        var builder = new SqlConnectionStringBuilder();
+        var result = new WindowsAuthConfiguration().ApplyAuthentication(builder, EmptyKvp, null, NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldNotContain("Password");
-        result.Value!.ShouldNotContain("User");
+        builder.ConnectionString.ShouldNotContain("Password", Case.Insensitive);
+        builder.ConnectionString.ShouldNotContain("User ID", Case.Insensitive);
     }
 
     [Fact]
@@ -51,7 +54,7 @@ public class WindowsAuthProcessorTests
     public void ValidateAlwaysSucceeds()
     {
         var auth = new WindowsAuthConfiguration();
-        var result = auth.Validate(EmptyKvp);
+        var result = auth.Validate(EmptyKvp, NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
     }

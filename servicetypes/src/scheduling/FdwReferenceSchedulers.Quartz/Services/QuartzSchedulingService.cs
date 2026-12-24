@@ -9,13 +9,13 @@ using Fdw.Results;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Execution.Abstractions.OptionTypes;
 using Fdw.Services.Scheduling.Abstractions;
+using Fdw.Services.Scheduling.Abstractions.Configuration;
 using Fdw.Services.Scheduling.Execution;
 using Quartz;
 using Quartz.Impl.Matchers;
-using Quartz.Impl.Triggers;
-using TriggerKinds = Fdw.Services.Scheduling.Abstractions.OptionTypes.TriggerTypeImplementations;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using FdwReferenceSchedulers.Quartz.LiveTriggers;
 using FdwReferenceSchedulers.Quartz.Logging;
 using FdwReferenceSchedulers.Quartz.Translators;
 
@@ -27,8 +27,8 @@ namespace FdwReferenceSchedulers.Quartz.Services;
 /// <see cref="QuartzSchedulingTranslators"/>, then executes the resulting native call against the
 /// live Quartz <see cref="IScheduler"/>. Execution history reads/writes go through
 /// <see cref="ISchedulerImplementationConfiguration.DataStoreName"/>/<c>PathName</c>/
-/// <c>ScheduleContainerName + "History"</c> — the target this scheduler's own configuration assigns,
-/// the same values <see cref="Services.ScheduledPipelineJob"/> writes to per fire.
+/// <c>ScheduleHistoryContainers.Of(ScheduleContainerName)</c> — the target this scheduler's own configuration assigns,
+/// the same values the framework's <see cref="IScheduleFireRecorder"/> writes to per fire, from <see cref="Services.ScheduledPipelineJob"/>'s job data (FDW-9505).
 /// </summary>
 public sealed class QuartzSchedulingService : IFrameworkSchedulingService
 {
@@ -36,18 +36,21 @@ public sealed class QuartzSchedulingService : IFrameworkSchedulingService
     private readonly IScheduler _scheduler;
     private readonly IDataGateway _dataGateway;
     private readonly ISchedulerImplementationConfiguration _configuration;
+    private readonly ISlotRole _role;
 
     /// <summary>Initializes a new instance of the <see cref="QuartzSchedulingService"/> class.</summary>
     public QuartzSchedulingService(
         ILogger<QuartzSchedulingService> logger,
         IScheduler scheduler,
         IDataGateway dataGateway,
-        ISchedulerImplementationConfiguration configuration)
+        ISchedulerImplementationConfiguration configuration,
+        ISlotRole role)
     {
         _logger = logger ?? NullLogger<QuartzSchedulingService>.Instance;
         _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
         _dataGateway = dataGateway ?? throw new ArgumentNullException(nameof(dataGateway));
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        _role = role ?? throw new ArgumentNullException(nameof(role));
     }
 
     /// <inheritdoc />
@@ -113,9 +116,22 @@ public sealed class QuartzSchedulingService : IFrameworkSchedulingService
 
     /// <inheritdoc />
     public async Task<IGenericResult> TriggerSchedule(string scheduleId, CancellationToken cancellationToken = default)
-        => await Execute(
+    {
+        // Why the role is asked here (FDW-8450): a standby copy runs no job (SlotRoleTriggerListener vetoes every fire, FDW-6055), so a
+        // fire it took would be answered as taken and then dropped. Asked on every fire, since a swap changes a running copy's role, and
+        // here rather than in a route so every caller (the fire route, the event raise, host code) is refused the same way. A host with
+        // no slot file is not gated.
+        var mayRun = _role.BackgroundWorkMayRun();
+        // Why Caused: a role that cannot be read carries its own code and messages, which pass up under this message (FDW-8538).
+        if (mayRun.IsFailure)
+            return GenericResult.Caused(mayRun, QuartzSchedulingLog.FireRefusedRoleUnknown(_logger, scheduleId));
+        if (mayRun.Value is not true)
+            return GenericResult.Failure(QuartzSchedulingLog.FireRefusedStandby(_logger, scheduleId));
+
+        return await Execute(
             new TriggerScheduleCommand(scheduleId, _configuration.DataStoreName, _configuration.PathName, _configuration.ScheduleContainerName),
             QuartzSchedulingTranslators.Trigger, scheduleId, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public async Task<IGenericResult> TriggerCatchup(string scheduleId, DateTimeOffset dueTime, CancellationToken cancellationToken = default)
@@ -172,7 +188,7 @@ public sealed class QuartzSchedulingService : IFrameworkSchedulingService
         var query = Query.From<ScheduleExecutionRecord>(
                 _configuration.DataStoreName,
                 _configuration.PathName,
-                _configuration.ScheduleContainerName + "History")
+                ScheduleHistoryContainers.Of(_configuration.ScheduleContainerName))
             .Where("ScheduleName", scheduleId);
 
         if (startDate.HasValue)
@@ -243,28 +259,16 @@ public sealed class QuartzSchedulingService : IFrameworkSchedulingService
         var isActive = state != TriggerState.Paused && trigger.GetNextFireTimeUtc().HasValue;
         var nextExecution = isActive ? trigger.GetNextFireTimeUtc()?.UtcDateTime : null;
 
-        switch (trigger)
+        if (QuartzLiveTriggerKinds.All().FirstOrDefault(kind => kind.Matches(trigger)) is not { } liveKind)
         {
-            case ICronTrigger cron:
-                return GenericResult<QuartzScheduleRecord>.Success(new QuartzScheduleRecord(
-                    scheduleId, scheduleId, processId, nameof(TriggerKinds.Cron), cron.CronExpressionString,
-                    intervalSeconds: null, executeAtUtc: null, isActive, cron.TimeZone.Id, nextExecution));
-
-            case ISimpleTrigger simple when simple.RepeatCount == SimpleTriggerImpl.RepeatIndefinitely:
-                // Why UTC: a simple trigger has no time zone; it fires on an interval from its start.
-                return GenericResult<QuartzScheduleRecord>.Success(new QuartzScheduleRecord(
-                    scheduleId, scheduleId, processId, nameof(TriggerKinds.Interval), cronExpression: null,
-                    (int)simple.RepeatInterval.TotalSeconds, executeAtUtc: null, isActive, TimeZoneInfo.Utc.Id, nextExecution));
-
-            case ISimpleTrigger simple when simple.RepeatCount == 0:
-                return GenericResult<QuartzScheduleRecord>.Success(new QuartzScheduleRecord(
-                    scheduleId, scheduleId, processId, nameof(TriggerKinds.Once), cronExpression: null,
-                    intervalSeconds: null, simple.StartTimeUtc.UtcDateTime, isActive, TimeZoneInfo.Utc.Id, nextExecution));
-
-            default:
-                return GenericResult<QuartzScheduleRecord>.Failure(
-                    QuartzSchedulingLog.UnrecognisedTrigger(_logger, scheduleId, trigger.GetType().Name));
+            return GenericResult<QuartzScheduleRecord>.Failure(
+                QuartzSchedulingLog.UnrecognisedTrigger(_logger, scheduleId, trigger.GetType().Name));
         }
+
+        var reading = liveKind.Read(trigger);
+        return GenericResult<QuartzScheduleRecord>.Success(new QuartzScheduleRecord(
+            scheduleId, scheduleId, processId, reading.TriggerType, reading.CronExpression,
+            reading.IntervalSeconds, reading.ExecuteAtUtc, isActive, reading.TimeZoneId, nextExecution));
     }
 
     private sealed class QuartzScheduleRecord : IGenericSchedule

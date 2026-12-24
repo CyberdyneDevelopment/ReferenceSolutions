@@ -4,6 +4,7 @@ using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
 using FdwReferenceAuthentication.OidcRedirect.Authentication.Results;
 using Fdw.Services.Connections.Abstractions.Authentication;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceAuthentication.OidcRedirect.Authentication.Types;
 
@@ -28,7 +29,7 @@ public sealed class ClientSecretConfiguration : OidcClientAuthenticationConfigur
     }
 
     /// <inheritdoc/>
-    public override IGenericResult Validate(IReadOnlyDictionary<string, string?> values)
+    public override IGenericResult Validate(IReadOnlyDictionary<string, string?> values, ILogger logger)
     {
         var errors = new List<string>();
         values.TryGetValue("SecretManagerName", out var secretManagerName);
@@ -42,6 +43,7 @@ public sealed class ClientSecretConfiguration : OidcClientAuthenticationConfigur
             ? GenericResult.Success()
             : GenericResult.Failure(
                 OidcClientAuthenticationResultCodes.ByName("ClientAuthenticationInvalid"),
+                logger,
                 ResultDetails.Create("ValidationErrors", string.Join("; ", errors)));
     }
 
@@ -51,9 +53,9 @@ public sealed class ClientSecretConfiguration : OidcClientAuthenticationConfigur
     /// key belongs here. Naming the manager rather than accepting one means the step reads the store
     /// the authority declared and has no way to prefer a different one.
     /// </remarks>
-    public override IGenericResult<SecretRequirement> RequiredSecret(IReadOnlyDictionary<string, string?> values)
+    public override IGenericResult<SecretRequirement> RequiredSecret(IReadOnlyDictionary<string, string?> values, ILogger logger)
     {
-        var validation = Validate(values);
+        var validation = Validate(values, logger);
         if (!validation.IsSuccess)
             return validation.ToNewResult<SecretRequirement>();
 

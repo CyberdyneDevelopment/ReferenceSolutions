@@ -37,11 +37,12 @@ public sealed class SwitchTenantEndpoint : SwitchTenantEndpointBase
     /// <summary>Initializes a new instance of the <see cref="SwitchTenantEndpoint"/> class.</summary>
     public SwitchTenantEndpoint(
         ITenantProvider tenantProvider,
+        ITenantAccess access,
         IAuthenticationRunner runner,
         IAuthenticationFlowProvider flows,
         ISessionCookieDelivery sessions,
         ILogger<SwitchTenantEndpoint> logger)
-        : base(logger, tenantProvider)
+        : base(logger, tenantProvider, access)
     {
         _switch = new SwitchFlowRunner(runner, flows, sessions, logger);
     }

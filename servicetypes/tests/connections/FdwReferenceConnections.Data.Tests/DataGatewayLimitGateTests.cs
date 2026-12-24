@@ -44,7 +44,8 @@ public sealed class DataGatewayLimitGateTests
 
         // Act
         var first = service.Execute<string>(new QueryCommand<Dictionary<string, object?>>(), _harness.Target, TestContext.Current.CancellationToken);
-        await entered.Task;
+        // A first call refused before it reaches the connection never enters it: the test ends on that refusal instead of waiting forever.
+        (await Task.WhenAny(entered.Task, first)).ShouldBe(entered.Task, first.IsCompleted ? (await first).CurrentMessage : null);
         var whileFull = await service.Execute<string>(new QueryCommand<Dictionary<string, object?>>(), _harness.Target, TestContext.Current.CancellationToken);
         release.SetResult(GenericResult<string>.Success("first"));
         var firstResult = await first;

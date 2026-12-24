@@ -1,5 +1,6 @@
 using Fdw.Services.Connections.MsSql.Authentication;
 using Fdw.Services.Connections.MsSql.Authentication.Types;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.MsSql.Tests;
 
@@ -23,7 +24,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void SqlAuthValidateFailsWhenUsernameIsMissing()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp(("SecretKeyName", "my-secret")));
+        var result = auth.Validate(Kvp(("SecretKeyName", "my-secret")), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull();
@@ -36,7 +37,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void SqlAuthValidateFailsWhenUsernameIsEmpty()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp(("Username", ""), ("SecretKeyName", "my-secret")));
+        var result = auth.Validate(Kvp(("Username", ""), ("SecretKeyName", "my-secret")), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull();
@@ -49,7 +50,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void SqlAuthValidateFailsWhenSecretKeyNameIsMissing()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp(("Username", "testuser")));
+        var result = auth.Validate(Kvp(("Username", "testuser")), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull();
@@ -62,7 +63,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void SqlAuthValidateFailsWhenSecretKeyNameIsEmpty()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp(("Username", "testuser"), ("SecretKeyName", "")));
+        var result = auth.Validate(Kvp(("Username", "testuser"), ("SecretKeyName", "")), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull();
@@ -75,7 +76,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void SqlAuthValidateFailsWhenBothRequiredPropertiesMissing()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp());
+        var result = auth.Validate(Kvp(), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull();
@@ -89,7 +90,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void SqlAuthValidateSucceedsWhenAllRequiredPropertiesPresent()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp(("Username", "testuser"), ("SecretKeyName", "my-secret")));
+        var result = auth.Validate(Kvp(("Username", "testuser"), ("SecretKeyName", "my-secret")), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
     }
@@ -100,7 +101,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void WindowsAuthValidateAlwaysSucceeds()
     {
         var auth = new WindowsAuthConfiguration();
-        var result = auth.Validate(Kvp());
+        var result = auth.Validate(Kvp(), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
     }
@@ -111,7 +112,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void ManagedIdentityValidateAlwaysSucceeds()
     {
         var auth = new ManagedIdentityConfiguration();
-        var result = auth.Validate(Kvp());
+        var result = auth.Validate(Kvp(), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
     }
@@ -122,7 +123,7 @@ public sealed class MsSqlAuthenticationProcessorBaseAdditionalTests
     public void EntraIdValidateAlwaysSucceeds()
     {
         var auth = new EntraIdConfiguration();
-        var result = auth.Validate(Kvp());
+        var result = auth.Validate(Kvp(), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
     }

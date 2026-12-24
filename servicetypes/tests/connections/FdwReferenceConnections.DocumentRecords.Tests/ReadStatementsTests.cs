@@ -1,5 +1,6 @@
 using System;
 using System.Data;
+using System.Linq;
 using Fdw.Documents.Records.Abstractions.Links;
 using FdwReferenceConnections.DocumentRecords.Sql;
 
@@ -78,5 +79,75 @@ public sealed class ReadStatementsTests
         statement.Text.ShouldContain("(@OrganizationId IS NOT NULL AND TenantId = @TenantId AND OrganizationId = @OrganizationId)");
         command.Parameters["@OrganizationId"].SqlDbType.ShouldBe(SqlDbType.UniqueIdentifier);
         command.Parameters["@OrganizationId"].Value.ShouldBe(DBNull.Value);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public void ADefinitionsListsComeBackWithItInPositionOrder()
+    {
+        var tenant = DocumentRecordsTestFixture.NewId();
+
+        DefinitionStatements.DocumentTypes(tenant, null).Text.ShouldContain("FROM doc.DocumentTypeAttribute a WHERE a.DocumentTypeDefinitionId = t.Id ORDER BY a.Position FOR JSON PATH");
+        DefinitionStatements.DocumentTypes(tenant, null).Text.ShouldContain("FROM doc.DocumentTypeCopyRule c WHERE c.DocumentTypeDefinitionId = t.Id ORDER BY c.Position FOR JSON PATH");
+        DefinitionStatements.Attributes(tenant, null).Text.ShouldContain("FROM doc.AttributeChoice c WHERE c.AttributeDefinitionId = t.Id ORDER BY c.Position FOR JSON PATH");
+        DefinitionStatements.ReminderRules(tenant, null).Text.ShouldContain("FROM doc.ReminderRuleRecipient r WHERE r.ReminderRuleDefinitionId = t.Id ORDER BY r.Position FOR JSON PATH");
+        DefinitionStatements.ReminderRules(tenant, null).Text.ShouldContain("FROM doc.ReminderRuleEscalationRecipient e WHERE e.ReminderRuleDefinitionId = t.Id ORDER BY e.Position FOR JSON PATH");
+        DefinitionStatements.Workflows(tenant, null).Text.ShouldContain("FROM doc.WorkflowDefinition AS t");
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public void AnOrganizationsRequirementsAreListedByStatusEarliestDueFirstWithThoseWithoutADateLast()
+    {
+        var statement = ReadStatements.OrganizationRequirements(DocumentRecordsTestFixture.NewId(), ["Open", "Held"], new DateOnly(2026, 12, 31), 20, 10);
+
+        statement.Text.ShouldContain("Status IN (@Status0, @Status1)");
+        statement.Text.ShouldContain("ORDER BY CASE WHEN DueDate IS NULL THEN 1 ELSE 0 END, DueDate, RowId");
+        statement.Text.ShouldContain("OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY");
+        statement.Parameters.Select(parameter => parameter.ParameterName).ShouldBe(["@OrganizationId", "@DueOnOrBefore", "@Skip", "@Take", "@Status0", "@Status1"]);
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public void RequirementsByStatusListEveryStatusWhenNoneIsNamed()
+    {
+        ReadStatements.RequirementsByStatus(DocumentRecordsTestFixture.NewId(), null).Text.ShouldContain("(@Status IS NULL OR Status = @Status)");
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public void RequirementEventsAreListedOldestFirstAfterFindingTheRequirement()
+    {
+        var statement = ReadStatements.RequirementEvents(DocumentRecordsTestFixture.NewId(), DocumentRecordsTestFixture.NewId());
+
+        statement.MustFind.ShouldBe("Requirement");
+        statement.Text.ShouldContain("FROM doc.RequirementEvent");
+        statement.Text.ShouldContain("ORDER BY At, RowId");
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public void RequirementStatusesAndOutcomesAreReadFromTheirOwnTables()
+    {
+        var tenant = DocumentRecordsTestFixture.NewId();
+
+        DefinitionStatements.RequirementStatuses(tenant, null).Text.ShouldContain("FROM doc.RequirementStatusDefinition AS t");
+        DefinitionStatements.RequirementOutcomes(tenant, null).Text.ShouldContain("FROM doc.RequirementOutcomeDefinition AS t");
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataIntegrity")]
+    public void RemindersComeBackWithTheirRecipientsInPositionOrder()
+    {
+        var organization = DocumentRecordsTestFixture.NewId();
+
+        ReadStatements.LatestReminders(organization, 20, 10).Text.ShouldContain("OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY");
+        ReadStatements.DocumentReminders(organization, DocumentRecordsTestFixture.NewId()).Text.ShouldContain("FROM doc.ReminderRecipient r WHERE r.OrganizationId = e.OrganizationId AND r.ReminderEntryId = e.Id ORDER BY r.Position FOR JSON PATH");
     }
 }

@@ -12,11 +12,11 @@ namespace FdwReferenceCredentials.Sql.Logging;
 public static partial class PasswordLinkLog
 {
     /// <summary>Logged at Information level when a password link is created.</summary>
-    [MessageLogging(EventId = 11010, Level = LogLevel.Information, Message = "Password link '{linkId}' created for user '{userId}'; earlier unused links for the user were revoked")]
+    [MessageLogging(EventId = 11010, Level = LogLevel.Information, Message = "Password link '{linkId}' created for user '{userId}'; earlier unused links for the user were revoked", TypeCode = new[] { 'S', 'Q', 'L', 'P', 'A', 'S', 'S', 'W', 'O', 'R', 'D', 'L', 'I', 'N', 'K' })]
     public static partial IGenericMessage LinkCreated(ILogger logger, Guid userId, Guid linkId);
 
     /// <summary>Logged at Information level when a password link is used to set a password.</summary>
-    [MessageLogging(EventId = 11011, Level = LogLevel.Information, Message = "Password link '{linkId}' used for user '{userId}'")]
+    [MessageLogging(EventId = 11011, Level = LogLevel.Information, Message = "Password link '{linkId}' used for user '{userId}'", TypeCode = new[] { 'S', 'Q', 'L', 'P', 'A', 'S', 'S', 'W', 'O', 'R', 'D', 'L', 'I', 'N', 'K' })]
     public static partial IGenericMessage LinkRedeemed(ILogger logger, Guid userId, Guid linkId);
 
     /// <summary>Logged at Warning level when a link is created or presented without a token.</summary>

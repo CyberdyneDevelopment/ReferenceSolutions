@@ -73,24 +73,24 @@ public sealed class StepLifetimesTests
     public async Task TwoLoginsInTwoScopesAreDecidedForTheirOwnPrincipalAndTenants()
     {
         var eligibility = new Mock<IIssuanceEligibility>();
-        var asked = new List<(Guid Principal, ITenantProvider Tenants)>();
-        eligibility.Setup(e => e.MayBeIssued(It.IsAny<Principal>(), It.IsAny<ITenantProvider>(), It.IsAny<CancellationToken>()))
-            .Callback<Principal, ITenantProvider, CancellationToken>((principal, tenants, _) => asked.Add((principal.Id, tenants)))
+        var asked = new List<(Guid Principal, ITenantAccess Access)>();
+        eligibility.Setup(e => e.MayBeIssued(It.IsAny<Principal>(), It.IsAny<ITenantAccess>(), It.IsAny<CancellationToken>()))
+            .Callback<Principal, ITenantAccess, CancellationToken>((principal, access, _) => asked.Add((principal.Id, access)))
             .ReturnsAsync(GenericResult<Decision>.Success(new Decision { Permitted = true, Reason = "eligible" }));
         var builder = Builder();
         builder.Services.AddSingleton(eligibility.Object);
         using var host = builder.Build();
         var step = new AuthorizeIssuanceStepType();
         step.Initialize(host, null);
-        var first = (Principal: new Principal { Id = Guid.NewGuid(), TenantId = Guid.NewGuid() }, Tenants: Mock.Of<ITenantProvider>());
-        var second = (Principal: new Principal { Id = Guid.NewGuid(), TenantId = Guid.NewGuid() }, Tenants: Mock.Of<ITenantProvider>());
+        var first = (Principal: new Principal { Id = Guid.NewGuid(), TenantId = Guid.NewGuid() }, Tenants: Mock.Of<ITenantProvider>(), Access: Mock.Of<ITenantAccess>());
+        var second = (Principal: new Principal { Id = Guid.NewGuid(), TenantId = Guid.NewGuid() }, Tenants: Mock.Of<ITenantProvider>(), Access: Mock.Of<ITenantAccess>());
 
-        await step.Execute(new AuthenticationContext { Principal = first.Principal }, first.Tenants, TestContext.Current.CancellationToken);
-        await step.Execute(new AuthenticationContext { Principal = second.Principal }, second.Tenants, TestContext.Current.CancellationToken);
+        await step.Execute(new AuthenticationContext { Principal = first.Principal }, first.Tenants, first.Access, TestContext.Current.CancellationToken);
+        await step.Execute(new AuthenticationContext { Principal = second.Principal }, second.Tenants, second.Access, TestContext.Current.CancellationToken);
 
         asked.Select(a => a.Principal).ShouldBe([first.Principal.Id, second.Principal.Id]);
-        asked[0].Tenants.ShouldBeSameAs(first.Tenants);
-        asked[1].Tenants.ShouldBeSameAs(second.Tenants);
+        asked[0].Access.ShouldBeSameAs(first.Access);
+        asked[1].Access.ShouldBeSameAs(second.Access);
     }
 
     // ── ForeignToken ─────────────────────────────────────────────────────────────────────────────
@@ -126,6 +126,7 @@ public sealed class StepLifetimesTests
         services.AddSingleton(new OidcAuthorityReader(Mock.Of<IOidcAuthorityConfigurationProvider>()));
         services.AddSingleton(Mock.Of<ISigningKeyProvider>());
         services.AddSingleton(Mock.Of<IAuthorizationRequestStore>());
+        services.AddSingleton(Mock.Of<IOidcRedirectAddressResolver>());
         services.AddSingleton(Mock.Of<ISecretManagerProvider>());
         services.AddHttpClient();
         if (callbackIsScoped)
@@ -243,6 +244,7 @@ public sealed class StepLifetimesTests
         JwksUri = "https://login.example/tenant/keys",
         ClientId = "client-id",
         RedirectUri = "https://app.example/callback",
+        RedirectAddressSource = "FixedAddress",
         Scopes = "openid,profile",
         SubjectClaim = "oid",
         ValidAudiences = "client-id",
@@ -396,7 +398,7 @@ public sealed class StepLifetimesTests
     {
         var step = new PasswordCredentialStepType();
 
-        var outcome = await step.Execute(new AuthenticationContext(), Mock.Of<ITenantProvider>(), TestContext.Current.CancellationToken);
+        var outcome = await step.Execute(new AuthenticationContext(), Mock.Of<ITenantProvider>(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         outcome.IsFailure.ShouldBeTrue();
     }

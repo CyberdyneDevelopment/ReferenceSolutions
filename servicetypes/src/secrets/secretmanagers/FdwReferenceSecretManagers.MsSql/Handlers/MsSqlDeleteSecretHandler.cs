@@ -10,6 +10,7 @@ using Fdw.Services.SecretManagers.Abstractions.Results;
 using Fdw.Services.SecretManagers.Commands;
 using Fdw.Services.SecretManagers.Handlers;
 using FdwReferenceSecretManagers.MsSql.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceSecretManagers.MsSql.Handlers;
 
@@ -40,6 +41,7 @@ public sealed class MsSqlDeleteSecretHandler
         {
             return GenericResult<IGenericResult>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(MsSqlExecutionContext)));
         }
 
@@ -67,6 +69,9 @@ public sealed class MsSqlDeleteSecretHandler
             .Where("SecretKey", command.SecretKey)
             .Where("IsCurrent", true)
             .Where("IsDeleted", false)
+            // Only the flags and the change time (FDW-8698): the row below states no value, version, type or creation time, and writing it whole
+            // blanked the deleted version's secret, version and history.
+            .Sets(nameof(SecretRow.IsCurrent), nameof(SecretRow.IsDeleted), nameof(SecretRow.ModifyDate))
             .CommandTimeout(sqlContext.CommandTimeout, sqlContext.CommandTimeoutOwner)
             .Value(deleteRow);
 
@@ -84,12 +89,13 @@ public sealed class MsSqlDeleteSecretHandler
     }
 
     /// <inheritdoc />
-    protected override IGenericResult ValidateTypedCommand(DeleteSecretManagerCommand command)
+    protected override IGenericResult ValidateTypedCommand(DeleteSecretManagerCommand command, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(command.SecretKey))
         {
             return GenericResult.Failure(
                 SecretManagerResultCodes.ByName("SecretKeyRequired"),
+                logger,
                 ResultDetails.Create().With("Operation", "DeleteSecret"));
         }
 

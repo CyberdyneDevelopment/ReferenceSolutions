@@ -5,6 +5,8 @@ using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Authentication.Abstractions.Steps;
 using Fdw.Services.Authorization.Abstractions;
 using Fdw.Services.Multitenancy.Abstractions;
+using Fdw.Services.Users;
+using Fdw.Services.Users.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -26,19 +28,24 @@ public sealed class BakePermissionsDepartmentTests
         tenant.SetupGet(t => t.Id).Returns(Tenant);
         tenant.SetupGet(t => t.IsGlobal).Returns(true);
         var tenants = new Mock<ITenantProvider>();
-        tenants.Setup(t => t.GetTenant(Tenant, It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<ITenant>.Success(tenant.Object));
+        tenants.Setup(t => t.Get(Tenant, It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<ITenant>.Success(tenant.Object));
         var permissions = new Mock<IUserPermissions>();
         permissions.Setup(p => p.Get(userId.ToString(), Tenant, organizationId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<EffectiveAuthorization>.Success(new EffectiveAuthorization(["organizations:read"], ["Administrator"], null)));
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddSingleton<IAuthenticationContextAccessor>(new AuthenticationContextAccessor());
         builder.Services.AddSingleton(permissions.Object);
+        // The person states no audience (FDW-8366); SignInAudience.feature holds what one who does carries.
+        var users = new Mock<IUserConfigurationProvider>();
+        users.Setup(u => u.GetUncached(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GenericResult<IUserImplementationConfiguration>.Success(new UserImplementationConfiguration { Id = userId }));
+        builder.Services.AddSingleton(users.Object);
         using var host = builder.Build();
         var step = new BakePermissionsStepType();
         step.Initialize(host, null);
         var context = new AuthenticationContext { Principal = new Principal { Id = userId, TenantId = Tenant, OrganizationId = organizationId } };
 
-        var result = await step.Execute(context, tenants.Object, TestContext.Current.CancellationToken);
+        var result = await step.Execute(context, tenants.Object, Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         return (result.Value.ShouldBeOfType<StepOutcome.Contributed>(), permissions, userId);

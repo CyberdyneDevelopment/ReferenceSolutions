@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
+using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Data;
 using Fdw.Services.Data.Endpoints;
 using FdwReferenceDataStores.Endpoints.Logging;
@@ -15,8 +16,9 @@ public class GetContainerEndpoint : GetContainerEndpointBase
     /// <summary>
     /// Initializes a new instance of the <see cref="GetContainerEndpoint"/> class.
     /// </summary>
-    public GetContainerEndpoint(IDataStoreConfigurationProvider dataStoreProvider, ILogger<GetContainerEndpoint> logger)
-        : base(logger, dataStoreProvider) {
+    public GetContainerEndpoint(
+        IDataStoreConfigurationProvider dataStoreProvider, IConnectionConfigurationProvider connectionProvider, ILogger<GetContainerEndpoint> logger)
+        : base(logger, dataStoreProvider, connectionProvider) {
     }
 
     /// <inheritdoc />

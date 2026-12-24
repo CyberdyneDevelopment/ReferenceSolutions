@@ -18,7 +18,7 @@ namespace FdwReferenceConnections.FileSystem.Abstractions.CommandCapabilities;
 /// </list>
 /// </remarks>
 [ExcludeFromCodeCoverage]
-[TypeOption(typeof(CommandCapabilityTypes), "FileWrite", RestrictToCurrentCompilation = true)]
+[TypeOption(typeof(CommandCapabilityTypes), "FileWrite")]
 public sealed class FileWriteCapability : CommandCapabilityTypeBase
 {
     /// <summary>

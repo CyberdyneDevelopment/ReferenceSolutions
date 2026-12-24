@@ -1,0 +1,8 @@
+<Project>
+  <!-- FDW-6919: this package owns the database tables in its database folder. A database project that references the package builds
+       these files into its dacpac, and the host check (Fdw.Schema.Database.Build) counts the package. -->
+  <ItemGroup>
+    <Build Include="$(MSBuildThisFileDirectory)..\database\**\*.sql" />
+    <FdwDatabasePackage Include="FdwReferenceMultitenancy.Sql.Registration" />
+  </ItemGroup>
+</Project>

@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.PostgreSql\FdwReferenceConnections.PostgreSql.csproj" />
     <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.PostgreSql.Registration\FdwReferenceConnections.PostgreSql.Registration.csproj" />
+    <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

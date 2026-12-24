@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Configuration;
 using Fdw.Data;
+using Fdw.Services.Authentication.Steps;
 using FdwReferenceAuthentication.OidcRedirect.Authentication;
 
 namespace FdwReferenceAuthentication.OidcRedirect;
@@ -77,7 +78,29 @@ public partial class OidcAuthorityConfiguration : IOidcAuthorityImplementationCo
     public IDictionary<string, string?> AdditionalProperties { get; set; } = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Gets or sets the redirect the provider returns the caller to.</summary>
+    /// <remarks>
+    /// Absolute for <see cref="RedirectAddressSource"/> <c>FixedAddress</c>. For <c>RequestHost</c> (FDW-5730), it gives
+    /// the callback path, joined to the origin the sign-in came in on: the path alone, or an absolute address whose
+    /// origin must be listed in <see cref="AllowedRedirectOrigins"/> and of which only the path is used, so a row shared by A/B slots keeps the absolute address an older build reads.
+    /// </remarks>
     public string RedirectUri { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets where the callback address comes from (FDW-5730).</summary>
+    /// <remarks>
+    /// Names an option of <see cref="OidcRedirectAddressSources"/>: <c>RequestHost</c>, so a sign-in on an A/B slot's
+    /// staging hostname returns to that slot, or <c>FixedAddress</c>. Empty, never a chosen default, is the "not yet
+    /// supplied" marker, and the reader refuses a row that carries it.
+    /// </remarks>
+    [ValuesFrom(typeof(OidcRedirectAddressSources))]
+    public string RedirectAddressSource { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the origins a <c>RequestHost</c> callback may be built on, comma separated (FDW-5730).</summary>
+    /// <remarks>
+    /// Each entry is scheme://host[:port] with no path and no wildcard, and each, joined to <see cref="RedirectUri"/>,
+    /// must also be a redirect URI registered with the provider. Required with <c>RequestHost</c>; refused with
+    /// <c>FixedAddress</c>.
+    /// </remarks>
+    public string AllowedRedirectOrigins { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the scopes requested, comma separated.</summary>
     public string Scopes { get; set; } = string.Empty;

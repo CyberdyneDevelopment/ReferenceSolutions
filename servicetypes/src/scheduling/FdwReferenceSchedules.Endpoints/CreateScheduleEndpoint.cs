@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Fdw.Services.Etl.Abstractions.Execution;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -20,8 +21,8 @@ public class CreateScheduleEndpoint : CreateScheduleEndpointBase<IScheduleImplem
 {
     /// <inheritdoc />
     public CreateScheduleEndpoint(
-        ScheduleConfigurationProvider provider, IRoleGrants grants, Lazy<IEffectiveSettingsProvider> settings, ILogger<CreateScheduleEndpoint> logger)
-        : base(logger, provider, grants, settings) {
+        ScheduleConfigurationProvider provider, IRoleGrants grants, IRunGrants runGrants, Lazy<IEffectiveSettingsProvider> settings, ILogger<CreateScheduleEndpoint> logger)
+        : base(logger, provider, grants, runGrants, settings) {
     }
 
     /// <summary>Builds schedule configuration from create request.</summary>

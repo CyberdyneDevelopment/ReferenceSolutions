@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Services.Data;
+using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Data.Endpoints;
 using Microsoft.Extensions.Logging;
 
@@ -12,8 +13,9 @@ namespace FdwReferenceDataStores.Endpoints;
 public class ListDataStorePathContainersEndpoint : ListDataStorePathContainersEndpointBase
 {
     /// <summary>Initializes a new instance of the <see cref="ListDataStorePathContainersEndpoint"/> class.</summary>
-    public ListDataStorePathContainersEndpoint(IDataStoreConfigurationProvider dataStoreProvider, ILogger<ListDataStorePathContainersEndpoint> logger)
-        : base(logger, dataStoreProvider)
+    public ListDataStorePathContainersEndpoint(
+        IDataStoreConfigurationProvider dataStoreProvider, IDataStoreContainerPages containers, ILogger<ListDataStorePathContainersEndpoint> logger)
+        : base(logger, dataStoreProvider, containers)
     {
     }
 

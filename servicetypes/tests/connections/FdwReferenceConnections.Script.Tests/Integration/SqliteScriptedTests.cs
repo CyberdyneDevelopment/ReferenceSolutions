@@ -134,4 +134,117 @@ public sealed class SqliteScriptedTests : IAsyncLifetime
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull();
     }
+
+    // FDW-4903: a streamed read answers a record source that reads each row when it is asked for.
+    private async Task<Fdw.Data.RowSources.Abstractions.IRecordSource<Fdw.Data.RowSources.Abstractions.DataRecord>> OpenStream(string text, int? take)
+    {
+        var opened = await _connection!.Execute(new ScriptStreamCommand(text, [], take), TestContext.Current.CancellationToken);
+        opened.IsSuccess.ShouldBeTrue(opened.CurrentMessage);
+        return opened.Value.ShouldNotBeNull();
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataGateway")]
+    public async Task AStreamedScriptAnswersItsRowsByColumnNameAndADatabaseNullIsNull()
+    {
+        await Insert(1, "Bills", 1960);
+        await Insert(2, "Giants", null);
+
+        var source = await OpenStream("SELECT id, name AS Team, founded FROM teams ORDER BY id", null);
+        var teams = new System.Collections.Generic.List<object?>();
+        var founded = new System.Collections.Generic.List<object?>();
+        await using (source)
+        {
+            await foreach (var record in source.Read(TestContext.Current.CancellationToken))
+            {
+                record.IsSuccess.ShouldBeTrue(record.CurrentMessage);
+                teams.Add(record.Value["Team"]);
+                founded.Add(record.Value["founded"]);
+            }
+        }
+
+        source.Schema.Fields.Select(field => field.Name).ShouldBe(["id", "Team", "founded"]);
+        teams.ShouldBe(["Bills", "Giants"]);
+        founded.ShouldBe([1960L, null]);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task AStreamedScriptThatSelectsMoreThanItsTakeEndsWithAFailedRecordAfterTheRowsItMayRead()
+    {
+        await Insert(1, "Bills", 1960);
+        await Insert(2, "Jets", 1960);
+        await Insert(3, "Giants", 1925);
+
+        var source = await OpenStream("SELECT name FROM teams ORDER BY id", 2);
+        var outcomes = new System.Collections.Generic.List<bool>();
+        string? failure = null;
+        await using (source)
+        {
+            await foreach (var record in source.Read(TestContext.Current.CancellationToken))
+            {
+                outcomes.Add(record.IsSuccess);
+                if (record.IsFailure)
+                    failure = record.CurrentMessage;
+            }
+        }
+
+        outcomes.ShouldBe([true, true, false]);
+        failure.ShouldNotBeNull().ShouldContain("2 row");
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task AStreamTheCallerStopsEarlyReleasesItsConnectionSoTheTableCanBeWritten()
+    {
+        await Insert(1, "Bills", 1960);
+        await Insert(2, "Jets", 1960);
+
+        var source = await OpenStream("SELECT name FROM teams ORDER BY id", null);
+        await foreach (var record in source.Read(TestContext.Current.CancellationToken))
+        {
+            record.IsSuccess.ShouldBeTrue(record.CurrentMessage);
+            break;
+        }
+
+        // Why a write proves it: an open reader holds a shared lock, and a write cannot commit while one is held.
+        (await Insert(3, "Giants", 1925)).ShouldBe(1);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task ACancelledStreamReleasesItsConnectionSoTheTableCanBeWritten()
+    {
+        await Insert(1, "Bills", 1960);
+        await Insert(2, "Jets", 1960);
+
+        var source = await OpenStream("SELECT name FROM teams ORDER BY id", null);
+        using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await Should.ThrowAsync<System.OperationCanceledException>(async () =>
+        {
+            await foreach (var record in source.Read(cancel.Token))
+            {
+                record.IsSuccess.ShouldBeTrue(record.CurrentMessage);
+                await cancel.CancelAsync();
+            }
+        });
+
+        (await Insert(3, "Giants", 1925)).ShouldBe(1);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task AStreamedScriptTheDatabaseRefusesFailsWithItsReason()
+    {
+        var result = await _connection!.Execute(
+            new ScriptStreamCommand("SELECT * FROM no_such_table", [], null), TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.CurrentMessage.ShouldNotBeNull();
+    }
 }

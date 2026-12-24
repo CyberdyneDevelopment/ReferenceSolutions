@@ -35,6 +35,7 @@
     <PackageReference Include="Fdw.Results.Abstractions" />
     <PackageReference Include="Fdw.Services" />
     <PackageReference Include="Fdw.Services.Abstractions" />
+    <PackageReference Include="Fdw.Services.Authentication.Abstractions" />
     <PackageReference Include="Fdw.Services.Connections" />
     <PackageReference Include="Fdw.Services.Connections.Abstractions" />
     <PackageReference Include="Fdw.Services.Connections.Endpoints" />

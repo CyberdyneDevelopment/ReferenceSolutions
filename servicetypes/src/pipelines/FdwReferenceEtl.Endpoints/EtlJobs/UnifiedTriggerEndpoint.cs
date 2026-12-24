@@ -1,36 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
-using Fdw.Commands.Data.Extensions;
-using Fdw.Data.DataSets.Abstractions;
-using Fdw.Operations.Abstractions.Execution;
 using Fdw.Operations.Abstractions.TypeCollections.Execution;
-using Fdw.Operations.Abstractions.TypeCollections.ExecutionStateOptions;
 using Fdw.Results;
-using Fdw.Services.Authentication.Abstractions.Security;
-using Fdw.Services.Authorization.Abstractions;
-using Fdw.Services.Connections.Abstractions;
-using Fdw.Services.Data.Abstractions;
-using Fdw.Services.Etl;
-using Fdw.Services.Etl.Abstractions;
-using Fdw.Services.Etl.Abstractions.Execution;
-using Fdw.Services.Etl.Execution;
-using Fdw.Services.Etl.Logging;
-using Fdw.Services.Etl.Projects.Abstractions;
-using Fdw.Services.Etl.Projects.Execution;
-using Fdw.Services.Etl.Pipelines.Loads;
-using Fdw.Services.Pipelines.Abstractions;
 using Fdw.Services.Pipelines.Clients.Abstractions;
-using Fdw.Services.Pipelines.Endpoints;
-using Fdw.Services.Pipelines.Notifications;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using FdwReferenceEtlJobs.Endpoints.Logging;
+using FdwReferenceEtlJobs.Endpoints.Triggers;
 using Fdw.Web.RestEndpoints.ErrorMapping;
 
 namespace FdwReferenceEtlJobs.Endpoints;
@@ -71,7 +51,7 @@ public sealed class UnifiedTriggerRequest
     /// <summary>
     /// Gets or sets the tenant relayed by the triggering caller (e.g. the scheduler, forwarding
     /// <c>ScheduleConfiguration.TenantId</c>). Only trusted when the caller's OWN authenticated tenant
-    /// claim is absent — see <see cref="UnifiedTriggerEndpoint.TriggerPipeline"/>.
+    /// claim is absent — see <see cref="PipelineTrigger.Trigger"/>.
     /// </summary>
     public Guid? TenantId { get; set; }
 
@@ -96,15 +76,22 @@ public sealed class UnifiedTriggerRequest
 
     /// <summary>
     /// Gets or sets the name of the schedule that triggered the run (FDW-3805). The scheduler relays it with every fire; it names the run's schedule in its records and in the message of a run that
-    /// timed out, and the waiting-run thresholds of that schedule apply to it. Null for a run no schedule started.
+    /// timed out, and the waiting-run evaluations of that schedule apply to it. Null for a run no schedule started.
     /// </summary>
     public string? ScheduleName { get; set; }
 
     /// <summary>
-    /// Gets or sets the Id of the schedule that triggered the run (FDW-3975). The scheduler relays it with every fire, beside the name: the thresholds attached to the schedule are found by it.
+    /// Gets or sets the Id of the schedule that triggered the run (FDW-3975). The scheduler relays it with every fire, beside the name: the evaluations attached to the schedule are found by it.
     /// Null for a run no schedule started.
     /// </summary>
     public Guid? ScheduleId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the execution item the run is started under (FDW-9505): the scheduler states the item of the fire that started the run, so the run is
+    /// recorded as its child. Null for a run nothing recorded started. The tracker refuses an item the caller does not reach, one in another tenant than the
+    /// run's, and one that cannot hold a run.
+    /// </summary>
+    public Guid? ParentExecutionId { get; set; }
 
     /// <summary>
     /// Gets or sets how long the run may take once it starts running, in seconds (FDW-3805): the triggering schedule's stated timeout. When the time has passed the run is cancelled and ends with
@@ -125,10 +112,10 @@ public sealed class UnifiedTriggerResponse
     /// <summary>Gets or sets the initial status (e.g. "Queued", "AwaitingApproval", "QueueFull", "ServerBusy").</summary>
     public string Status { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets why the run was not taken, when the status says the server is busy (FDW-3161): the threshold on waiting runs that stops new runs; none otherwise.</summary>
+    /// <summary>Gets or sets why the run was not taken, when the status says the server is busy (FDW-3161): the evaluation on waiting runs that stops new runs; none otherwise.</summary>
     public string? Reason { get; set; }
 
-    /// <summary>The HTTP status that answers this response: 503 when the server is busy (the queue is full or a threshold stops new runs), otherwise 202.</summary>
+    /// <summary>The HTTP status that answers this response: 503 when the server is busy (the queue is full or an evaluation stops new runs), otherwise 202.</summary>
     /// <returns>The status code.</returns>
     public int HttpStatus() =>
         string.Equals(Status, "QueueFull", StringComparison.Ordinal) || string.Equals(Status, "ServerBusy", StringComparison.Ordinal) ? 503 : 202;
@@ -158,43 +145,16 @@ public sealed class UnifiedTriggerResponse
 [ExcludeFromCodeCoverage]
 public sealed class UnifiedTriggerEndpoint : Endpoint<UnifiedTriggerRequest, UnifiedTriggerResponse>
 {
-    private readonly IExecutionTracker _executionTracker;
-    private readonly ProjectExecutionQueue _projectQueue;
-    private readonly IOrchestrationNodeConfigurationProvider _nodeProvider;
-    private readonly IEffectivePolicyResolver _policyResolver;
-    private readonly PipelineTrigger _pipelineTrigger;
     private readonly ILogger<UnifiedTriggerEndpoint> _logger;
 
-    public UnifiedTriggerEndpoint(
-        IExecutionTracker executionTracker,
-        IDataGatewayProvider dataGateways,
-        IEtlPipelineProvider pipelineProvider,
-        IPipelineConfigurationProvider pipelineConfigurations,
-        IAuthenticationContextAccessor accessor,
-        IPipelineExecutionQueue pipelineQueue,
-        IPipelineRunHolds holds,
-        IPipelineRunRequestStore requests,
-        IPipelineTriggerKeys triggerKeys,
-        ProjectExecutionQueue projectQueue,
-        IPipelineStatusBroadcaster broadcaster,
-        IOrchestrationNodeConfigurationProvider nodeProvider,
-        IRoleGrants grants,
-        IDataSetConfigurationProvider dataSets,
-        IConnectionConfigurationProvider connections,
-        IDataStoreProvider dataStores,
-        IEffectivePolicyResolver policyResolver,
-        ILogger<UnifiedTriggerEndpoint> logger)
+    /// <summary>Initializes a new instance of the <see cref="UnifiedTriggerEndpoint"/> class.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <remarks>Each item type's trigger takes the services it starts a run with from the request (FDW-9533), so the route holds none of them.</remarks>
+    public UnifiedTriggerEndpoint(ILogger<UnifiedTriggerEndpoint> logger)
     {
-        _executionTracker = executionTracker;
-        _projectQueue = projectQueue;
-        _nodeProvider = nodeProvider;
-        _policyResolver = policyResolver;
         // Why NullLogger fallback: per FDW convention, ensures the endpoint remains functional
         // if DI does not wire up logging.
         _logger = logger ?? NullLogger<UnifiedTriggerEndpoint>.Instance;
-        _pipelineTrigger = new PipelineTrigger(
-            executionTracker, dataGateways, pipelineProvider, pipelineConfigurations, accessor, pipelineQueue, holds, requests, triggerKeys, broadcaster,
-            new PipelineRunAuthority(grants, dataSets, connections, dataStores), _logger);
     }
 
     public override void Configure()
@@ -252,165 +212,30 @@ public sealed class UnifiedTriggerEndpoint : Endpoint<UnifiedTriggerRequest, Uni
             return;
         }
 
-        // Why: dispatch based on TypeCollection name (string comparison only at routing layer).
-        // All internal logic after this point treats executions generically via IExecutionTracker.
-        if (string.Equals(itemType.Name, "pipeline", StringComparison.OrdinalIgnoreCase))
+        // Why a lookup and no comparison (FDW-9533): each item type that can be started has its trigger in ItemTriggers, which states the type it
+        // starts and how; a type with none is NotFound. A new triggerable type is a new trigger option, and this route does not change.
+        var trigger = ItemTriggers.ByItemTypeName(itemType.Name);
+        if (ReferenceEquals(trigger, ItemTriggers.NotFound))
         {
-            var result = await TriggerPipeline(req, ct).ConfigureAwait(false);
-            if (!result.IsSuccess)
+            // Why: stage/step/task partial execution is not supported in v1. Return 501 per plan decision.
+            // This response is intentional and documents the gap rather than silently failing.
+            await Send.ResponseAsync(new UnifiedTriggerResponse
             {
-                await Send.ResultAsync(ResultHttpStatusMapper.Answer(result, HttpContext)).ConfigureAwait(false);
-                return;
-            }
-
-            var r = result.Value!;
-            await Send.ResponseAsync(r, r.HttpStatus(), ct).ConfigureAwait(false);
+                ExecutionId = Guid.Empty,
+                Status = "NotImplemented"
+            }, 501, ct).ConfigureAwait(false);
             return;
         }
 
-        if (string.Equals(itemType.Name, "project", StringComparison.OrdinalIgnoreCase))
+        var result = await trigger.Trigger(req, new ItemTriggerContext(HttpContext.User, HttpContext.RequestServices, _logger), ct).ConfigureAwait(false);
+        if (!result.IsSuccess)
         {
-            var result = await TriggerProject(req, ct).ConfigureAwait(false);
-            if (!result.IsSuccess)
-            {
-                await Send.ResultAsync(ResultHttpStatusMapper.Answer(result, HttpContext)).ConfigureAwait(false);
-                return;
-            }
-
-            var r = result.Value!;
-            // Why: AwaitingApproval → 202 with status field; QueueFull and ServerBusy → 503
-            await Send.ResponseAsync(r, r.HttpStatus(), ct).ConfigureAwait(false);
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(result, HttpContext)).ConfigureAwait(false);
             return;
         }
 
-        // Why: stage/step/task partial execution is not supported in v1. Return 501 per plan decision.
-        // This response is intentional and documents the gap rather than silently failing.
-        await Send.ResponseAsync(new UnifiedTriggerResponse
-        {
-            ExecutionId = Guid.Empty,
-            Status = "NotImplemented"
-        }, 501, ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Triggers a pipeline execution, for the caller of this request.
-    /// </summary>
-    public Task<IGenericResult<UnifiedTriggerResponse>> TriggerPipeline(
-        UnifiedTriggerRequest req,
-        CancellationToken ct = default) => _pipelineTrigger.Trigger(req, HttpContext.User, null, ct);
-
-    private async Task<IGenericResult<UnifiedTriggerResponse>> TriggerProject(
-        UnifiedTriggerRequest req,
-        CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(req.TriggerSource))
-            return GenericResult<UnifiedTriggerResponse>.Failure(EtlServerLog.TriggerSourceMissing(_logger, req.Name, req.Id));
-
-        // Why refused: a test run is a property of a pipeline run; a project that ignored it would run for real.
-        if (req.TestRowsPerSource is not null)
-            return GenericResult<UnifiedTriggerResponse>.Failure(EtlServerLog.TestRunOnlyForPipeline(_logger, req.Name, req.Id));
-
-        // Why refused (FDW-3805): the time limit is applied to a pipeline run; a project that ignored it would run with none.
-        if (req.TimeoutSeconds is not null)
-            return GenericResult<UnifiedTriggerResponse>.Failure(EtlServerLog.TimeoutOnlyForPipeline(_logger, req.Name, req.Id));
-
-        var triggerSource = req.TriggerSource;
-
-        // Resolve the project configuration to check approval policy. A name identifies one member of
-        // the domain, so the read needs no parent to disambiguate it.
-        // Why "!": HandleAsync refuses a request carrying neither Id nor Name before dispatching here.
-        var projectResult = req.Id is { } projectId
-            ? await _nodeProvider.Get(projectId, ct).ConfigureAwait(false)
-            : await _nodeProvider.Get(req.Name!, ct).ConfigureAwait(false);
-
-        if (!projectResult.IsSuccess || projectResult.Value is null)
-        {
-            return GenericResult<UnifiedTriggerResponse>.Failure(
-                EtlServerLog.ProjectNotFoundForTrigger(_logger, req.Name, req.Id));
-        }
-
-        var project = projectResult.Value;
-        var resolvedName = project.Name;
-
-        // Read before the run is recorded: the project's policy inherits from the server's defaults, read from their provider, and a
-        // read that fails must not leave a run behind that nothing will start (FDW-3580, FDW-4053).
-        var rootPolicy = await _policyResolver.ResolveForRootNode(project, ct).ConfigureAwait(false);
-        if (rootPolicy.IsFailure || rootPolicy.Value is not { } policy)
-        {
-            return GenericResult<UnifiedTriggerResponse>.Failure(rootPolicy.NoValueReason());
-        }
-
-        // Why the same rule as a pipeline trigger: the caller's own tenant wins, and the body's is honoured
-        // only for a caller whose token carries no tenant. The tracker refuses a run with neither.
-        var createResult = await _executionTracker.CreateItem(
-            ExecutionItemTypes.ByName("Project"),
-            $"{resolvedName}_{DateTimeOffset.UtcNow:yyyyMMddHHmmss}",
-            TriggerTenant.For(HttpContext.User, req.TenantId),
-            parentId: null,
-            correlationId: Guid.NewGuid().ToString(),
-            triggerSource: triggerSource,
-            parameters: new Dictionary<string, object?>
-            {
-                ["ProjectName"] = resolvedName,
-                ["ProjectId"] = project.Id.ToString()
-            },
-            ct).ConfigureAwait(false);
-
-        if (!createResult.IsSuccess)
-        {
-            return GenericResult<UnifiedTriggerResponse>.Failure(
-                EtlServerLog.ExecutionRecordCreateFailed(_logger,
-                    new InvalidOperationException(EtlServerLog.GetError(createResult, _logger)),
-                    resolvedName,
-                    EtlServerLog.GetError(createResult, _logger)));
-        }
-
-        var executionId = createResult.Value!.Id;
-
-        // Why: if approval gate is set, hold in AwaitingApproval — do NOT enqueue. The run is moved to that state (FDW-1740), so a waiting run is
-        // told from any other new run, and only a decision by someone who holds pipelines:approve starts it. A hold that cannot be recorded is a
-        // failure: answering AwaitingApproval for a run that is not marked as waiting would leave it waiting for nobody.
-        // The project's own setting wins; a project that states none inherits the server default (a null column means inherit).
-        if (policy.RequireApprovalToRun)
-        {
-            var held = await _executionTracker.TransitionState(
-                executionId, ExecutionStateTypes.AwaitingApproval, "Held for approval", "ApprovalGate", ct).ConfigureAwait(false);
-            if (held.IsFailure)
-            {
-                return GenericResult<UnifiedTriggerResponse>.Failure(
-                    EtlServerLog.ApprovalHoldFailed(_logger, executionId, resolvedName, held.CurrentMessage));
-            }
-
-            EtlServerLog.ExecutionAwaitingApproval(_logger, executionId, resolvedName);
-            return GenericResult<UnifiedTriggerResponse>.Success(new UnifiedTriggerResponse
-            {
-                ExecutionId = executionId,
-                Status = "AwaitingApproval"
-            });
-        }
-
-        var enqueued = await _projectQueue.Enqueue(new ProjectExecutionRequest
-        {
-            ExecutionId = executionId,
-            ProjectName = resolvedName,
-            TriggerSource = triggerSource
-        }, ct).ConfigureAwait(false);
-
-        if (!enqueued)
-        {
-            EtlServerLog.UnifiedTriggerQueueFull(_logger, "project", resolvedName);
-            return GenericResult<UnifiedTriggerResponse>.Success(new UnifiedTriggerResponse
-            {
-                ExecutionId = executionId,
-                Status = "QueueFull"
-            });
-        }
-
-        EtlServerLog.ProjectExecutionQueued(_logger, resolvedName, executionId);
-        return GenericResult<UnifiedTriggerResponse>.Success(new UnifiedTriggerResponse
-        {
-            ExecutionId = executionId,
-            Status = "Queued"
-        });
+        // Why: AwaitingApproval -> 202 with status field; QueueFull and ServerBusy -> 503
+        var r = result.Value!;
+        await Send.ResponseAsync(r, r.HttpStatus(), ct).ConfigureAwait(false);
     }
 }

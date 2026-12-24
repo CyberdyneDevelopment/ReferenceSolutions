@@ -1,3 +1,9 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Fdw.Results;
+using Fdw.Services.Outbound;
+using Fdw.Services.SecretManagers.Abstractions;
 using FdwReferenceNotifications.Webhook;
 
 namespace FdwReferenceNotifications.Endpoints;
@@ -11,10 +17,23 @@ internal static class WebhookNotificationMapper
     /// <summary>The implementation the service is.</summary>
     internal const string Implementation = "Webhook";
 
+    /// <summary>Reads the secret reference a request states.</summary>
+    /// <param name="request">The stated service.</param>
+    /// <returns>The manager and key it names.</returns>
+    internal static SecretReference Reference(WebhookNotificationRequest request) => new(request.SecretManagerName, request.SecretKeyName);
+
+    /// <summary>Success when the service states no address, or states one the platform administrator allows the host to call (FDW-9223).</summary>
+    /// <remarks>The service posts to its address with a secret in a header, so the address is one the administrator's list allows; the request's validator already refuses an address that is not an absolute http or https address.</remarks>
+    internal static async Task<IGenericResult> Reachable(WebhookNotificationRequest request, IOutboundAddressPolicy policy, CancellationToken cancellationToken)
+        => Uri.TryCreate(request.Url, UriKind.Absolute, out var address)
+            ? await policy.Check(address, cancellationToken).ConfigureAwait(false)
+            : GenericResult.Success();
+
     /// <summary>Copies the stated service onto a record.</summary>
     /// <param name="request">The stated service; the validator has refused one that leaves a field out.</param>
     /// <param name="target">The record to write.</param>
-    internal static void Apply(WebhookNotificationRequest request, WebhookNotificationConfiguration target)
+    /// <param name="statedBy">The platform administrator the secret reference is recorded under, as the reservation decided it.</param>
+    internal static void Apply(WebhookNotificationRequest request, WebhookNotificationConfiguration target, Guid? statedBy)
     {
         // Why the unwrapping: the validator refuses a request that does not state these, and nothing reaches here without passing it.
         target.IsEnabled = request.IsEnabled!.Value;
@@ -26,6 +45,7 @@ internal static class WebhookNotificationMapper
         target.TimeoutSeconds = request.TimeoutSeconds!.Value;
         target.SecretManagerName = request.SecretManagerName;
         target.SecretKeyName = request.SecretKeyName;
+        target.SecretReferenceStatedBy = statedBy;
     }
 
     /// <summary>Reads a record back as the service it is.</summary>

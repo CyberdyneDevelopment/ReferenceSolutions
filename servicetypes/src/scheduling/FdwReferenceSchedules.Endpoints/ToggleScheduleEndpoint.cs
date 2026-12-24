@@ -28,7 +28,7 @@ public class ToggleScheduleEndpoint : ToggleScheduleEndpointBase<IScheduleImplem
         else
             ScheduleLog.ScheduleDisabled(Logger, config.Name);
 
-        config.IsEnabled = isEnabled;
+        config.ChangeEnabled(isEnabled);
         return config;
     }
 

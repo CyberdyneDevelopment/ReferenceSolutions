@@ -36,6 +36,19 @@ internal static class CommandStub
         return command.Object;
     }
 
+    /// <summary>A Query command joining another file, which the connection applies over the decoded rows (FDW-8053).</summary>
+    public static IDataCommand QueryJoining(IJoinExpression join)
+    {
+        var command = new Mock<IQueryCommand>();
+        command.Setup(c => c.CommandType).Returns("Query");
+        command.Setup(c => c.Metadata).Returns(new Dictionary<string, object>());
+        command.Setup(c => c.Filter).Returns((IFilterExpression?)null);
+        command.Setup(c => c.Joins).Returns([join]);
+        command.Setup(c => c.Ordering).Returns((IOrderingExpression?)null);
+        command.Setup(c => c.Paging).Returns((IPagingExpression?)null);
+        return command.Object;
+    }
+
     public static IDataCommand Insert(IReadOnlyList<IReadOnlyDictionary<string, object?>> rows)
     {
         var command = new Mock<IDataCommandWithInput>();

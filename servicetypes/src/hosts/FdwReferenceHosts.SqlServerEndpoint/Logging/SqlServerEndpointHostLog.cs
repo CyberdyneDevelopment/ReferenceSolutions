@@ -7,6 +7,7 @@ namespace FdwReferenceHosts.SqlServerEndpoint.Logging;
 /// <summary>
 /// Structured log messages for the SQL Server endpoint host option.
 /// </summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class SqlServerEndpointHostLog
 {
     /// <summary>The host service was sent a command.</summary>
@@ -52,4 +53,71 @@ public static partial class SqlServerEndpointHostLog
     [MessageLogging(EventId = 62405, Level = LogLevel.Information,
         Message = "The SQL Server endpoint will listen on {endpoint} as '{serverName}', signing logins in through flow '{loginFlowName}'")]
     public static partial IGenericMessage OptionsRead(ILogger logger, string endpoint, string serverName, string loginFlowName);
+
+    /// <summary>The row names no source for its port.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="endpoint">The row's name.</param>
+    /// <param name="known">The sources a row may name.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 62406, Level = LogLevel.Error,
+        Message = "The SQL Server endpoint row '{endpoint}' does not state PortSource; where its port comes from is configuration, not a default. Name one of: {known}")]
+    public static partial IGenericMessage PortSourceNotStated(ILogger logger, string endpoint, string known);
+
+    /// <summary>The row names a port source no option answers to.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="endpoint">The row's name.</param>
+    /// <param name="source">The source the row names.</param>
+    /// <param name="known">The sources a row may name.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 62407, Level = LogLevel.Error,
+        Message = "The SQL Server endpoint row '{endpoint}' names PortSource '{source}', which is not a port source. Name one of: {known}")]
+    public static partial IGenericMessage PortSourceUnknown(ILogger logger, string endpoint, string source, string known);
+
+    /// <summary>The row takes its port from the slot file and the host declares no slot file.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="endpoint">The row's name.</param>
+    /// <param name="variable">The environment variable that names the slot file.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 62408, Level = LogLevel.Error,
+        Message = "The SQL Server endpoint row '{endpoint}' takes its port from the slot file, and {variable} is not set; no port is assumed")]
+    public static partial IGenericMessage SlotFileNotDeclared(ILogger logger, string endpoint, string variable);
+
+    /// <summary>The slot file states no port for the endpoint.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="endpoint">The row's name.</param>
+    /// <param name="file">The slot file.</param>
+    /// <param name="key">The key the port is read from.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 62409, Level = LogLevel.Error,
+        Message = "The SQL Server endpoint row '{endpoint}' takes its port from the slot file '{file}', which states no {key}; no port is assumed")]
+    public static partial IGenericMessage SlotFilePortNotStated(ILogger logger, string endpoint, string file, string key);
+
+    /// <summary>The slot file's port for the endpoint is not a TCP port.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="endpoint">The row's name.</param>
+    /// <param name="file">The slot file.</param>
+    /// <param name="key">The key the port is read from.</param>
+    /// <param name="stated">What the file states.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 62410, Level = LogLevel.Error,
+        Message = "The SQL Server endpoint row '{endpoint}' takes its port from the slot file '{file}', whose {key} is '{stated}', not a TCP port")]
+    public static partial IGenericMessage SlotFilePortInvalid(ILogger logger, string endpoint, string file, string key, string stated);
+
+    /// <summary>The row takes its port from the slot file and also states a Port.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="endpoint">The row's name.</param>
+    /// <param name="port">The Port the row states.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 62411, Level = LogLevel.Error,
+        Message = "The SQL Server endpoint row '{endpoint}' takes its port from the slot file and also states Port {port}; a value nothing reads is a second source, so state one")]
+    public static partial IGenericMessage PortAlsoStated(ILogger logger, string endpoint, int port);
+
+    /// <summary>The row takes its own port and it is not a TCP port.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="endpoint">The row's name.</param>
+    /// <param name="port">The Port the row states.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 62412, Level = LogLevel.Error,
+        Message = "The SQL Server endpoint row '{endpoint}' takes its own port, and Port {port} is not a TCP port; no port is assumed")]
+    public static partial IGenericMessage OwnPortInvalid(ILogger logger, string endpoint, int port);
 }

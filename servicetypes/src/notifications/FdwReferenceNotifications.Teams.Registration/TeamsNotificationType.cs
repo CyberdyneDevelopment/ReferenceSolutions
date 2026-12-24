@@ -4,6 +4,8 @@ using Fdw.Results;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Notifications;
 using Fdw.Services.Notifications.Abstractions;
+using Fdw.Services.Outbound;
+using FdwReferenceNotifications.Teams;
 using Fdw.ServiceTypes.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -44,6 +46,12 @@ public sealed class TeamsNotificationType
 
         Registration((builder, loggerFactory) =>
         {
+            // Why: a Teams message goes to an address a caller stated (the channel's webhook address, or a recipient a send names), so the client it
+            // is posted with is made under one name whose handler calls only the addresses the platform administrator allows, checked where the
+            // host connects: a channel stored before the check, and a recipient a send names, are refused too (FDW-9245).
+            builder.Services.AddHttpClient(TeamsNotificationService.ClientName)
+                .ConfigurePrimaryHttpMessageHandler(sp => OutboundAddressHandlers.Create(sp.GetRequiredService<IOutboundAddressPolicy>()));
+
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(ITeamsNotificationFactory), typeof(TeamsNotificationFactory), ServiceLifetime.Singleton));
             builder.Services.TryAdd(new ServiceDescriptor(
@@ -95,4 +103,9 @@ public sealed class TeamsNotificationType
 
     /// <inheritdoc />
     public override INotificationImplementationConfiguration NewConfiguration() => new TeamsNotificationConfiguration();
+
+    /// <inheritdoc/>
+    /// <remarks>The address a Teams channel calls is its default webhook address; a recipient a send states is judged where the host connects. (FDW-9245)</remarks>
+    protected override Fdw.Results.IGenericResult<global::System.Collections.Generic.IReadOnlyList<global::System.Uri>> DecideAddressesCalled(TeamsNotificationConfiguration configuration, Microsoft.Extensions.Logging.ILogger logger)
+        => HttpAddressCalled(configuration.Name, configuration.DefaultWebhookUrl, logger);
 }

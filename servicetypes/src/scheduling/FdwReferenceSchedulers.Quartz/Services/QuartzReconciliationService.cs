@@ -10,6 +10,7 @@ using Fdw.Services.Scheduling.Abstractions.Configuration;
 using Fdw.Services.Scheduling.Abstractions.OptionTypes;
 using Microsoft.Extensions.Logging;
 using Fdw.Services.Authentication.Abstractions.Security;
+using Fdw.Services.Data.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
 using FdwReferenceSchedulers.Quartz.Logging;
 using Fdw.Results;
@@ -34,6 +35,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
     private readonly IScheduleConfigurationProvider _scheduleProvider;
     private readonly IDomainConfigurationProvider<ISchedulerImplementationConfiguration> _quartzConfigProvider;
     private readonly IQuartzSchedulingFactory _factory;
+    private readonly QuartzOwedFires _owedFires;
     private readonly TimeSpan _interval;
     private readonly SemaphoreSlim _evaluationLock = new(1, 1);
 
@@ -44,14 +46,17 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         IScheduleConfigurationProvider scheduleProvider,
         IDomainConfigurationProvider<ISchedulerImplementationConfiguration> quartzConfigProvider,
         IQuartzSchedulingFactory factory,
+        QuartzOwedFires owedFires,
         IAuthenticationContextAccessor authenticationContextAccessor,
+        ISlotRole role,
         TimeSpan interval,
         ILogger<QuartzReconciliationService>? logger = null)
-        : base(authenticationContextAccessor, logger)
+        : base(authenticationContextAccessor, role, logger)
     {
         _scheduleProvider = scheduleProvider ?? throw new ArgumentNullException(nameof(scheduleProvider));
         _quartzConfigProvider = quartzConfigProvider ?? throw new ArgumentNullException(nameof(quartzConfigProvider));
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
+        _owedFires = owedFires ?? throw new ArgumentNullException(nameof(owedFires));
         _interval = interval;
         _logger = logger ?? NullLogger<QuartzReconciliationService>.Instance;
 
@@ -67,19 +72,19 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
     protected override int LastEvaluatedCount => _lastEvaluatedCount;
 
     /// <inheritdoc />
-    protected override async Task Evaluate(CancellationToken cancellationToken)
+    protected override async Task<IGenericResult> Evaluate(CancellationToken cancellationToken)
     {
         if (!await _evaluationLock.WaitAsync(TimeSpan.Zero, cancellationToken).ConfigureAwait(false))
         {
             // A reconciliation pass is already running (the poll and the Changed event landed at
             // the same time) — that pass will see whatever just changed, so skipping here is
             // correct, not a dropped update.
-            return;
+            return GenericResult.Success();
         }
 
         try
         {
-            await EvaluateCore(cancellationToken).ConfigureAwait(false);
+            return await EvaluateCore(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -87,18 +92,22 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         }
     }
 
-    private async Task EvaluateCore(CancellationToken cancellationToken)
+    // Why a result (FDW-7285): a load that fails is not a pass that finished. Each of the four reads this pass depends on answers the cause's own result when it fails, so the loop logs the
+    // cause's code and not a completed pass; nothing here supplies a scheduler row, a language or a schedule list the read did not give.
+    private async Task<IGenericResult> EvaluateCore(CancellationToken cancellationToken)
     {
         // Runs in the system context: SchedulerBackgroundServiceBase elevates every pass (FDW-825),
         // so a tenant-scoped schedule is read and registered like any other.
 
         var configsResult = await _quartzConfigProvider.Get(cancellationToken).ConfigureAwait(false);
-        if (!configsResult.IsSuccess || configsResult.Value is null || configsResult.Value.Count == 0)
+        if (!configsResult.IsSuccess || configsResult.Value is null)
         {
-            QuartzSchedulingLog.NativeCallFailed(_logger,
-                new InvalidOperationException("No Quartz scheduler configuration row found; nothing to reconcile against."),
-                "(unknown)");
-            return;
+            return GenericResult.Failure(configsResult.NoValueReason());
+        }
+
+        if (configsResult.Value.Count == 0)
+        {
+            return GenericResult.Failure(QuartzSchedulingLog.NoSchedulerConfiguration(_logger));
         }
 
         // Why the first row: this reference implementation expects exactly one active Quartz
@@ -109,30 +118,22 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         var serviceResult = _factory.Create(configuration);
         if (!serviceResult.IsSuccess || serviceResult.Value is null)
         {
-            QuartzSchedulingLog.NativeCallFailed(_logger,
-                new InvalidOperationException(serviceResult.NoValueReason().Message),
-                "(unknown)");
-            return;
+            return GenericResult.Failure(serviceResult.NoValueReason());
         }
 
         var service = serviceResult.Value;
 
-        var schedulesResult = await _scheduleProvider.Get(cancellationToken).ConfigureAwait(false);
+        // Lean (FDW-7337): the cron, the enabled flag and the pipeline are compared with what Quartz holds; no description is shown and nothing read is saved.
+        var schedulesResult = await _scheduleProvider.Get(ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
         if (!schedulesResult.IsSuccess || schedulesResult.Value is null)
         {
-            QuartzSchedulingLog.NativeCallFailed(_logger,
-                new InvalidOperationException(schedulesResult.NoValueReason().Message),
-                "(unknown)");
-            return;
+            return GenericResult.Failure(schedulesResult.NoValueReason());
         }
 
         var liveResult = await service.GetSchedules(includeInactive: true, cancellationToken).ConfigureAwait(false);
         if (!liveResult.IsSuccess || liveResult.Value is null)
         {
-            QuartzSchedulingLog.NativeCallFailed(_logger,
-                new InvalidOperationException(liveResult.NoValueReason().Message),
-                "(unknown)");
-            return;
+            return GenericResult.Failure(liveResult.NoValueReason());
         }
 
         var configured = schedulesResult.Value;
@@ -146,29 +147,23 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
 
             if (schedule.IsEnabled)
             {
-                // Why skipped (FDW-902): Event and Manual schedules fire on an event or a person, and a
-                // Window has no bounds on a schedule row; Quartz only fires on a clock.
-                if (!QuartzTriggers.IsClockDriven(schedule.ScheduleType))
+                // Why a job with no trigger (FDW-8219, was skipped since FDW-902): Manual and Event schedules do not fire on a clock, so Quartz holds
+                // their job and fires it when asked. A schedule of a kind the scheduler cannot run is refused and its job, if one is left, deleted
+                // (FDW-8373); the pass goes on with the others.
+                if (await HoldWithoutTrigger(service, schedule, liveSchedule, cancellationToken).ConfigureAwait(false))
                 {
-                    QuartzSchedulingLog.ScheduleNotClockDriven(_logger, schedule.Name, schedule.ScheduleType);
-                    if (liveSchedule is not null)
-                        await service.PauseSchedule(schedule.Name, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
                 // Why: Quartz drops a Once trigger after it fires, so without this the next pass would
                 // re-create it with a start time in the past and it would fire again every minute.
-                if (IsSpentOnce(schedule))
+                if (IsSpentOnce(schedule, schedule.LastRunTime))
                     continue;
 
                 var desired = ToGenericSchedule(schedule);
                 if (liveSchedule is null)
                 {
-                    var created = await service.CreateSchedule(desired, cancellationToken).ConfigureAwait(false);
-                    if (created.IsSuccess)
-                    {
-                        await ApplyMissedFireRule(service, schedule, cancellationToken).ConfigureAwait(false);
-                    }
+                    await CreateMissing(service, schedule, desired, cancellationToken).ConfigureAwait(false);
                 }
                 else if (!string.Equals(liveSchedule.ProcessId, desired.ProcessId, StringComparison.Ordinal))
                 {
@@ -206,13 +201,72 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         }
 
         _lastEvaluatedCount = evaluated;
+
+        // The fires with no accepted run, which Quartz holds in memory only (FDW-10397).
+        var sentAgain = await _owedFires.SendAgain(configured, configuration, cancellationToken).ConfigureAwait(false);
+        if (sentAgain.IsFailure)
+        {
+            return sentAgain;
+        }
+
+        // Why the list's messages (FDW-8360): a schedule the list left out is stated in them; the loop reads them from the pass's answer and logs each one on every pass.
+        return GenericResult.Success(schedulesResult.Messages);
+    }
+
+    // The last run time is written when a fire ends, so a fire that was cut off is known only from its execution item (FDW-10397). A Once schedule whose
+    // newest fire cannot be read is not created on this pass: it would fire a second time.
+    private async Task CreateMissing(
+        IFrameworkSchedulingService service, IScheduleImplementationConfiguration schedule, IGenericSchedule desired, CancellationToken cancellationToken)
+    {
+        var lastFire = schedule.LastRunTime;
+        var recorded = await _owedFires.LastDue(schedule.Id, cancellationToken).ConfigureAwait(false);
+        if (recorded.IsFailure)
+        {
+            QuartzSchedulingLog.LastFireNotRead(_logger, schedule.Name, recorded.CurrentMessage);
+            if (IsOnce(schedule))
+                return;
+        }
+        else if (recorded.Value is { } due && (lastFire is not { } ran || due > ran))
+        {
+            lastFire = due;
+        }
+
+        if (IsSpentOnce(schedule, lastFire))
+            return;
+
+        var created = await service.CreateSchedule(desired, cancellationToken).ConfigureAwait(false);
+        if (created.IsSuccess)
+        {
+            await ApplyMissedFireRule(service, schedule, lastFire, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // A schedule that has no trigger to keep: a trigger left from when the schedule was clock-driven is deleted with its job, or it would keep firing on the old clock; storing the
+    // job each pass keeps its pipeline the row's current one. A schedule of a kind the scheduler cannot run is refused (the kind's failure is logged) and keeps nothing (FDW-8373).
+    // Answers whether the schedule was handled here, which is when its kind is refused or fires on no clock.
+    private async Task<bool> HoldWithoutTrigger(
+        IFrameworkSchedulingService service, IScheduleImplementationConfiguration schedule, IGenericSchedule? liveSchedule, CancellationToken cancellationToken)
+    {
+        var kind = QuartzTriggers.Kind(schedule.Name, schedule.ScheduleType, _logger);
+        if (kind.IsSuccess && kind.Value!.FiresOnClock)
+            return false;
+
+        if (kind.IsSuccess)
+            QuartzSchedulingLog.ScheduleNotClockDriven(_logger, schedule.Name, schedule.ScheduleType);
+        if (liveSchedule is not null)
+            await service.DeleteSchedule(schedule.Name, cancellationToken).ConfigureAwait(false);
+        if (kind.IsSuccess)
+            await service.CreateSchedule(ToGenericSchedule(schedule), cancellationToken).ConfigureAwait(false);
+
+        return true;
     }
 
     // Why when the trigger is created (FDW-3788): Quartz keeps its triggers in memory, so a trigger is created whenever the scheduler starts, and it computes its next fire from
     // that moment; the fire times that passed while the scheduler was down are gone unless this looks for them. What it does with them is the schedule's own stated rule:
     // Skip drops them and says how many, FireOnce runs the schedule once, due at the latest of them. Only a Cron schedule has fire times to miss. A schedule that never ran has
     // missed nothing, which is logged; a rule that is not one of the collection's is logged and nothing is run, never assumed.
-    private async Task ApplyMissedFireRule(IFrameworkSchedulingService service, IScheduleImplementationConfiguration schedule, CancellationToken cancellationToken)
+    private async Task ApplyMissedFireRule(
+        IFrameworkSchedulingService service, IScheduleImplementationConfiguration schedule, DateTimeOffset? lastFire, CancellationToken cancellationToken)
     {
         if (!string.Equals(schedule.ScheduleType, nameof(Fdw.Services.Scheduling.Abstractions.OptionTypes.TriggerTypeImplementations.Cron), StringComparison.Ordinal))
         {
@@ -226,7 +280,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
             return;
         }
 
-        if (schedule.LastRunTime is not { } lastRun)
+        if (lastFire is not { } lastRun)
         {
             QuartzSchedulingLog.NeverRan(_logger, schedule.Name);
             return;
@@ -253,10 +307,13 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         }
     }
 
-    // A Once schedule whose recorded last run is at or after its execution time has already fired.
-    private static bool IsSpentOnce(IScheduleImplementationConfiguration schedule)
-        => string.Equals(schedule.ScheduleType, nameof(Fdw.Services.Scheduling.Abstractions.OptionTypes.TriggerTypeImplementations.Once), StringComparison.Ordinal)
-           && schedule.LastRunTime is { } lastRun
+    private static bool IsOnce(IScheduleImplementationConfiguration schedule)
+        => string.Equals(schedule.ScheduleType, nameof(Fdw.Services.Scheduling.Abstractions.OptionTypes.TriggerTypeImplementations.Once), StringComparison.Ordinal);
+
+    // A Once schedule whose last fire is at or after its execution time has already fired.
+    private static bool IsSpentOnce(IScheduleImplementationConfiguration schedule, DateTimeOffset? lastFire)
+        => IsOnce(schedule)
+           && lastFire is { } lastRun
            && schedule.OneTimeDateTime is { } executeAt
            && lastRun >= executeAt;
 

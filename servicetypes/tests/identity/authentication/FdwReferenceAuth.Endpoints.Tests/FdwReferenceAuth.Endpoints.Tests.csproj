@@ -8,6 +8,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\src\identity\authentication\FdwReferenceAuth.Endpoints\FdwReferenceAuth.Endpoints.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
+  </ItemGroup>
   <PropertyGroup>
     <Include>[FdwReferenceAuth.Endpoints]*</Include>
     <Exclude>[xunit.*]*,[Moq]*,[Shouldly]*</Exclude>

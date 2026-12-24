@@ -47,22 +47,18 @@ public sealed class ListTenantsEndpoint : ListTenantsEndpointBase
     protected override async Task<IGenericResult<IEnumerable<ITenant>>> GetTenants(
         string? userId,
         bool isAdmin,
-        bool includeInactive,
+        ListTenantsRequest request,
         CancellationToken ct)
     {
         if (isAdmin)
         {
-            var allResult = includeInactive
-                ? await TenantProvider.GetAllTenants(ct).ConfigureAwait(false)
-                : await TenantProvider.GetActiveTenants(ct).ConfigureAwait(false);
-            // Why filtered here rather than in ITenantProvider: GetAllTenants/GetActiveTenants
-            // are general-purpose reads other callers legitimately need unfiltered (e.g. an
-            // admin config screen managing every tenant row). IsSelectable is specifically a
-            // list/switch-UI concern -- structural sentinel tenants (default, system) are real
-            // rows admins can still see and edit elsewhere, just never a place anyone operates
-            // "as", admin included.
+            var allResult = await TenantProvider.Get(ct).ConfigureAwait(false);
+            // Why filtered here rather than in ITenantProvider: Get answers every tenant, which other callers legitimately want. Whether a tenant is
+            // active and whether people switch into it are this list's concern. A list for switching leaves out the platform's own tenants (System), never
+            // a place anyone operates "as", admin included; the console's screen that configures every tenant asks for them (FDW-9989).
             return allResult.IsSuccess && allResult.Value is not null
-                ? GenericResult<IEnumerable<ITenant>>.Success(allResult.Value.Where(t => t.IsSelectable))
+                ? GenericResult<IEnumerable<ITenant>>.Success(allResult.Value
+                    .Where(t => (request.IncludeUnselectable || t.IsSelectable) && (request.IncludeInactive || t.IsActive)))
                 : allResult;
         }
 
@@ -82,14 +78,14 @@ public sealed class ListTenantsEndpoint : ListTenantsEndpointBase
         var tenants = new List<ITenant>(memberships.Value.Count);
         foreach (var membership in memberships.Value)
         {
-            var tenantResult = await TenantProvider.GetTenant(membership.TenantId, ct).ConfigureAwait(false);
-            // A failed read is passed on; only a tenant that genuinely no longer exists is skipped.
-            if (!tenantResult.IsSuccess)
-                return tenantResult.ToNewResult<IEnumerable<ITenant>>();
-            if (tenantResult.Value is null)
+            var tenantResult = await TenantProvider.Get(membership.TenantId, ct).ConfigureAwait(false);
+            // A failed read is passed on; only a tenant that genuinely no longer exists is skipped. The provider answers that one with a failure of the
+            // Missing category, so a member of one deleted tenant still gets the list of the others (FDW-9987).
+            if (FailureCategory.IsMissing(tenantResult))
                 continue;
-            var tenant = tenantResult.Value;
-            if (!includeInactive && !tenant.IsActive)
+            if (!tenantResult.IsSuccess || tenantResult.Value is not { } tenant)
+                return tenantResult.ToNewResult<IEnumerable<ITenant>>();
+            if (!request.IncludeInactive && !tenant.IsActive)
                 continue;
             // Structural sentinel tenants (default, system) never appear in a switch list,
             // even when the caller happens to hold a membership row in one (e.g. the

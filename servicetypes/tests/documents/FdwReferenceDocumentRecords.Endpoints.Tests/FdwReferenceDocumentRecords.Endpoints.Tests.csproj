@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\documents\FdwReferenceDocumentRecords.Endpoints\FdwReferenceDocumentRecords.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.DocumentRecords\FdwReferenceConnections.DocumentRecords.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fdw.Documents.Records" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Include>[FdwReferenceDocumentRecords.Endpoints]*</Include>
+    <Exclude>[xunit.*]*,[Moq]*,[Shouldly]*</Exclude>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\connections\FdwReferenceConnections.DocumentRecords.Tests\Scenarios\ScratchDocumentRecordsDb.cs" Link="Scenarios\ScratchDocumentRecordsDb.cs" />
+  </ItemGroup>
+
+</Project>

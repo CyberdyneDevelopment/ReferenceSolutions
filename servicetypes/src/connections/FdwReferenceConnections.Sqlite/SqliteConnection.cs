@@ -67,6 +67,13 @@ public sealed partial class SqliteConnection
 
     /// <inheritdoc />
     /// <remarks>
+    /// The SQLite query translator writes a query's joins into one statement (FDW-6969), so a planner may push a join of two containers of
+    /// one store into it.
+    /// </remarks>
+    public override bool JoinsInStore => true;
+
+    /// <inheritdoc />
+    /// <remarks>
     /// The command's own timeout, in whole seconds (a part of a second counts as the next), over the one the connection string gives (FDW-3324).
     /// </remarks>
     protected override IGenericResult ApplyCommandTimeout(SqliteCommand native, TimeSpan timeout, string owner)
@@ -105,7 +112,7 @@ public sealed partial class SqliteConnection
 
                 if (!isQuery)
                 {
-                    var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                    var rowsAffected = await SqliteRowsWritten.Run(command, adoConnection, cancellationToken).ConfigureAwait(false);
                     SqliteConnectionLog.CommandCompleted(_logger, Configuration.Name, rowsAffected);
                     return GenericResult<T>.Success(ConvertScalarResult<T>(rowsAffected));
                 }
@@ -130,6 +137,35 @@ public sealed partial class SqliteConnection
         {
             return GenericResult<T>.Failure(
                 SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, Configuration.Name));
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The answer of a write that reports its unmatched keys (FDW-4988), on a connection of its own as every read is.</remarks>
+    protected override async Task<IGenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>> ExecuteResultSets(
+        SqliteCommand command, IStorageContainer container, CancellationToken cancellationToken)
+    {
+        SqliteConnectionLog.TraceExecuteEntry(_logger, Configuration.Name);
+        try
+        {
+            var adoConnection = CreateAdoConnection();
+            await using (adoConnection.ConfigureAwait(false))
+            {
+                await adoConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                command.Connection = adoConnection;
+                SqliteConnectionLog.ExecutingCommand(_logger, Configuration.Name, command.CommandText, command.Parameters.Count);
+                using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                return await ReadResultSets(reader, container, _logger, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (SqliteException ex)
+        {
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, Configuration.Name)));
+        }
+        catch (Exception ex)
+        {
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, Configuration.Name));
         }
     }
 
@@ -317,6 +353,37 @@ public sealed partial class SqliteConnection
         => MapReaderToTypeInternal<T>(reader, container, _logger, cancellationToken);
 
     /// <summary>
+    /// Reads every result set that has columns apart (FDW-4988), each row as a dictionary of its columns: the answer of a write that reports its unmatched keys
+    /// is a summary set and a set of keys, and the statements around them select nothing.
+    /// </summary>
+    /// <param name="reader">The reader the command returned.</param>
+    /// <param name="container">The container whose schema maps the columns.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The result sets in order, or why a row could not be read.</returns>
+    internal static async Task<IGenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>> ReadResultSets(
+        Microsoft.Data.Sqlite.SqliteDataReader reader, IStorageContainer container, ILogger logger, CancellationToken cancellationToken)
+    {
+        var sets = new List<IReadOnlyList<IReadOnlyDictionary<string, object?>>>();
+        do
+        {
+            var rows = new List<IReadOnlyDictionary<string, object?>>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var row = MapReaderRowToObject(reader, typeof(Dictionary<string, object?>), container, logger);
+                if (!row.IsSuccess)
+                    return row.ToNewResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>();
+                rows.Add((IReadOnlyDictionary<string, object?>)row.Value!);
+            }
+
+            if (reader.FieldCount > 0)
+                sets.Add(rows);
+        }
+        while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+        return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Success(sets);
+    }
+
+    /// <summary>
     /// Reads every row of every result set a command returned as dictionaries keyed by column name, the shape a command that
     /// returns columns answers. A statement of several inserts returns one result set for each, so every set is read.
     /// </summary>
@@ -370,11 +437,12 @@ public sealed partial class SqliteConnection
             return GenericResult<object>.Failure(message);
         }
 
-        var mappingResult = mapper.MapFromReader(reader, container);
+        var mappingResult = mapper.MapFromReader(reader, container, logger);
+        // Why Caused: a failed mapping carries its own code and messages, which pass up under this message (FDW-8538).
         if (!mappingResult.IsSuccess)
         {
-            var message = SqliteConnectionLog.MappingFailed(logger, targetType.Name, mappingResult.CurrentMessage ?? "Unknown error");
-            return GenericResult<object>.Failure(message);
+            return GenericResult.Caused(mappingResult, SqliteConnectionLog.MappingFailed(logger, targetType.Name, mappingResult.CurrentMessage ?? string.Empty))
+                .ToNewResult<object>();
         }
 
         return GenericResult<object>.Success(mappingResult.Value!);
@@ -504,11 +572,18 @@ public sealed partial class SqliteConnection
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(container);
 
-        var translationResult = await GetTranslator(command.CommandType)
-            .Translate(command, container, cancellationToken).ConfigureAwait(false);
+        var translator = GetTranslator(command.CommandType);
+        var translationResult = await TranslatorOperations.Translate(translator, command, container, _logger, () => translator.Translate(command, container, _logger, cancellationToken)).ConfigureAwait(false);
         if (!translationResult.IsSuccess || translationResult.Value is null)
         {
             return translationResult.ToNewResult<IRecordSource<DataRecord>>();
+        }
+
+        // A query that joins or stacks containers returns columns the container does not declare: the cursor reads them by their aliases (FDW-6970).
+        var fields = CursorFields.Of(command, container, _logger);
+        if (fields.IsFailure || fields.Value is not { } recordFields)
+        {
+            return fields.ToNewResult<IRecordSource<DataRecord>>();
         }
 
         var sqliteCommand = translationResult.Value;
@@ -528,8 +603,7 @@ public sealed partial class SqliteConnection
 
             reader = await sqliteCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
-            var fields = container.Schema.Fields.OfType<Fdw.Data.Abstractions.IDataField>().ToList();
-            var cursor = new CursorRecordSource(new DataReaderRowSource(reader), fields, _logger);
+            var cursor = new CursorRecordSource(new DataReaderRowSource(reader), recordFields, _logger);
             var scoped = new SqliteRecordSource(cursor, sqliteCommand, reader, adoConnection);
             reader = null;
             adoConnection = null;

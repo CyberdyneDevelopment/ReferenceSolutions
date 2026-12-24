@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 using FastEndpoints;
 using Fdw.Services.Authentication.Abstractions.Steps;
 using Fdw.Services.Authentication.Flow;
-using Microsoft.AspNetCore.Http;
+using Fdw.Web.RestEndpoints.ErrorMapping;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceAuth.Endpoints;
 
@@ -32,12 +34,15 @@ public sealed class TokenExchangeEndpoint : Endpoint<TokenExchangeRequest, Passw
 {
     private readonly IAuthenticationRunner _runner;
     private readonly IAuthenticationFlowProvider _flows;
+    private readonly ILogger<TokenExchangeEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="TokenExchangeEndpoint"/> class.</summary>
     /// <param name="runner">Runs the flow.</param>
     /// <param name="flows">Supplies the flow to run.</param>
-    public TokenExchangeEndpoint(IAuthenticationRunner runner, IAuthenticationFlowProvider flows)
+    /// <param name="logger">The logger.</param>
+    public TokenExchangeEndpoint(IAuthenticationRunner runner, IAuthenticationFlowProvider flows, ILogger<TokenExchangeEndpoint>? logger = null)
     {
+        _logger = logger ?? NullLogger<TokenExchangeEndpoint>.Instance;
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
         _flows = flows ?? throw new ArgumentNullException(nameof(flows));
     }
@@ -55,11 +60,10 @@ public sealed class TokenExchangeEndpoint : Endpoint<TokenExchangeRequest, Passw
         var flow = await _flows.Get(req.FlowName, ct).ConfigureAwait(false);
         if (flow.IsFailure || flow.Value is null)
         {
-            // 404 and not 401: the caller named a flow that either doesn't exist or isn't wired —
-            // a token that was never presented is a different failure than one that failed
-            // verification, and conflating them sends an operator looking at the wrong thing.
-            await Send.ResponseAsync(new PasswordLoginResponse(), StatusCodes.Status404NotFound, ct)
-                .ConfigureAwait(false);
+            // Not 401: the token was never presented, a different failure than one that failed verification.
+            // Which status is FlowSelectionStatus's one rule (FDW-910): unknown 404, switched off 403, invalid
+            // 500, where this route answered 404 for all three; the body is the lookup's coded failure (FDW-6945).
+            await Send.ResultAsync(FlowSelectionStatus.Answer(flow, HttpContext)).ConfigureAwait(false);
             return;
         }
 
@@ -69,8 +73,7 @@ public sealed class TokenExchangeEndpoint : Endpoint<TokenExchangeRequest, Passw
         // mean the flow was configured with a step this endpoint cannot serve.
         if (result.IsFailure || result.Value is not FlowResult.Completed completed)
         {
-            await Send.ResponseAsync(new PasswordLoginResponse(), FlowRunStatus.For(result), ct)
-                .ConfigureAwait(false);
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(FlowRunStatus.Failed(result, _logger, req.FlowName), HttpContext)).ConfigureAwait(false);
             return;
         }
 

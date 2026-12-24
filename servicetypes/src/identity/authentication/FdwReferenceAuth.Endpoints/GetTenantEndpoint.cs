@@ -16,8 +16,8 @@ public sealed class GetTenantEndpoint : GetTenantEndpointBase
     private readonly ILogger<GetTenantEndpoint> _logger;
 
     /// <inheritdoc />
-    public GetTenantEndpoint(ITenantProvider tenantProvider, ISystemRoleConfiguration systemRoleConfiguration, ILogger<GetTenantEndpoint> logger)
-        : base(logger, tenantProvider, systemRoleConfiguration) {
+    public GetTenantEndpoint(ITenantProvider tenantProvider, ITenantAccess access, ISystemRoleConfiguration systemRoleConfiguration, ILogger<GetTenantEndpoint> logger)
+        : base(logger, tenantProvider, access, systemRoleConfiguration) {
         _logger = logger;
     }
 

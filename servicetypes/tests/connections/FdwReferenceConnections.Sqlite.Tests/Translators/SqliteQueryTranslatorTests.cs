@@ -1,20 +1,22 @@
 using Fdw.Data.Sqlite;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
 using Fdw.Data.Sqlite.Results;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.Sqlite.Tests.Translators;
 
 /// <summary>
 /// Security-focused coverage for <see cref="SqliteQueryTranslator"/>'s <c>IsValidColumnName</c>
 /// guards on the JOIN target, JOIN condition columns, and multi-source projection fields.
-/// Every malicious identifier must be rejected fail-loud (a non-success <see cref="IGenericResult{T}"/>
-/// carrying <c>QueryTranslationFailedCode</c>) — never emitted into SQL text.
+/// Every malicious identifier must be rejected fail-loud (a non-success <see cref="IGenericResult{T}"/>: a join's names with the coded
+/// refusal SQLITE-21021, a projection's carrying <c>QueryTranslationFailedCode</c>) — never emitted into SQL text.
 /// </summary>
 [Collection(nameof(SqliteTestCollection))]
 public sealed class SqliteQueryTranslatorTests
@@ -31,7 +33,7 @@ public sealed class SqliteQueryTranslatorTests
         var containerSchema = new Mock<IContainerSchema>();
         containerSchema.Setup(s => s.Fields)
             .Returns(fields ?? new[] { CreateField("id").Object });
-        containerSchema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(fields ?? new[] { CreateField("id").Object });
+        containerSchema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(fields ?? new[] { CreateField("id").Object });
 
         var container = new Mock<IDataContainer>();
         container.Setup(c => c.Name).Returns(name);
@@ -95,11 +97,51 @@ public sealed class SqliteQueryTranslatorTests
             }
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldBe(
             "SELECT \"orders\".\"id\" FROM \"orders\" INNER JOIN \"orderitems\" ON \"orders\".\"OrderId\" = \"orderitems\".\"OrderId\"");
+    }
+
+    // ── JOIN on several column pairs (FDW-6809) ─────────────────────────────
+
+    private static readonly (string LeftField, string RightField)[] ThreePairs = [("OrderId", "OrderId"), ("Region", "ItemRegion"), ("Year", "ItemYear")];
+
+    [Theory]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataSets.FDW6809")]
+    [InlineData(2, "\"orders\".\"OrderId\" = \"orderitems\".\"OrderId\" AND \"orders\".\"Region\" = \"orderitems\".\"ItemRegion\"")]
+    [InlineData(3, "\"orders\".\"OrderId\" = \"orderitems\".\"OrderId\" AND \"orders\".\"Region\" = \"orderitems\".\"ItemRegion\" AND \"orders\".\"Year\" = \"orderitems\".\"ItemYear\"")]
+    public async Task TranslateAJoinOfSeveralPairsAsOneJoinWithEveryConditionAnded(int pairs, string conditions)
+    {
+        var joins = new List<IJoinExpression>
+        {
+            new JoinExpression { TargetContainerName = "orderitems", JoinType = "INNER", JoinConditions = [.. ThreePairs.Take(pairs)] },
+        };
+
+        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, CreateContainer("orders").Object, NullLogger.Instance, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        result.Value!.CommandText.ShouldBe("SELECT \"orders\".\"id\" FROM \"orders\" INNER JOIN \"orderitems\" ON " + conditions);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataSets.FDW6809")]
+    public async Task TranslateAChainedJoinOfPairsFromTheContainerItContinuesFrom()
+    {
+        var joins = new List<IJoinExpression>
+        {
+            new JoinExpression { TargetContainerName = "orderitems", JoinType = "INNER", JoinConditions = [.. ThreePairs.Take(2)] },
+            new JoinExpression { SourceContainerName = "orderitems", TargetContainerName = "products", JoinType = "LEFT", JoinConditions = [("Sku", "Sku"), ("ItemRegion", "SoldIn")] },
+        };
+
+        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, CreateContainer("orders").Object, NullLogger.Instance, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        result.Value!.CommandText.ShouldEndWith(
+            "LEFT JOIN \"products\" ON \"orderitems\".\"Sku\" = \"products\".\"Sku\" AND \"orderitems\".\"ItemRegion\" = \"products\".\"SoldIn\"");
     }
 
     [Theory]
@@ -114,7 +156,7 @@ public sealed class SqliteQueryTranslatorTests
     public async Task TranslateRejectsSqlInjectionInJoinTargetContainerName(string maliciousTargetName)
     {
         // Why: BuildJoinedSelectStatement validates join.TargetContainerName via IsValidColumnName
-        // (SqliteQueryTranslator.cs ~183) BEFORE it is interpolated into the JOIN clause. A hostile
+        // (SqlDataCommandTranslatorBase.InvalidJoinIdentifier) BEFORE it is interpolated into the JOIN clause. A hostile
         // target name must never reach SQL text — the translator must fail loud instead.
         var container = CreateContainer("orders");
         var joins = new List<IJoinExpression>
@@ -127,11 +169,11 @@ public sealed class SqliteQueryTranslatorTests
             }
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
-        result.Code.ShouldNotBeNull();
-        result.Code!.Name.ShouldBe("QueryTranslationFailed");
+        // FDW-4991: a join identifier that is not a plain name is refused with its own code, checked before any SQL is written.
+        result.FirstFailureMessage().ShouldNotBeNull().Code.ShouldBe("SQLITE-21021");
     }
 
     // ── JOIN condition columns ──────────────────────────────────────────────
@@ -146,7 +188,7 @@ public sealed class SqliteQueryTranslatorTests
     public async Task TranslateRejectsSqlInjectionInJoinConditionLeftField(string maliciousLeftField)
     {
         // Why: each join condition's LeftField/RightField is validated via IsValidColumnName
-        // (SqliteQueryTranslator.cs ~196) before being quoted into "primary"."Left" = "target"."Right".
+        // (SqlDataCommandTranslatorBase.InvalidJoinIdentifier) before being quoted into "primary"."Left" = "target"."Right".
         var container = CreateContainer("orders");
         var joins = new List<IJoinExpression>
         {
@@ -158,11 +200,11 @@ public sealed class SqliteQueryTranslatorTests
             }
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
-        result.Code.ShouldNotBeNull();
-        result.Code!.Name.ShouldBe("QueryTranslationFailed");
+        // FDW-4991: a join identifier that is not a plain name is refused with its own code, checked before any SQL is written.
+        result.FirstFailureMessage().ShouldNotBeNull().Code.ShouldBe("SQLITE-21021");
     }
 
     [Theory]
@@ -185,11 +227,11 @@ public sealed class SqliteQueryTranslatorTests
             }
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithJoins(joins).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
-        result.Code.ShouldNotBeNull();
-        result.Code!.Name.ShouldBe("QueryTranslationFailed");
+        // FDW-4991: a join identifier that is not a plain name is refused with its own code, checked before any SQL is written.
+        result.FirstFailureMessage().ShouldNotBeNull().Code.ShouldBe("SQLITE-21021");
     }
 
     // ── Multi-source projection (PropertyName / SourceContainer / Alias) ────
@@ -209,7 +251,7 @@ public sealed class SqliteQueryTranslatorTests
             ]
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldBe(
@@ -233,7 +275,7 @@ public sealed class SqliteQueryTranslatorTests
             Fields = [new ProjectionField { PropertyName = maliciousPropertyName, SourceContainer = "orders" }]
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();
@@ -257,7 +299,7 @@ public sealed class SqliteQueryTranslatorTests
             Fields = [new ProjectionField { PropertyName = "id", SourceContainer = maliciousSourceContainer }]
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();
@@ -281,7 +323,7 @@ public sealed class SqliteQueryTranslatorTests
             Fields = [new ProjectionField { PropertyName = "id", SourceContainer = "orders", Alias = maliciousAlias }]
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();
@@ -301,7 +343,7 @@ public sealed class SqliteQueryTranslatorTests
             Fields = [new ProjectionField { PropertyName = "id" }]
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldBe("SELECT \"id\" FROM \"orders\"");
@@ -325,7 +367,7 @@ public sealed class SqliteQueryTranslatorTests
             Fields = [new ProjectionField { PropertyName = maliciousPropertyName }]
         };
 
-        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(CreateQueryCommandWithProjection(projection).Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();
@@ -349,7 +391,7 @@ public sealed class SqliteQueryTranslatorTests
         var dbPath = new SqliteDatabasePath("orders");
         var schema = new Mock<IContainerSchema>();
         schema.Setup(s => s.Fields).Returns(Array.Empty<IField>());
-        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(Array.Empty<IField>());
+        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(Array.Empty<IField>());
 
         var container = new Mock<IStorageContainer>();
         container.Setup(c => c.Name).Returns("orders");
@@ -358,7 +400,7 @@ public sealed class SqliteQueryTranslatorTests
 
         var command = CreateQueryCommandWithJoins(new List<IJoinExpression>());
 
-        var result = await _sut.Translate(command.Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command.Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();
@@ -378,7 +420,7 @@ public sealed class SqliteQueryTranslatorTests
         var container = CreateContainer("orders", fields: Array.Empty<IField>());
         var command = CreateQueryCommandWithJoins(new List<IJoinExpression>());
 
-        var result = await _sut.Translate(command.Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command.Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();
@@ -409,7 +451,7 @@ public sealed class SqliteQueryTranslatorTests
         // FDW-3454: the order was the first field, then the first returned field, then "1"; a guess is not an order.
         var container = CreateContainer("orders", new[] { CreateField("amount").Object, CreateField("id").Object });
 
-        var result = await _sut.Translate(PagedQueryWithNoOrdering().Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(PagedQueryWithNoOrdering().Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Messages[^1].Code.ShouldEndWith("-21020");
@@ -422,12 +464,57 @@ public sealed class SqliteQueryTranslatorTests
     public async Task TranslateOrdersAPagedReadByTheDeclaredKeyNotByTheFirstField()
     {
         var container = CreateContainer("orders", new[] { CreateField("amount").Object, CreateField("id").Object });
-        container.Setup(c => c.Metadata).Returns(new Dictionary<string, object>(StringComparer.Ordinal) { ["SurrogateKeyField"] = "id" });
+        container.Setup(c => c.Keys).Returns(TestPrimaryKeys.On("id"));
 
-        var result = await _sut.Translate(PagedQueryWithNoOrdering().Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(PagedQueryWithNoOrdering().Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("ORDER BY \"id\"");
         result.Value.CommandText.ShouldNotContain("ORDER BY \"amount\"");
+    }
+
+    // ── JOIN ordering and paging (FDW-4991) ─────────────────────────────────
+
+    private static Mock<IQueryCommand> JoinedRead(IOrderingExpression? ordering, IPagingExpression? paging)
+    {
+        var cmd = CreateQueryCommandWithJoins(
+        [
+            new JoinExpression { TargetContainerName = "orderitems", JoinType = "INNER", JoinConditions = [("OrderId", "OrderId")] },
+        ]);
+        cmd.Setup(c => c.Ordering).Returns(ordering);
+        cmd.Setup(c => c.Paging).Returns(paging);
+        return cmd;
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataSets.FDW4991")]
+    public async Task AJoinedReadOrdersByQualifiedColumnsAndPages()
+    {
+        var ordering = new OrderingExpression
+        {
+            OrderedFields =
+            [
+                new OrderedField { PropertyName = "orderitems.sku", Direction = SortDirections.Descending },
+                new OrderedField { PropertyName = "id", Direction = SortDirections.Ascending },
+            ],
+        };
+
+        var result = await _sut.Translate(
+            JoinedRead(ordering, new PagingExpression { Skip = 4, Take = 2 }).Object, CreateContainer("orders").Object, NullLogger.Instance, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value!.CommandText.ShouldEndWith("ORDER BY \"orderitems\".\"sku\" DESC, \"orders\".\"id\" ASC LIMIT 2 OFFSET 4");
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataSets.FDW4991")]
+    public async Task APagedJoinThatStatesNoOrderIsRefused()
+    {
+        var result = await _sut.Translate(
+            JoinedRead(null, new PagingExpression { Skip = 0, Take = 2 }).Object, CreateContainer("orders").Object, NullLogger.Instance, TestContext.Current.CancellationToken);
+
+        result.IsFailure.ShouldBeTrue();
     }
 }

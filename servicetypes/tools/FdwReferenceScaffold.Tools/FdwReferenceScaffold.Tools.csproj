@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Fdw.Collections" />
     <PackageReference Include="Spectre.Console" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- Why: the wizard reads each authentication method's real RequiresSecret off its own
@@ -30,6 +31,7 @@
          catch it. -->
     <PackageReference Include="Fdw.Services.Connections.MsSql" />
     <PackageReference Include="Fdw.Services.Connections.PostgreSql" />
+    <PackageReference Include="Fdw.Collections.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Fdw.Abstractions;
 using Fdw.Configuration;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Notifications.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions;
 using FdwReferenceNotifications.Webhook.Logging;
@@ -29,6 +30,7 @@ public sealed class WebhookNotificationFactory : IWebhookNotificationFactory
     private readonly ILoggerFactory _loggerFactory;
     private readonly System.Net.Http.IHttpClientFactory _httpClientFactory;
     private readonly ISecretManagerProvider _secretManagers;
+    private readonly IAuthenticationContextAccessor _authenticationContext;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WebhookNotificationFactory"/> class.
@@ -37,16 +39,19 @@ public sealed class WebhookNotificationFactory : IWebhookNotificationFactory
     /// <param name="loggerFactory">The logger factory for creating service instance loggers.</param>
     /// <param name="httpClientFactory">The HTTP client factory for webhook calls.</param>
     /// <param name="secretManagers">Resolves the secret manager that holds the secret a service sends.</param>
+    /// <param name="authenticationContext">The ambient caller the services it creates set to the platform's scope for the lookup of that manager.</param>
     public WebhookNotificationFactory(
         ILogger<WebhookNotificationFactory> logger,
         ILoggerFactory loggerFactory,
         System.Net.Http.IHttpClientFactory httpClientFactory,
-        ISecretManagerProvider secretManagers)
+        ISecretManagerProvider secretManagers,
+        IAuthenticationContextAccessor authenticationContext)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
         _secretManagers = secretManagers ?? throw new ArgumentNullException(nameof(secretManagers));
+        _authenticationContext = authenticationContext ?? throw new ArgumentNullException(nameof(authenticationContext));
     }
 
     /// <inheritdoc/>
@@ -71,7 +76,7 @@ public sealed class WebhookNotificationFactory : IWebhookNotificationFactory
             WebhookNotificationFactoryLogger.CreatingNotification(_logger, configuration.Name);
 
             var serviceLogger = _loggerFactory.CreateLogger<WebhookNotificationService>();
-            var service = new WebhookNotificationService(serviceLogger, _httpClientFactory, _secretManagers, configuration);
+            var service = new WebhookNotificationService(serviceLogger, _httpClientFactory, _secretManagers, _authenticationContext, configuration);
 
             WebhookNotificationFactoryLogger.NotificationCreated(
                 _logger,
@@ -136,7 +141,7 @@ public sealed class WebhookNotificationFactory : IWebhookNotificationFactory
             WebhookNotificationFactoryLogger.CreatingNotification(_logger, configuration.Name);
 
             var serviceLogger = _loggerFactory.CreateLogger<WebhookNotificationService>();
-            var service = new WebhookNotificationService(serviceLogger, _httpClientFactory, _secretManagers, configuration);
+            var service = new WebhookNotificationService(serviceLogger, _httpClientFactory, _secretManagers, _authenticationContext, configuration);
 
             WebhookNotificationFactoryLogger.NotificationCreated(
                 _logger,
@@ -195,7 +200,7 @@ public sealed class WebhookNotificationFactory : IWebhookNotificationFactory
             WebhookNotificationFactoryLogger.CreatingNotification(_logger, webhookConfig.Name);
 
             var serviceLogger = _loggerFactory.CreateLogger<WebhookNotificationService>();
-            var service = new WebhookNotificationService(serviceLogger, _httpClientFactory, _secretManagers, webhookConfig);
+            var service = new WebhookNotificationService(serviceLogger, _httpClientFactory, _secretManagers, _authenticationContext, webhookConfig);
 
             WebhookNotificationFactoryLogger.NotificationCreated(
                 _logger,
@@ -239,7 +244,7 @@ public sealed class WebhookNotificationFactory : IWebhookNotificationFactory
             WebhookNotificationFactoryLogger.CreatingNotification(_logger, webhookConfig.Name);
 
             var serviceLogger = _loggerFactory.CreateLogger<WebhookNotificationService>();
-            var service = new WebhookNotificationService(serviceLogger, _httpClientFactory, _secretManagers, webhookConfig);
+            var service = new WebhookNotificationService(serviceLogger, _httpClientFactory, _secretManagers, _authenticationContext, webhookConfig);
 
             WebhookNotificationFactoryLogger.NotificationCreated(
                 _logger,

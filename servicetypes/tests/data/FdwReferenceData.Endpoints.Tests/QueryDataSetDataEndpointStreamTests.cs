@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Threading;
 using FastEndpoints;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.DataSets;
@@ -20,6 +21,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using FdwReference.Tests;
 
 namespace FdwReferenceData.Endpoints.Tests;
 
@@ -33,6 +35,7 @@ namespace FdwReferenceData.Endpoints.Tests;
 /// <c>rowCount</c> and <c>complete</c> when it finished. The batch size is the fixture's default page of 100, so a data set
 /// answered with 101 rows by the first read needs a second.
 /// </remarks>
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class QueryDataSetDataEndpointStreamTests : IAsyncLifetime
 {
     private readonly Mock<IDataGateway> _gateway = new();
@@ -74,17 +77,19 @@ public sealed class QueryDataSetDataEndpointStreamTests : IAsyncLifetime
 
         var noLimit = 0;
         var settings = new Mock<IEffectiveSettingsProvider>();
-        settings.Setup(s => s.GetEffectiveValue<int>(SettingDefinitions.MaxCalculatedFilterRows, It.IsAny<Guid?>(), It.IsAny<string?>())).Returns(10000);
-        settings.Setup(s => s.GetEffectiveValue<int>(SettingDefinitions.DefaultPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>())).Returns(100);
-        settings.Setup(s => s.GetEffectiveValue<int>(SettingDefinitions.MaxPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>())).Returns(1000);
-        settings.Setup(s => s.TryGetEffectiveValue<int>(SettingDefinitions.ApiKeyDefaultPaginationSize, out noLimit, It.IsAny<Guid?>(), It.IsAny<string?>())).Returns(true);
-        settings.Setup(s => s.TryGetEffectiveValue<int>(SettingDefinitions.ApiKeyMaxPaginationSize, out noLimit, It.IsAny<Guid?>(), It.IsAny<string?>())).Returns(true);
+        settings.Setup(s => s.Read<int>(SettingDefinitions.MaxCalculatedFilterRows, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<StatedSetting<int>>.Success(StatedSetting<int>.Of(10000)));
+        settings.Setup(s => s.Read<int>(SettingDefinitions.DefaultPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<StatedSetting<int>>.Success(StatedSetting<int>.Of(100)));
+        settings.Setup(s => s.Read<int>(SettingDefinitions.MaxPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<StatedSetting<int>>.Success(StatedSetting<int>.Of(1000)));
+        settings.Setup(s => s.Read<int>(SettingDefinitions.ApiKeyDefaultPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GenericResult<StatedSetting<int>>.Success(StatedSetting<int>.Of(noLimit)));
+        settings.Setup(s => s.Read<int>(SettingDefinitions.ApiKeyMaxPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GenericResult<StatedSetting<int>>.Success(StatedSetting<int>.Of(noLimit)));
         builder.Services.AddSingleton(settings.Object);
 
         _app = builder.Build();
         _app.UseAuthentication();
         _app.UseAuthorization();
-        _app.UseFastEndpoints();
+        FastEndpointsTestHost.Serve(_app, routePrefix: null, configurator: null);
         await _app.StartAsync(TestContext.Current.CancellationToken);
         _client = _app.GetTestClient();
     }

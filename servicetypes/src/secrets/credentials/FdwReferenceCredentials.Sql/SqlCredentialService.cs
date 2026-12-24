@@ -157,7 +157,13 @@ public sealed class SqlCredentialService : ICredentialService, IDisposable
                 .Get(new DataVaultRequest(null, vaultName), cancellationToken)
                 .ConfigureAwait(false);
 
-            if (!vaultResult.IsSuccess || vaultResult.Value is null)
+            // Why Caused: a failed lookup carries the vault's own code and messages, which pass up under this service's resolve message (FDW-8491).
+            if (!vaultResult.IsSuccess)
+                return GenericResult.Caused(
+                        vaultResult, CredentialServiceLog.CredentialVaultResolveFailed(_logger, vaultName!, _configuration.Id.ToString()))
+                    .ToNewResult<ICredentialVault>();
+
+            if (vaultResult.Value is null)
                 return GenericResult<ICredentialVault>.Failure(
                     CredentialServiceLog.CredentialVaultResolveFailed(_logger, vaultName!, _configuration.Id.ToString()));
 

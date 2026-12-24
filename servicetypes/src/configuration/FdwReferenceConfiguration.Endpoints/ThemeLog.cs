@@ -11,6 +11,7 @@ namespace FdwReferenceConfiguration.Endpoints.Logging;
 /// EventId range: 1770-1789
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class ThemeLog
 {
     /// <summary>

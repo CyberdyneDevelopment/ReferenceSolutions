@@ -122,7 +122,7 @@ public class GetMyMembershipsEndpoint : EndpointWithoutRequest<MembershipsRespon
             return;
         }
 
-        var tenants = await _tenants.GetAllTenants(ct).ConfigureAwait(false);
+        var tenants = await _tenants.Get(ct).ConfigureAwait(false);
         // Selectable is part of the membership the console acts on -- which tenants its picker offers
         // -- so unlike the names it cannot be decoration: a failed tenant read fails the answer.
         if (tenants.IsFailure)

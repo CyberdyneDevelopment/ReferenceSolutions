@@ -65,7 +65,7 @@ public sealed class TenantResolutionMiddleware
     {
         // Why: propagate the request's cancellation token instead of default so this lookup is
         // cancelled with the request rather than running to completion after the client disconnects.
-        var result = await tenantProvider.GetTenant(tenantId, context.RequestAborted).ConfigureAwait(false);
+        var result = await tenantProvider.Get(tenantId, context.RequestAborted).ConfigureAwait(false);
         // Why: providers can return Success with a null Value when the lookup found no
         // matching tenant (e.g. Guid.Empty or an unknown id). The previous bang-
         // suppression here threw ArgumentNullException inside SetTenant and surfaced
@@ -74,7 +74,7 @@ public sealed class TenantResolutionMiddleware
         {
             // No IsSelectable check: that flag tells a UI which tenants to offer, and is not an
             // access rule. Whether the caller may act in this tenant was decided when the token was
-            // issued (membership, ITenantProvider.ValidateTenantAccess); what they may see in it is
+            // issued (membership, ITenantAccess.ValidateTenantAccess); what they may see in it is
             // enforced by RLS.
             tenantContext.SetTenant(result.Value);
             TenantMiddlewareLog.ResolvedTenantFromJwtClaim(_logger, tenantId);

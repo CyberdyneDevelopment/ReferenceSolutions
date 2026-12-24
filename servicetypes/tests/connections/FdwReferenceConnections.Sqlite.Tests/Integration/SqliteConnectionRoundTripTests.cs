@@ -9,6 +9,7 @@ using Fdw.Data.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Fdw.Schema;
 
 namespace FdwReferenceConnections.Sqlite.Tests.Integration;
 
@@ -42,7 +43,7 @@ public sealed class SqliteConnectionRoundTripTests : IAsyncLifetime
             DefaultTimeout = 30
         };
 
-        _container = BuildContainer();
+        _container = BuildContainer(typeof(object));
     }
 
     public async ValueTask InitializeAsync()
@@ -115,7 +116,7 @@ public sealed class SqliteConnectionRoundTripTests : IAsyncLifetime
         // Capture generated id for UPDATE.
         var id = (long)rows[0]["id"]!;
 
-        // UPDATE — modify name and age by primary key (no filter; translator uses SurrogateKeyField).
+        // UPDATE — modify name and age by primary key (no filter; the translator matches on the container's declared primary key).
         var updateResult = await connection.Execute<int>(
             new UpdateCommand<ContactRowWithId>(new ContactRowWithId { id = id, name = "Alice Updated", age = 31 }),
             _container,
@@ -175,40 +176,65 @@ public sealed class SqliteConnectionRoundTripTests : IAsyncLifetime
         result.Messages.Count().ShouldBeGreaterThan(1, "the failure carries the flattened exception chain after the site's own message");
     }
 
-    private static IDataContainer BuildContainer()
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task AStreamedReadRefusesADateWithoutAnOffsetAgainstAFieldThatKeepsOne()
+    {
+        // FDW-10370: the streamed read asks the same date rule as Execute.
+        var query = new QueryCommand<object>
+        {
+            Filter = new FilterExpression
+            {
+                Root = new FilterCondition
+                {
+                    PropertyName = "age",
+                    Operator = FilterOperators.ByName("GreaterThan"),
+                    Value = new System.DateTime(2026, 3, 1, 12, 0, 0, System.DateTimeKind.Unspecified),
+                },
+            },
+        };
+
+        var result = await ((IRecordSourceConnection)_connection!).OpenRecordSource(query, BuildContainer(typeof(System.DateTimeOffset)), TestContext.Current.CancellationToken);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Code.ShouldNotBeNull().Name.ShouldBe("DateOffsetsDiffer");
+    }
+
+    private static IDataContainer BuildContainer(System.Type ageType)
     {
         var dbPath = new SqliteDatabasePath("contacts");
-        var idField = CreateField("id", isIdentity: true);
-        var nameField = CreateField("name");
-        var ageField = CreateField("age");
+        var idField = CreateField("id", typeof(object), isIdentity: true);
+        var nameField = CreateField("name", typeof(object));
+        var ageField = CreateField("age", ageType);
 
         var schema = new Mock<IContainerSchema>();
         schema.Setup(s => s.Fields).Returns(new IField[] { idField.Object, nameField.Object, ageField.Object });
-        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(new IField[] { idField.Object, nameField.Object, ageField.Object });
+        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(new IField[] { idField.Object, nameField.Object, ageField.Object });
 
-        var metadata = new Dictionary<string, object>(System.StringComparer.Ordinal)
-        {
-            ["SurrogateKeyField"] = "id"
-        };
+        // The container states its primary key in Keys (FDW-6309); nothing writes metadata for it.
+        var metadata = new Dictionary<string, object>(System.StringComparer.Ordinal);
 
         var container = new Mock<IDataContainer>();
         container.Setup(c => c.Name).Returns("contacts");
         container.As<IStorageContainer>().Setup(c => c.Path).Returns(dbPath);
         container.Setup(c => c.Schema).Returns(schema.Object);
         container.Setup(c => c.Metadata).Returns(metadata);
-        container.Setup(c => c.Keys).Returns(new List<IContainerKey>());
+        container.Setup(c => c.Keys).Returns(TestPrimaryKeys.On("id"));
         container.Setup(c => c.ReferencingKeys)
             .Returns(GenericResult<System.Collections.Generic.IReadOnlyList<ReferencingKeyBinding>>.Success([]));
         return container.Object;
     }
 
-    private static Mock<IField> CreateField(string name, bool isIdentity = false)
+    private static Mock<IField> CreateField(string name, System.Type type, bool isIdentity = false)
     {
         var f = new Mock<IField>();
         f.Setup(x => x.Name).Returns(name);
+        f.Setup(x => x.FieldType).Returns(new SimpleFieldType { TypeName = type.Name, ClrType = type });
         f.Setup(x => x.IsIdentity).Returns(isIdentity);
         f.Setup(x => x.IsComputed).Returns(false);
         f.Setup(x => x.IsSystemProvided).Returns(false);
+        f.Setup(x => x.Role).Returns(DatumTypes.NotYetTyped);
         return f;
     }
 

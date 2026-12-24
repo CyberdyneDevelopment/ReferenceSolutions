@@ -7,6 +7,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\src\identity\authentication\FdwReferenceAuthentication.OidcRedirect\FdwReferenceAuthentication.OidcRedirect.csproj" />
+    <ProjectReference Include="..\..\..\..\src\identity\authentication\FdwReferenceAuthentication.OidcRedirect.Registration\FdwReferenceAuthentication.OidcRedirect.Registration.csproj" />
   </ItemGroup>
   <!-- Why scoped to this assembly: coverage is only meaningful over the code this project tests.
        Including the whole graph would report FDW's coverage as if it were ours. -->

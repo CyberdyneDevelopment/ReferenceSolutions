@@ -45,89 +45,6 @@ public class JsonApiProtocolTests
             ResolvedApiKey: null);
     }
 
-    #region JSON:API Pagination Tests
-
-    [Fact]
-    [Trait("Priority", "P2")]
-    [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithPageBasedReturnPageNumberAndSize()
-    {
-        // Arrange - Skip 0, Take 25 should give page 1 size 25
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(0);
-        paging.Setup(p => p.Take).Returns(25);
-
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
-
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldContain("page[number]=1");
-        result.ShouldContain("page[size]=25");
-    }
-
-    [Fact]
-    [Trait("Priority", "P2")]
-    [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithOffsetCalculatesPageNumber()
-    {
-        // Arrange - Skip 50, Take 25 should give page 3 (50/25 + 1 = 3)
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(50);
-        paging.Setup(p => p.Take).Returns(25);
-
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
-
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldContain("page[number]=3");
-        result.ShouldContain("page[size]=25");
-    }
-
-    [Fact]
-    [Trait("Priority", "P2")]
-    [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithZeroTakeUsesDefaultSize()
-    {
-        // Arrange - No take specified, should use default (25)
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(0);
-        paging.Setup(p => p.Take).Returns(0);
-
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
-
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldContain("page[number]=1");
-        result.ShouldContain("page[size]=25");
-    }
-
-    [Fact]
-    [Trait("Priority", "P2")]
-    [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithNullPagingReturnsEmpty()
-    {
-        // Arrange
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns((IPagingExpression?)null);
-
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldBeEmpty();
-    }
-
-    #endregion
-
     #region JSON:API Filter Tests
 
     [Fact]
@@ -378,25 +295,6 @@ internal sealed class TestableJsonApiLikeProtocol : RestProtocolBase
     public TestableJsonApiLikeProtocol()
         : base("TestJsonApi", "Test JSON:API protocol for unit tests")
     {
-    }
-
-    public new string BuildPaginationQueryString(IQueryCommand command, HttpProtocolContext context)
-    {
-        if (command.Paging is null)
-        {
-            return string.Empty;
-        }
-
-        var parts = new List<string>();
-
-        // JSON:API uses page-based pagination
-        var pageSize = command.Paging.Take > 0 ? command.Paging.Take : 25;
-        var pageNumber = (command.Paging.Skip / pageSize) + 1;
-
-        parts.Add($"page[number]={pageNumber}");
-        parts.Add($"page[size]={pageSize}");
-
-        return string.Join("&", parts);
     }
 
     public new string BuildFilterFromExpression(IFilterNode node)

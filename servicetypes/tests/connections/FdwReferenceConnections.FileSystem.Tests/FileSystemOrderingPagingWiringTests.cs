@@ -83,7 +83,7 @@ public sealed class FileSystemOrderingPagingWiringTests
         {
             var connection = new FileSystemConnection(
                 new FileSystemConnectionConfiguration { Root = root },
-                logger: null);
+                logger: null, joinPolicy: TestJoinPolicy.IgnoringCase);
 
             var container = ContainerStub.Build(
                 "teams.csv",

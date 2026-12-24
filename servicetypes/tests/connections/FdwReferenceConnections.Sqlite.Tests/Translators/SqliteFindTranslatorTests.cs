@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Fdw.Commands.Data;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.Sqlite.Tests.Translators;
 
@@ -24,7 +25,7 @@ public sealed class SqliteFindTranslatorTests
 
         var schema = new Mock<IContainerSchema>();
         schema.Setup(s => s.Fields).Returns(fields ?? Array.Empty<IField>());
-        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(fields ?? Array.Empty<IField>());
+        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(fields ?? Array.Empty<IField>());
 
         var container = new Mock<IStorageContainer>();
         container.Setup(c => c.Name).Returns(tableName);
@@ -76,7 +77,7 @@ public sealed class SqliteFindTranslatorTests
             FieldNames = [maliciousColumn]
         };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();
@@ -95,7 +96,7 @@ public sealed class SqliteFindTranslatorTests
             FieldNames = ["name", "email"]
         };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("\"name\" LIKE @searchTerm");
@@ -119,7 +120,7 @@ public sealed class SqliteFindTranslatorTests
             FieldNames = ["name"]
         };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("\"name\" LIKE @searchTerm");
@@ -140,7 +141,7 @@ public sealed class SqliteFindTranslatorTests
             FieldNames = ["name"]
         };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.Parameters[0].Value.ShouldBe("%acme%");
@@ -161,7 +162,7 @@ public sealed class SqliteFindTranslatorTests
             FieldNames = ["name"]
         };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("\"name\" GLOB @searchTerm");
@@ -186,7 +187,7 @@ public sealed class SqliteFindTranslatorTests
             FieldNames = ["name"]
         };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.Parameters[0].Value.ShouldBe("*Acme*");
@@ -210,7 +211,7 @@ public sealed class SqliteFindTranslatorTests
             FieldNames = ["name"]
         };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.Parameters[0].Value.ShouldBe("*a[*]b[?]c[[]d]*");
@@ -226,7 +227,7 @@ public sealed class SqliteFindTranslatorTests
         var container = CreateContainer(fields: [CreateField("id", typeof(int))]);
         var command = new FindCommand<object> { SearchTerm = "acme" };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("WHERE FALSE");
@@ -242,7 +243,7 @@ public sealed class SqliteFindTranslatorTests
         var container = CreateContainer(fields: [CreateField("name")]);
         var command = new FindCommand<object> { SearchTerm = "   " };
 
-        var result = await _sut.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();
@@ -259,7 +260,7 @@ public sealed class SqliteFindTranslatorTests
         var container = CreateContainer(fields: [CreateField("name")]);
         var genericCommand = new Mock<IDataCommand>();
 
-        var result = await _sut.Translate(genericCommand.Object, container.Object, TestContext.Current.CancellationToken);
+        var result = await _sut.Translate(genericCommand.Object, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.Code.ShouldNotBeNull();

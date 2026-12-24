@@ -1,8 +1,10 @@
 using System.Linq;
 using Fdw.Collections;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Notifications;
 using Fdw.Services.Notifications.Abstractions;
+using Fdw.Services.Outbound;
 using Fdw.ServiceTypes.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -84,6 +86,14 @@ public sealed class WebhookNotificationType
             // host that references it (the ETL host fires the run-end notifications), instead of leaning on a neighbouring type to have added it.
             builder.Services.AddHttpClient();
 
+            // Why: the receiver's address is stated by whoever makes the service, so the client sends only to an address the platform administrator allows (FDW-9223).
+            builder.Services
+                .AddHttpClient(WebhookNotificationService.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(provider => OutboundAddressHandlers.Create(provider.GetRequiredService<IOutboundAddressPolicy>()));
+
+            // Why: the service looks up the secret manager a stated reference names in the platform's scope, which is set on this accessor (FDW-9246).
+            builder.Services.TryAddSingleton<IAuthenticationContextAccessor, AuthenticationContextAccessor>();
+
             // Factory — DI handles all constructor dependencies
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(IWebhookNotificationFactory), typeof(WebhookNotificationFactory), ServiceLifetime.Singleton));
@@ -139,4 +149,9 @@ public sealed class WebhookNotificationType
 
     /// <inheritdoc />
     public override INotificationImplementationConfiguration NewConfiguration() => new WebhookNotificationConfiguration();
+
+    /// <inheritdoc/>
+    /// <remarks>The address a webhook channel calls is its URL. (FDW-9245)</remarks>
+    protected override Fdw.Results.IGenericResult<global::System.Collections.Generic.IReadOnlyList<global::System.Uri>> DecideAddressesCalled(WebhookNotificationConfiguration configuration, Microsoft.Extensions.Logging.ILogger logger)
+        => HttpAddressCalled(configuration.Name, configuration.Url, logger);
 }

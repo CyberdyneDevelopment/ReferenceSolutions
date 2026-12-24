@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using Fdw.Documents.Records.Abstractions.Links;
+using Microsoft.Data.SqlClient;
 
 namespace FdwReferenceConnections.DocumentRecords.Sql;
 
@@ -11,6 +15,17 @@ internal static class ReadStatements
 {
     private const string DocumentColumns = "Id, OrganizationId, DocumentType, Title, State, EffectiveDate, UploadedAt, RecordId";
     private const string NodeColumns = "Id, OrganizationId, Kind, ParentId, Name";
+    // A reminder's recipients come back with it as the JSON of a FOR JSON subquery in position order (see DefinitionStatements).
+    private const string ReminderColumns = """
+        e.Id, e.RequirementId, e.DocumentId, e.RuleId, e.RuleName, e.Level, e.Channel, e.SentAt, e.Delivered, e.Note,
+               (SELECT r.Recipient AS recipient FROM doc.ReminderRecipient r WHERE r.OrganizationId = e.OrganizationId AND r.ReminderEntryId = e.Id ORDER BY r.Position FOR JSON PATH) AS Recipients
+        """;
+
+    private const string RequirementColumns = "Id, RecordId, ExpectedDocumentType, SatisfiedBy, RuleId, Status, DueDate";
+
+    // A requirement with no due date comes after the ones that have one.
+    private const string RequirementOrder = "ORDER BY CASE WHEN DueDate IS NULL THEN 1 ELSE 0 END, DueDate, RowId";
+
     private const string LinkColumns = "Id, OrganizationId, DocumentId, LinkKind, TargetKind, TargetId";
 
     private const string DocumentFound =
@@ -132,13 +147,78 @@ internal static class ReadStatements
         "Record",
         recordId,
         NodeFound + """
-         SELECT Id, RecordId, ExpectedDocumentType, SatisfiedBy
+         SELECT Id, RecordId, ExpectedDocumentType, SatisfiedBy, RuleId, Status, DueDate
            FROM doc.RecordRequirement
           WHERE OrganizationId = @OrganizationId AND RecordId = @RecordId
           ORDER BY RowId;
         """,
         RecordStatement.Id("@OrganizationId", organizationId),
         RecordStatement.Id("@RecordId", recordId));
+
+    /// <summary>Lists the organization's requirements in a status, earliest due first; every status when none is named.</summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <param name="status">The status, or null for every status.</param>
+    /// <returns>The statement.</returns>
+    public static RecordStatement RequirementsByStatus(Guid organizationId, string? status) => RecordStatement.Of(
+        "ListRequirementsByStatus",
+        $"""
+        SELECT {RequirementColumns}
+          FROM doc.RecordRequirement
+         WHERE OrganizationId = @OrganizationId AND (@Status IS NULL OR Status = @Status)
+         {RequirementOrder};
+        """,
+        RecordStatement.Id("@OrganizationId", organizationId),
+        RecordStatement.Value("@Status", status));
+
+    /// <summary>Lists a page of the organization's requirements in any of the statuses named, earliest due first.</summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <param name="statuses">The statuses.</param>
+    /// <param name="dueOnOrBefore">The latest due date to list, or null for any.</param>
+    /// <param name="skip">The rows to skip.</param>
+    /// <param name="take">The rows to take.</param>
+    /// <returns>The statement.</returns>
+    public static RecordStatement OrganizationRequirements(Guid organizationId, IReadOnlyList<string> statuses, DateOnly? dueOnOrBefore, int skip, int take)
+    {
+        // The parameter names are a position of this method's own, never a caller's text.
+        var names = statuses.Select((_, position) => string.Create(CultureInfo.InvariantCulture, $"@Status{position}")).ToList();
+        var parameters = new List<SqlParameter>
+        {
+            RecordStatement.Id("@OrganizationId", organizationId),
+            RecordStatement.Value("@DueOnOrBefore", dueOnOrBefore?.ToDateTime(TimeOnly.MinValue)),
+            RecordStatement.Value("@Skip", skip),
+            RecordStatement.Value("@Take", take),
+        };
+        parameters.AddRange(statuses.Select((status, position) => RecordStatement.Value(names[position], status)));
+        return RecordStatement.Of(
+            "ListOrganizationRequirements",
+            $"""
+            SELECT {RequirementColumns}
+              FROM doc.RecordRequirement
+             WHERE OrganizationId = @OrganizationId AND Status IN ({string.Join(", ", names)})
+               AND (@DueOnOrBefore IS NULL OR CAST(DueDate AS DATE) <= CAST(@DueOnOrBefore AS DATE))
+             {RequirementOrder}
+            OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+            """,
+            [.. parameters]);
+    }
+
+    /// <summary>Lists the events taken on a requirement, oldest first.</summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <param name="requirementId">The requirement.</param>
+    /// <returns>The statement.</returns>
+    public static RecordStatement RequirementEvents(Guid organizationId, Guid requirementId) => RecordStatement.Finding(
+        "ListRequirementEvents",
+        "Requirement",
+        requirementId,
+        """
+        SELECT CASE WHEN EXISTS (SELECT 1 FROM doc.RecordRequirement WHERE OrganizationId = @OrganizationId AND Id = @RequirementId) THEN 1 ELSE 0 END;
+         SELECT Id, RequirementId, Outcome, At, [By], ByUserId, Comment
+           FROM doc.RequirementEvent
+          WHERE OrganizationId = @OrganizationId AND RequirementId = @RequirementId
+          ORDER BY At, RowId;
+        """,
+        RecordStatement.Id("@OrganizationId", organizationId),
+        RecordStatement.Id("@RequirementId", requirementId));
 
     /// <summary>Lists the reminders sent about a requirement, oldest first.</summary>
     /// <param name="organizationId">The organization.</param>
@@ -148,15 +228,50 @@ internal static class ReadStatements
         "ListReminderEntries",
         "Requirement",
         requirementId,
-        """
+        $"""
         SELECT CASE WHEN EXISTS (SELECT 1 FROM doc.RecordRequirement WHERE OrganizationId = @OrganizationId AND Id = @RequirementId) THEN 1 ELSE 0 END;
-         SELECT Id, RequirementId, SentAt, Recipient
-           FROM doc.ReminderEntry
-          WHERE OrganizationId = @OrganizationId AND RequirementId = @RequirementId
-          ORDER BY SentAt, RowId;
+         SELECT {ReminderColumns}
+           FROM doc.ReminderEntry e
+          WHERE e.OrganizationId = @OrganizationId AND e.RequirementId = @RequirementId
+          ORDER BY e.SentAt, e.RowId;
         """,
         RecordStatement.Id("@OrganizationId", organizationId),
         RecordStatement.Id("@RequirementId", requirementId));
+
+    /// <summary>Lists the reminders sent about a document, oldest first.</summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <param name="documentId">The document.</param>
+    /// <returns>The statement.</returns>
+    public static RecordStatement DocumentReminders(Guid organizationId, Guid documentId) => RecordStatement.Finding(
+        "ListDocumentReminders",
+        "Document",
+        documentId,
+        DocumentFound + $"""
+         SELECT {ReminderColumns}
+           FROM doc.ReminderEntry e
+          WHERE e.OrganizationId = @OrganizationId AND e.DocumentId = @DocumentId
+          ORDER BY e.SentAt, e.RowId;
+        """,
+        RecordStatement.Id("@OrganizationId", organizationId),
+        RecordStatement.Id("@DocumentId", documentId));
+
+    /// <summary>Lists a page of the organization's reminders, newest first.</summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <param name="skip">The rows to skip.</param>
+    /// <param name="take">The rows to take.</param>
+    /// <returns>The statement.</returns>
+    public static RecordStatement LatestReminders(Guid organizationId, int skip, int take) => RecordStatement.Of(
+        "ListLatestReminders",
+        $"""
+        SELECT {ReminderColumns}
+          FROM doc.ReminderEntry e
+         WHERE e.OrganizationId = @OrganizationId
+         ORDER BY e.SentAt DESC, e.RowId DESC
+        OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+        """,
+        RecordStatement.Id("@OrganizationId", organizationId),
+        RecordStatement.Value("@Skip", skip),
+        RecordStatement.Value("@Take", take));
 
     /// <summary>Reads the organization's revision.</summary>
     /// <param name="organizationId">The organization.</param>

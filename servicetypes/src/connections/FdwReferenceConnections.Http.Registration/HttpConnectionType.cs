@@ -8,6 +8,9 @@ using System.Net.Http;
 using Fdw.Collections;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
+using Fdw.Services.Connections.Http.Paging;
+using Fdw.Services.Outbound;
 using Fdw.Services.Connections.Http.Security;
 using Fdw.Services.Connections.Results;
 using Fdw.Services.Connections;
@@ -48,12 +51,12 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
 {
 
     /// <summary>
-    /// Gets the tuning defaults this type carries (FDW-3823, Mike: "the thing you select carries it"), Lifetime Scoped, Protocol Rest, UseMtls false: a configuration that states its own
+    /// Gets the tuning defaults this type carries (FDW-3823, Mike: "the thing you select carries it"), Lifetime Scoped, Protocol Rest, UseMtls false, TimeoutSeconds 100 (FDW-4904, the timeout HttpClient took before a connection could leave it out): a configuration that states its own
     /// value uses it, and a host can change one at registration with ServiceTypeDefaults.Override. What the caller chooses (where it connects,
     /// which schema, how it authenticates, whether it trusts a certificate) has no default.
     /// </summary>
     public override IReadOnlyDictionary<string, object> DeclaredDefaults
-        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(HttpConnectionConfiguration.Lifetime), "Scoped"), (nameof(HttpConnectionConfiguration.Protocol), "Rest"), (nameof(HttpConnectionConfiguration.UseMtls), false));
+        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(HttpConnectionConfiguration.Lifetime), "Scoped"), (nameof(HttpConnectionConfiguration.Protocol), "Rest"), (nameof(HttpConnectionConfiguration.UseMtls), false), (nameof(HttpConnectionConfiguration.TimeoutSeconds), 100));
 
     private IReadOnlyDictionary<string, object>? _declaredDefaults;
 
@@ -118,9 +121,17 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
         // working and logging success. Appending composes onto what the base put there.
         Registration((builder, loggerFactory) =>
         {
+            // The request timeout (FDW-4904) is read once, here, where a host has had its chance to change it, and the factory takes the value.
+            var requestTimeout = DeclaredSeconds.Resolve(this, nameof(HttpConnectionConfiguration.TimeoutSeconds), (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<HttpConnectionType>());
+            if (requestTimeout.IsFailure) return requestTimeout.ToNewResult<IHostApplicationBuilder>();
 
             // HTTP client factory is typically already registered, but ensure it's available
             builder.Services.AddHttpClient();
+
+            // Why: a connection's address is one a caller stated, so every connection's client is made under one name whose handler calls only
+            // the addresses the platform administrator allows, checked where the host connects (FDW-9221).
+            builder.Services.AddHttpClient(HttpConnectionFactory.ClientName)
+                .ConfigurePrimaryHttpMessageHandler(sp => OutboundAddressHandlers.Create(sp.GetRequiredService<IOutboundAddressPolicy>()));
 
             // Why: this option registers its factory WITH WHAT THAT FACTORY NEEDS — the HTTP client factory
             // above, and the secret-manager provider for the security configurations (WS-Security
@@ -131,13 +142,17 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
                 sp.GetRequiredService<ILogger<HttpConnectionFactory>>(),
                 sp.GetRequiredService<IHttpClientFactory>(),
                 sp.GetRequiredService<ILoggerFactory>(),
-                sp.GetRequiredService<ISecretManagerProvider>()),
+                sp.GetRequiredService<IOutboundAddressPolicy>())
+                { DefaultTimeoutSeconds = requestTimeout.Value },
                 ServiceLifetime.Singleton));
+            // Why: the provider looks up the secret manager a stored reference names in the platform's scope, which is set on this accessor (FDW-9246).
+            builder.Services.TryAddSingleton<IAuthenticationContextAccessor, AuthenticationContextAccessor>();
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(IHttpConnectionProvider),
                 sp => new HttpConnectionProvider(
                     sp.GetRequiredService<IHttpConnectionFactory>(),
                     sp.GetRequiredService<ISecretManagerProvider>(),
+                    sp.GetRequiredService<IAuthenticationContextAccessor>(),
                     sp.GetService<ILogger<HttpConnectionProvider>>()),
                 ServiceLifetime.Singleton));
             // Why: Factory lambda captures DataStore so cfg queries hit the correct DataStore.
@@ -189,7 +204,8 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
 
     // The configuration's own rules (a base URL, a protocol, a positive timeout), plus the rules the flat
     // request validator enforced: the base URL is an absolute http or https address, and the timeout is at
-    // most 300 seconds.
+    // most 300 seconds. A base URL that states a slot placeholder is not an address until a copy fills it
+    // where the connection is built (FDW-8433), so its form is not judged when it is saved.
     private static IGenericResult CheckConfiguration(HttpConnectionConfiguration configuration, ILogger logger)
     {
         var problems = new List<string>();
@@ -199,6 +215,7 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
 
         problems.AddRange(validated.Value!.Errors.Select(error => error.ErrorMessage));
         if (!string.IsNullOrWhiteSpace(configuration.BaseUrl)
+            && !SlotPlaceholderText.IsStatedIn(configuration.BaseUrl)
             && !(Uri.TryCreate(configuration.BaseUrl, UriKind.Absolute, out var address)
                  && (string.Equals(address.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
                      || string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))))
@@ -206,17 +223,39 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
             problems.Add("baseUrl must be an absolute http or https address");
         }
 
-        if (configuration.TimeoutSeconds > 300)
-            problems.Add("timeoutSeconds cannot exceed 300");
+        if (problems.Count > 0)
+            return GenericResult.Failure(ConnectionEndpointBehaviorLog.ConfigurationRejected(logger, "Http", string.Join("; ", problems)));
 
-        return problems.Count == 0
-            ? GenericResult.Success()
-            : GenericResult.Failure(ConnectionEndpointBehaviorLog.ConfigurationRejected(logger, "Http", string.Join("; ", problems)));
+        return CheckPaging(configuration, logger);
+    }
+
+    // The paging the connection states, by the paging style's own code, the same code a read of it follows (FDW-5562): a bad or missing value is refused when the
+    // connection is saved, not at the first read. A connection that states no style states no paging, and a container that pages differently says so on its own.
+    private static IGenericResult CheckPaging(HttpConnectionConfiguration configuration, ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(configuration.PagingStyle))
+            return GenericResult.Success();
+
+        var paging = HttpPaging.ResolveFor(configuration, container: null, logger);
+        return paging.IsFailure || paging.Value is null ? paging : paging.Value.Style.Check(paging.Value.Settings);
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The dictionary is the authentication method's, and the paging style the connection names keeps its plain <c>Paging...</c> settings in it
+    /// too (FDW-4938): a key the style expects is accepted and shown as it is, and a key neither expects is refused and masked.
+    /// </remarks>
     protected override ConnectionAuthentication<HttpConnectionConfiguration> EndpointAuthenticationDeclaration
-        => ConnectionAuthentication<HttpConnectionConfiguration>.Of(nameof(HttpConnectionConfiguration.AdditionalProperties), configuration => HttpAuthenticationTypes.ByName(configuration.AuthenticationType));
+        => ConnectionAuthentication<HttpConnectionConfiguration>
+            .Of(nameof(HttpConnectionConfiguration.AdditionalProperties), configuration => HttpAuthenticationTypes.ByName(configuration.AuthenticationType))
+            .SharedWith(configuration => HttpPagingStyles.ByName(configuration.PagingStyle ?? string.Empty).ExpectedProperties);
+
+    /// <inheritdoc/>
+    /// <remarks>Builds the kind's own provider, which reads a connection's secret from the managers it is handed (FDW-6360). At start-up those are the ones the schema declares; the factory it is given was registered without a secret-manager provider, so nothing here reads the configuration store.</remarks>
+    protected override Fdw.Results.IGenericResult<Fdw.Services.Abstractions.IImplementationServiceProvider<Fdw.Services.Connections.Abstractions.IGenericConnection, Fdw.Services.Connections.Abstractions.IConnectionImplementationConfiguration>> BuildImplementationProvider(
+        IHttpConnectionFactory factory, Fdw.Services.SecretManagers.Abstractions.ISecretManagerProvider secretManagers, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory)
+        => Fdw.Results.GenericResult<Fdw.Services.Abstractions.IImplementationServiceProvider<Fdw.Services.Connections.Abstractions.IGenericConnection, Fdw.Services.Connections.Abstractions.IConnectionImplementationConfiguration>>.Success(
+            new HttpConnectionProvider(factory, secretManagers, new AuthenticationContextAccessor(), loggerFactory?.CreateLogger<HttpConnectionProvider>()));
 
     /// <inheritdoc/>
     /// <remarks>
@@ -224,12 +263,13 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
     /// (<c>ConnectionAuthenticationTypeBase.UsesHostIdentity</c>). A method this kind does not know cannot be
     /// answered for, so it is refused rather than read as "no".
     /// </remarks>
-    protected override IGenericResult<bool> DecideHostIdentity(HttpConnectionConfiguration configuration)
+    protected override IGenericResult<bool> DecideHostIdentity(HttpConnectionConfiguration configuration, ILogger logger)
     {
         if (string.IsNullOrEmpty(configuration.AuthenticationType))
         {
             return GenericResult<bool>.Failure(
                 ConnectionsResultCodes.ByName("HostIdentityUndetermined"),
+                logger,
                 ResultDetails.Create("name", configuration.Name, "reason", "it names no authentication method"));
         }
 
@@ -238,6 +278,7 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
         {
             return GenericResult<bool>.Failure(
                 ConnectionsResultCodes.ByName("HostIdentityUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' is not a Http authentication method"));
@@ -249,12 +290,32 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
 
     /// <inheritdoc/>
     /// <remarks>
+    /// The connection's base address, the one address the host calls for it (FDW-9221). A base address that is not an absolute http or https
+    /// address cannot be judged against the platform administrator's list, so it is refused rather than read as "calls nothing".
+    /// </remarks>
+    protected override IGenericResult<IReadOnlyList<Uri>> DecideAddressesCalled(HttpConnectionConfiguration configuration, ILogger logger)
+    {
+        if (!Uri.TryCreate(configuration.BaseUrl, UriKind.Absolute, out var address)
+            || (!string.Equals(address.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        {
+            return GenericResult<IReadOnlyList<Uri>>.Failure(
+                ConnectionsResultCodes.ByName("CalledAddressesUndetermined"),
+                logger,
+                ResultDetails.Create("name", configuration.Name, "reason", "its base address is not an absolute http or https address"));
+        }
+
+        return GenericResult<IReadOnlyList<Uri>>.Success([address]);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// Asked of the authentication method the connection names: its credential fields, read against the connection's
     /// authentication values. Names only; a credential's value is never read here (FDW-1086).
     /// </remarks>
-    protected override IGenericResult<ConnectionCredentialSlots> DescribeCredentials(HttpConnectionConfiguration configuration)
+    protected override IGenericResult<ConnectionCredentialSlots> DescribeCredentials(HttpConnectionConfiguration configuration, ILogger logger)
     {
-        var credentials = CredentialsOf(configuration);
+        var credentials = CredentialsOf(configuration, logger);
         return credentials.IsFailure
             ? credentials.ToNewResult<ConnectionCredentialSlots>()
             : GenericResult<ConnectionCredentialSlots>.Success(
@@ -262,13 +323,30 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A connection that names no authentication method reads no secret, so it answers <see langword="false"/> and is not asked for its
+    /// credential slots at start-up (FDW-6387); <see cref="DescribeCredentials"/> still refuses it where connections are saved and read.
+    /// A method this kind does not know is refused, as there. Otherwise the answer is whether the method has a secret credential.
+    /// </remarks>
+    protected override IGenericResult<bool> DecideReadsStoredSecret(HttpConnectionConfiguration configuration, ILogger logger)
+    {
+        if (string.IsNullOrEmpty(configuration.AuthenticationType))
+            return GenericResult<bool>.Success(false);
+
+        var credentials = CredentialsOf(configuration, logger);
+        return credentials.IsFailure
+            ? credentials.ToNewResult<bool>()
+            : GenericResult<bool>.Success(credentials.Value.Credentials.Any(credential => credential.Secret));
+    }
+
+    /// <inheritdoc/>
     /// <remarks>Refuses a field the connection's authentication method does not use rather than storing a reference nothing reads.</remarks>
     protected override IGenericResult BindCredentialReferences(
         HttpConnectionConfiguration configuration,
         string secretManagerName,
-        IReadOnlyDictionary<string, string> secretKeyByField)
+        IReadOnlyDictionary<string, string> secretKeyByField, ILogger logger)
     {
-        var credentials = CredentialsOf(configuration);
+        var credentials = CredentialsOf(configuration, logger);
         if (credentials.IsFailure)
             return credentials;
 
@@ -279,6 +357,7 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
         {
             return GenericResult.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' uses no credential named {string.Join(", ", unused)}"));
@@ -291,12 +370,13 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
     // The authentication method the connection names and its credentials; a connection that names none, or
     // one this kind does not know, cannot say which credentials it uses. The method travels with the credentials so a
     // caller never reads the configuration's AuthenticationType again after this has checked it.
-    private static IGenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)> CredentialsOf(HttpConnectionConfiguration configuration)
+    private static IGenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)> CredentialsOf(HttpConnectionConfiguration configuration, ILogger logger)
     {
         if (string.IsNullOrEmpty(configuration.AuthenticationType))
         {
             return GenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)>.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create("name", configuration.Name, "reason", "it names no authentication method"));
         }
 
@@ -305,6 +385,7 @@ public sealed class HttpConnectionType : ConnectionTypeBase<IGenericConnection, 
         {
             return GenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)>.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' is not a Http authentication method"));

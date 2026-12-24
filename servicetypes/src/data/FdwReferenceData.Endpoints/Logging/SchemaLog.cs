@@ -10,6 +10,7 @@ namespace FdwReferenceSchema.Endpoints.Logging;
 /// EventId range: 5500-5599
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class SchemaLog
 {
     // Discovery operations (5500-5519)

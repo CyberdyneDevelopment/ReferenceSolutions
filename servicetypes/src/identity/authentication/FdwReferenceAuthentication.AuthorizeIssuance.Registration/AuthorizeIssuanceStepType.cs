@@ -61,7 +61,7 @@ public sealed class AuthorizeIssuanceStepType
 
     /// <inheritdoc />
     public async Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, ITenantProvider tenants, CancellationToken cancellationToken = default)
+        AuthenticationContext context, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
     {
         // Refusing is the only safe reading of a missing eligibility check: the alternative is
         // issuing a token because nothing was there to say no.
@@ -71,7 +71,7 @@ public sealed class AuthorizeIssuanceStepType
         var principal = context.Principal!;
 
         var decision = await _eligibility
-            .MayBeIssued(principal, tenants, cancellationToken)
+            .MayBeIssued(principal, access, cancellationToken)
             .ConfigureAwait(false);
 
         if (decision.IsFailure)

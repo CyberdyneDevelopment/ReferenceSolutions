@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions;
@@ -28,19 +29,23 @@ public sealed class HttpConnectionProvider
 {
     private readonly IHttpConnectionFactory _factory;
     private readonly ISecretManagerProvider _secretManagerProvider;
+    private readonly IAuthenticationContextAccessor _authenticationContext;
     private readonly ILogger<HttpConnectionProvider> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="HttpConnectionProvider"/> class.</summary>
     /// <param name="factory">Builds the connection once its secrets are in hand.</param>
     /// <param name="secretManagerProvider">Resolves the store the configuration names.</param>
+    /// <param name="authenticationContext">The ambient caller, set to the platform's scope for the lookup of the secret manager the connection's stored reference names (FDW-9246).</param>
     /// <param name="logger">The logger for this provider.</param>
     public HttpConnectionProvider(
         IHttpConnectionFactory factory,
         ISecretManagerProvider secretManagerProvider,
+        IAuthenticationContextAccessor authenticationContext,
         ILogger<HttpConnectionProvider>? logger = null)
     {
         _factory = factory;
         _secretManagerProvider = secretManagerProvider;
+        _authenticationContext = authenticationContext;
         _logger = logger ?? NullLogger<HttpConnectionProvider>.Instance;
     }
 
@@ -63,11 +68,13 @@ public sealed class HttpConnectionProvider
         if (string.IsNullOrWhiteSpace(managerName))
             return GenericResult<IGenericConnection>.Failure(
                 HttpResultCodes.ByName("SecretManagerUnavailable"),
+                _logger,
                 ResultDetails.Create(
                     "Connection", typed.Name,
                     "Reason", "the configuration names secrets but no SecretManagerName to read them from"));
 
-        var manager = await _secretManagerProvider.Get(managerName!, cancellationToken).ConfigureAwait(false);
+        // The reference was stated by a platform administrator or minted by the credential store, so its manager is looked up in the platform's scope (FDW-9246).
+        var manager = await _secretManagerProvider.Resolve(_authenticationContext, managerName!, cancellationToken).ConfigureAwait(false);
         if (!manager.IsSuccess || manager.Value is null)
             return manager.ToNewResult<IGenericConnection>();
 
@@ -89,7 +96,7 @@ public sealed class HttpConnectionProvider
     }
 
     // One read per named secret; an unnamed one is simply not read.
-    private static async Task<IGenericResult<string?>> Secret(
+    private async Task<IGenericResult<string?>> Secret(
         ISecretManager manager,
         string? keyName,
         CancellationToken cancellationToken)
@@ -98,7 +105,7 @@ public sealed class HttpConnectionProvider
             return GenericResult<string?>.Success(null);
 
         var result = await manager
-            .Execute(GetSecretManagerCommand.Latest(null, keyName!), cancellationToken)
+            .ExecuteInPlatformScope(_authenticationContext, GetSecretManagerCommand.Latest(null, keyName!), cancellationToken)
             .ConfigureAwait(false);
         return result.IsSuccess && result.Value is not null
             ? GenericResult<string?>.Success(result.Value.GetStringValue())

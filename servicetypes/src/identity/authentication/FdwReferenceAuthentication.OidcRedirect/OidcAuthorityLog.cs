@@ -13,6 +13,7 @@ namespace FdwReferenceAuthentication.OidcRedirect;
 /// ForeignAuthority analog (the redirect-specific endpoints, client id, scopes, subject claim) get a
 /// number of their own.
 /// </remarks>
+[MessageLoggingTypeCode("FDW")]
 public static partial class OidcAuthorityLog
 {
     /// <summary>Logs a provider that was read and will be redirected to.</summary>
@@ -22,14 +23,16 @@ public static partial class OidcAuthorityLog
     /// <param name="audiences">How many audiences it accepts.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62001, Level = LogLevel.Information,
-        Message = "OIDC authority '{name}' read: callers may be sent to '{issuer}' for {audiences} audience(s)")]
+        Message = "OIDC authority '{name}' read: callers may be sent to '{issuer}' for {audiences} audience(s)",
+        TypeCode = new[] { 'O', 'I', 'D', 'C', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage Read(ILogger logger, string name, string issuer, int audiences);
 
     /// <summary>Logs that no provider is declared.</summary>
     /// <param name="logger">The logger.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62002, Level = LogLevel.Error,
-        Message = "A flow names an OidcRedirect step but no OIDC authority is declared, so there is no provider to send a caller to")]
+        Message = "A flow names an OidcRedirect step but no OIDC authority is declared, so there is no provider to send a caller to",
+        TypeCode = new[] { 'O', 'I', 'D', 'C', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage NoneDeclared(ILogger logger);
 
     /// <summary>Logs more than one declared provider.</summary>
@@ -37,7 +40,8 @@ public static partial class OidcAuthorityLog
     /// <param name="names">The providers declared.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62003, Level = LogLevel.Error,
-        Message = "More than one OIDC authority is declared ({names}) and an OidcRedirect step cannot choose between them. Which provider a caller is sent to is the decision this row records, so declare exactly one")]
+        Message = "More than one OIDC authority is declared ({names}) and an OidcRedirect step cannot choose between them. Which provider a caller is sent to is the decision this row records, so declare exactly one",
+        TypeCode = new[] { 'O', 'I', 'D', 'C', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage Ambiguous(ILogger logger, string names);
 
     /// <summary>Logs a provider with no issuer.</summary>
@@ -45,7 +49,8 @@ public static partial class OidcAuthorityLog
     /// <param name="name">The provider's name.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62004, Level = LogLevel.Error,
-        Message = "OIDC authority '{name}' declares no Issuer. It must be the value the provider puts in a token's iss claim, matched literally")]
+        Message = "OIDC authority '{name}' declares no Issuer. It must be the value the provider puts in a token's iss claim, matched literally",
+        TypeCode = new[] { 'O', 'I', 'D', 'C', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage IssuerMissing(ILogger logger, string name);
 
     /// <summary>Logs a JwksUri that is not an absolute URL.</summary>
@@ -54,7 +59,8 @@ public static partial class OidcAuthorityLog
     /// <param name="value">What was declared.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62005, Level = LogLevel.Error,
-        Message = "OIDC authority '{name}' declares JwksUri '{value}', which is not an absolute URL")]
+        Message = "OIDC authority '{name}' declares JwksUri '{value}', which is not an absolute URL",
+        TypeCode = new[] { 'O', 'I', 'D', 'C', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage JwksUriUnusable(ILogger logger, string name, string value);
 
     /// <summary>Logs a provider with no audiences.</summary>
@@ -62,7 +68,8 @@ public static partial class OidcAuthorityLog
     /// <param name="name">The provider's name.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62006, Level = LogLevel.Error,
-        Message = "OIDC authority '{name}' declares no ValidAudiences. Without one, every token this provider mints for any client would be accepted")]
+        Message = "OIDC authority '{name}' declares no ValidAudiences. Without one, every token this provider mints for any client would be accepted",
+        TypeCode = new[] { 'O', 'I', 'D', 'C', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage AudiencesMissing(ILogger logger, string name);
 
     /// <summary>Logs a provider with no algorithms.</summary>
@@ -70,7 +77,8 @@ public static partial class OidcAuthorityLog
     /// <param name="name">The provider's name.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62007, Level = LogLevel.Error,
-        Message = "OIDC authority '{name}' declares no ValidAlgorithms. The accepted algorithms are the host's decision, not the token's - a token that chooses its own can choose one its key trivially satisfies")]
+        Message = "OIDC authority '{name}' declares no ValidAlgorithms. The accepted algorithms are the host's decision, not the token's - a token that chooses its own can choose one its key trivially satisfies",
+        TypeCode = new[] { 'O', 'I', 'D', 'C', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage AlgorithmsMissing(ILogger logger, string name);
 
     /// <summary>Logs a provider with no assertable methods.</summary>
@@ -78,7 +86,8 @@ public static partial class OidcAuthorityLog
     /// <param name="name">The provider's name.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62008, Level = LogLevel.Error,
-        Message = "OIDC authority '{name}' declares no AssertableMethods. These are the RFC 8176 methods this provider is trusted to have actually verified, so an empty list is a statement that it verified nothing")]
+        Message = "OIDC authority '{name}' declares no AssertableMethods. These are the RFC 8176 methods this provider is trusted to have actually verified, so an empty list is a statement that it verified nothing",
+        TypeCode = new[] { 'O', 'I', 'D', 'C', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage MethodsMissing(ILogger logger, string name);
 
     /// <summary>Logs an AuthorizationEndpoint that is not an absolute URL.</summary>
@@ -126,15 +135,6 @@ public static partial class OidcAuthorityLog
     [MessageLogging(EventId = 62016, Level = LogLevel.Error,
         Message = "OIDC authority '{name}' declares ClientAuthenticationType '{type}' but its authentication properties are incomplete. That type requires a value for each of: {required}")]
     public static partial IGenericMessage ClientAuthenticationPropertiesInvalid(ILogger logger, string name, string type, string required);
-
-    /// <summary>Logs a RedirectUri that is not an absolute URL.</summary>
-    /// <param name="logger">The logger.</param>
-    /// <param name="name">The provider's name.</param>
-    /// <param name="value">What was declared.</param>
-    /// <returns>The structured message.</returns>
-    [MessageLogging(EventId = 62012, Level = LogLevel.Error,
-        Message = "OIDC authority '{name}' declares RedirectUri '{value}', which is not an absolute URL. RFC 9700 requires an exact registered match, so this cannot be inferred")]
-    public static partial IGenericMessage RedirectUriUnusable(ILogger logger, string name, string value);
 
     /// <summary>Logs a provider with no scopes.</summary>
     /// <param name="logger">The logger.</param>

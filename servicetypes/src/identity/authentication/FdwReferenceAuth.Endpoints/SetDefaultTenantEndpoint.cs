@@ -88,7 +88,7 @@ public sealed class SetDefaultTenantEndpoint : Endpoint<SetDefaultTenantRequest,
             return;
         }
 
-        var tenantResult = await _tenantProvider.GetTenant(req.Id, ct).ConfigureAwait(false);
+        var tenantResult = await _tenantProvider.Get(req.Id, ct).ConfigureAwait(false);
         if (!tenantResult.IsSuccess)
         {
             TenantLog.SetDefaultTenantFailed(_logger, new InvalidOperationException(tenantResult.CurrentMessage), userIdStr, req.Id);

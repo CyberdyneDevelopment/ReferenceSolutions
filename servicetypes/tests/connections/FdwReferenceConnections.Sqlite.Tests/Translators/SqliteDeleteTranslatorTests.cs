@@ -5,6 +5,7 @@ using Fdw.Commands.Data;
 using Fdw.Data;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.Sqlite.Tests.Translators;
 
@@ -65,7 +66,7 @@ public sealed class SqliteDeleteTranslatorTests
         };
         var command = new DeleteCommand { Filter = filter };
 
-        var result = await _translator.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldStartWith("DELETE FROM \"orders\"");
@@ -88,7 +89,7 @@ public sealed class SqliteDeleteTranslatorTests
         };
         var command = new DeleteCommand { Filter = filter };
 
-        var result = await _translator.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldContain("WHERE");
@@ -105,7 +106,7 @@ public sealed class SqliteDeleteTranslatorTests
         var container = CreateContainer("orders");
         var command = new DeleteCommand { Filter = null };
 
-        var result = await _translator.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull().ShouldContain("AllRows()");
@@ -119,7 +120,7 @@ public sealed class SqliteDeleteTranslatorTests
         var container = CreateContainer("orders");
         var command = new DeleteCommand { AllRows = true };
 
-        var result = await _translator.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.CommandText.ShouldBe("DELETE FROM \"orders\"");
@@ -151,7 +152,7 @@ public sealed class SqliteDeleteTranslatorTests
         };
         var command = new DeleteCommand { Filter = filter };
 
-        var result = await _translator.Translate(command, container.Object, TestContext.Current.CancellationToken);
+        var result = await _translator.Translate(command, container.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNullOrEmpty();

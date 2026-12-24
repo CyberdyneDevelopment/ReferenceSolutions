@@ -14,6 +14,7 @@ internal sealed class FakeStorageContainer : IStorageContainer
     public IPath Path { get; init; } = null!;
     public string[] SupportedOperations { get; init; } = [];
     public IReadOnlyDictionary<string, object> Metadata { get; init; } = new Dictionary<string, object>();
+    public IReadOnlyList<IContainerKey> Keys { get; init; } = [];
 
     public static FakeStorageContainer Create(params IField[] fields)
     {

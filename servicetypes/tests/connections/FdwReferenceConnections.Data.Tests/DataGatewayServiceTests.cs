@@ -50,7 +50,7 @@ public sealed class DataGatewayServiceTests
         _dataStoreConfigProviderMock.Setup(m => m.Get(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(default!));
         // The gateway reads a store's row alone, for its ConnectionId (FDW-970).
-        _dataStoreConfigProviderMock.Setup(m => m.Get(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+        _dataStoreConfigProviderMock.Setup(m => m.Get(It.IsAny<string>(), It.IsAny<int>(), It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(default!));
 
         _dataStoreProviderMock = new Mock<IDataStoreProvider>();
@@ -106,7 +106,7 @@ public sealed class DataGatewayServiceTests
         // and only the store's row is read for it (FDW-970).
         var storeConfig = new DataStoreImplementationConfiguration { Name = storeName, ConnectionId = connectionId };
         _dataStoreConfigProviderMock
-            .Setup(m => m.Get(storeName, ConfigurationLevels.RecordOnly, It.IsAny<CancellationToken>()))
+            .Setup(m => m.Get(storeName, ConfigurationLevels.RecordOnly, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(storeConfig));
 
         return connectionId;

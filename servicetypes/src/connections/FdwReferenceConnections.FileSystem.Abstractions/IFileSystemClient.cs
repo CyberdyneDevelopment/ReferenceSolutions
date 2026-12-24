@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Data.Abstractions;
@@ -28,6 +29,15 @@ public interface IFileSystemClient
     /// Reads the text within the specified 1-based inclusive line range.
     /// </summary>
     Task<IGenericResult<string>> ReadText(string relativePath, RawTextLineRange lines, CancellationToken ct = default);
+
+    /// <summary>
+    /// Opens a file for reading as a stream, so its content is read as it is used rather than loaded whole (FDW-4967). The caller owns
+    /// the stream and disposes it.
+    /// </summary>
+    /// <param name="relativePath">The file, relative to the connection root; refused when it escapes the root.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The open, seekable stream, or why the file cannot be opened (not found, outside the root, an I/O failure).</returns>
+    Task<IGenericResult<Stream>> OpenRead(string relativePath, CancellationToken ct = default);
 
     /// <summary>
     /// Reads all bytes from the file at <paramref name="relativePath"/>.

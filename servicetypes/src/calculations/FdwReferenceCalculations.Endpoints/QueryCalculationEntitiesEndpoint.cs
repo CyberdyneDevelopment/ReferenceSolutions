@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Calculations.Endpoints.CalculationEntities;
 using Fdw.Services.Calculations;
+using Fdw.Services.Calculations.Configuration;
 using Fdw.Web.RestEndpoints.Query;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -19,6 +20,7 @@ namespace FdwReferenceCalculations.Endpoints;
 /// implementation. Deliberately absent: the row's tenancy and visibility columns, its <c>domain</c> name, and
 /// everything that lives on the calculation's implementation (its formula, inputs and steps among them) -- none
 /// of it can be filtered, sorted on or asked for.
+/// <c>description</c> is filled, not a column (FDW-6273): it can be asked for and filtered on with contains, starts with or equal (FDW-8148), never sorted on.
 /// </remarks>
 [ExcludeFromCodeCoverage]
 public class QueryCalculationEntitiesEndpoint : QueryCalculationEntitiesEndpointBase
@@ -27,7 +29,9 @@ public class QueryCalculationEntitiesEndpoint : QueryCalculationEntitiesEndpoint
     [
         new("id", "Id", typeof(Guid)),
         new("name", "Name", typeof(string)),
-        new("description", "Description", typeof(string)),
+        // Filled, not a column: a calculation's description is kept in the descriptions table in the caller's language (FDW-6208); asked for, it is the
+        // text the calculation provider filled for the page; a filter on it is answered over the descriptions table in the same query (FDW-8148); a sort on it is refused (FDW-6273).
+        QueryableField.Description<CalculationEntityDomainConfiguration>("description", nameof(CalculationEntityDomainConfiguration.Description), calculation => calculation.Description),
         new("calculationEntityType", "Implementation", typeof(string)),
         new("isEnabled", "IsEnabled", typeof(bool)),
     ];

@@ -25,19 +25,19 @@ public static partial class MsSqlConnectionFactoryLogger
     /// <summary>
     /// Logs when factory receives null configuration.
     /// </summary>
-    [MessageLogging(EventId = 21000, Level = LogLevel.Error, Message = "Factory received null configuration")]
+    [MessageLogging(EventId = 21000, Level = LogLevel.Error, Message = "Factory received null configuration", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage ConfigurationNull(ILogger<MsSqlConnectionFactory> logger);
 
     /// <summary>
     /// Logs when factory receives invalid configuration type.
     /// </summary>
-    [MessageLogging(EventId = 21001, Level = LogLevel.Error, Message = "Invalid configuration type. Expected MsSqlConnectionConfiguration, got '{actualType}'")]
+    [MessageLogging(EventId = 21001, Level = LogLevel.Error, Message = "Invalid configuration type. Expected MsSqlConnectionConfiguration, got '{actualType}'", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage InvalidConfigurationType(ILogger<MsSqlConnectionFactory> logger, string actualType);
 
     /// <summary>
     /// Logs when a connection configuration arrives with no name.
     /// </summary>
-    [MessageLogging(EventId = 21002, Level = LogLevel.Error, Message = "Connection configuration {connectionId} has no name")]
+    [MessageLogging(EventId = 21002, Level = LogLevel.Error, Message = "Connection configuration {connectionId} has no name", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage ConnectionNameMissing(ILogger<MsSqlConnectionFactory> logger, string connectionId);
 
     /// <summary>
@@ -49,7 +49,7 @@ public static partial class MsSqlConnectionFactoryLogger
     /// <summary>
     /// Logs when factory receives null context.
     /// </summary>
-    [MessageLogging(EventId = 21002, Level = LogLevel.Error, Message = "Factory received null creation context for '{connectionName}'")]
+    [MessageLogging(EventId = 22014, Level = LogLevel.Error, Message = "Factory received null creation context for '{connectionName}'")]
     public static partial IGenericMessage ContextNull(ILogger<MsSqlConnectionFactory> logger, string connectionName);
 
     /// <summary>
@@ -67,25 +67,25 @@ public static partial class MsSqlConnectionFactoryLogger
     /// <summary>
     /// Logs when an unsupported connection type is requested.
     /// </summary>
-    [MessageLogging(EventId = 21003, Level = LogLevel.Error, Message = "Unsupported connection type: {connectionType}. This factory only supports MsSql.")]
+    [MessageLogging(EventId = 21003, Level = LogLevel.Error, Message = "Unsupported connection type: {connectionType}. This factory only supports MsSql.", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage UnsupportedConnectionType(ILogger<MsSqlConnectionFactory> logger, string connectionType);
 
     /// <summary>
     /// Logs when a created connection is not of the expected type.
     /// </summary>
-    [MessageLogging(EventId = 91000, Level = LogLevel.Error, Message = "Created connection is not of expected type '{expectedType}'")]
+    [MessageLogging(EventId = 91000, Level = LogLevel.Error, Message = "Created connection is not of expected type '{expectedType}'", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage UnexpectedConnectionType(ILogger<MsSqlConnectionFactory> logger, string expectedType);
 
     /// <summary>
     /// Logs when an unsupported authentication type is requested.
     /// </summary>
-    [MessageLogging(EventId = 21004, Level = LogLevel.Error, Message = "Unsupported authentication type: '{authType}'. Valid types: SqlAuth, WindowsAuth, EntraId, ManagedIdentity, AzureCli")]
+    [MessageLogging(EventId = 21004, Level = LogLevel.Error, Message = "Unsupported authentication type: '{authType}'. Valid types: SqlAuth, WindowsAuth, EntraId, ManagedIdentity, AzureCli", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage UnsupportedAuthenticationType(ILogger<MsSqlConnectionFactory> logger, string authType);
 
     /// <summary>
     /// Logs when Authentication.Type is not specified in the configuration.
     /// </summary>
-    [MessageLogging(EventId = 21005, Level = LogLevel.Error, Message = "Authentication type not specified for connection '{connectionName}'. Valid types: SqlAuth, WindowsAuth, EntraId, ManagedIdentity, AzureCli")]
+    [MessageLogging(EventId = 21005, Level = LogLevel.Error, Message = "Authentication type not specified for connection '{connectionName}'. Valid types: SqlAuth, WindowsAuth, EntraId, ManagedIdentity, AzureCli", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage AuthenticationTypeNotSpecified(ILogger<MsSqlConnectionFactory> logger, string connectionName);
 
     /// <summary>
@@ -174,25 +174,25 @@ public static partial class MsSqlConnectionFactoryLogger
     /// Logs that the connection's authentication type requires a secret but the factory was built
     /// without a secret-manager provider and none was supplied to Create.
     /// </summary>
-    [MessageLogging(EventId = 21006, Level = LogLevel.Error, Message = "Connection '{connectionName}' uses authentication type '{authType}', which requires a secret, but this factory has no secret-manager provider and none was supplied — build it through the connection provider or pass a secret manager")]
+    [MessageLogging(EventId = 21006, Level = LogLevel.Error, Message = "Connection '{connectionName}' uses authentication type '{authType}', which requires a secret, but this factory has no secret-manager provider and none was supplied — build it through the connection provider or pass a secret manager", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage SecretManagerRequiredButNotProvided(ILogger<MsSqlConnectionFactory> logger, string connectionName, string authType);
 
     /// <summary>
     /// Logs that the supplied secret manager is not the one the connection declares.
     /// </summary>
-    [MessageLogging(EventId = 21007, Level = LogLevel.Error, Message = "Connection '{connectionName}' declares secret manager '{declared}' but '{supplied}' was supplied — refusing to read a secret from a store this connection did not name")]
+    [MessageLogging(EventId = 21007, Level = LogLevel.Error, Message = "Connection '{connectionName}' declares secret manager '{declared}' but '{supplied}' was supplied — refusing to read a secret from a store this connection did not name", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage SecretManagerMismatch(ILogger<MsSqlConnectionFactory> logger, string connectionName, string declared, string supplied);
 
     /// <summary>
     /// Logs that the connection's AuthenticationType matched no registered authentication type.
     /// </summary>
-    [MessageLogging(EventId = 21009, Level = LogLevel.Error, Message = "Connection '{connectionName}' has AuthenticationType '{authType}', which matches no registered MsSql authentication type")]
+    [MessageLogging(EventId = 21009, Level = LogLevel.Error, Message = "Connection '{connectionName}' has AuthenticationType '{authType}', which matches no registered MsSql authentication type", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage AuthenticationTypeUnknown(ILogger<MsSqlConnectionFactory> logger, string connectionName, string authType);
 
     /// <summary>
     /// Logs that the connection has no server configured.
     /// </summary>
-    [MessageLogging(EventId = 21008, Level = LogLevel.Error, Message = "Connection '{connectionName}' has no Server configured")]
+    [MessageLogging(EventId = 21008, Level = LogLevel.Error, Message = "Connection '{connectionName}' has no Server configured", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage ServerNotSpecified(ILogger<MsSqlConnectionFactory> logger, string connectionName);
 
     /// <summary>
@@ -201,13 +201,13 @@ public static partial class MsSqlConnectionFactoryLogger
     // Why: the quiet, expected case — WindowsAuth, EntraId, ManagedIdentity and AzureCli declare no
     // secret properties, so the factory never asks for a secret manager. Logged at Debug so a support
     // question about "why was the secret store never called" is answerable from the log.
-    [MessageLogging(EventId = 11014, Level = LogLevel.Debug, Message = "Connection '{connectionName}' built without a secret manager — authentication type '{authType}' does not require a secret")]
+    [MessageLogging(EventId = 11014, Level = LogLevel.Debug, Message = "Connection '{connectionName}' built without a secret manager — authentication type '{authType}' does not require a secret", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage BuiltWithoutSecretManager(ILogger<MsSqlConnectionFactory> logger, string connectionName, string authType);
 
     /// <summary>
     /// Traces that the declared secret manager was resolved and the secret read.
     /// </summary>
-    [MessageLogging(EventId = 11015, Level = LogLevel.Debug, Message = "Connection '{connectionName}' resolved its secret from secret manager '{declared}'")]
+    [MessageLogging(EventId = 11015, Level = LogLevel.Debug, Message = "Connection '{connectionName}' resolved its secret from secret manager '{declared}'", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'F', 'A', 'C', 'T', 'O', 'R', 'Y' })]
     public static partial IGenericMessage SecretResolvedFromManager(ILogger<MsSqlConnectionFactory> logger, string connectionName, string declared);
 
     /// <summary>

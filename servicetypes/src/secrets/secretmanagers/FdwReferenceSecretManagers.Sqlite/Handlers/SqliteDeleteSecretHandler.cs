@@ -10,6 +10,7 @@ using Fdw.Services.SecretManagers.Abstractions.Results;
 using Fdw.Services.SecretManagers.Commands;
 using Fdw.Services.SecretManagers.Handlers;
 using FdwReferenceSecretManagers.Sqlite.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceSecretManagers.Sqlite.Handlers;
 
@@ -40,6 +41,7 @@ public sealed class SqliteDeleteSecretHandler
         {
             return GenericResult<IGenericResult>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(SqliteExecutionContext)));
         }
 
@@ -79,12 +81,13 @@ public sealed class SqliteDeleteSecretHandler
     }
 
     /// <inheritdoc />
-    protected override IGenericResult ValidateTypedCommand(DeleteSecretManagerCommand command)
+    protected override IGenericResult ValidateTypedCommand(DeleteSecretManagerCommand command, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(command.SecretKey))
         {
             return GenericResult.Failure(
                 SecretManagerResultCodes.ByName("SecretKeyRequired"),
+                logger,
                 ResultDetails.Create().With("Operation", "DeleteSecret"));
         }
 

@@ -14,4 +14,6 @@ namespace FdwReferenceData.FileSystem;
 /// </remarks>
 public interface IFileSystemCommand
 {
+    /// <summary>Gets the name of this kind of native command (<c>Read</c>, <c>Write</c>, ...), the name its handler in the connection is found by.</summary>
+    string CommandType { get; }
 }

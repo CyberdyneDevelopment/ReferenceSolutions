@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Collections.Attributes;
 using Fdw.Services.Connections;
@@ -36,5 +37,13 @@ public sealed class MsSqlDataStoreType : DataStoreTypeBase<IDataStoreImplementat
     // per-container Build that returned TableContainer/ViewContainer (both deleted by the redesign).
     public override IDataStoreBuilder SupplyBuilder(ILogger? logger = null)
         => new MsSqlDataStoreBuilder(logger);
+
+    /// <inheritdoc />
+    // Why: the container types its builder builds (FDW-6428). A Function is a MsSql option but has no container class, so a store does not hold one; a StoredProcedure has one (FDW-6682), run only by ExecuteProcedureCommand.
+    public override IReadOnlyList<string> ContainerTypeNames => ["Table", "View", "StoredProcedure"];
+
+    /// <inheritdoc />
+    // Why: a MsSql store is a real store, never a plan only (FDW-8723).
+    public override bool IsAbstract => false;
 
 }

@@ -10,6 +10,7 @@ namespace FdwReferenceSettings.Endpoints.Logging;
 /// EventId range: 9100-9149
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class SettingsLog
 {
     // Server setting create (9100-9104)

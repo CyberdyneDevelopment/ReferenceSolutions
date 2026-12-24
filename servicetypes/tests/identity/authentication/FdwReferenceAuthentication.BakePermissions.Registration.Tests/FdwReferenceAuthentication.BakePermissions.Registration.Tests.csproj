@@ -4,12 +4,17 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Why: the scenarios in Features/ run in this process; reqnroll.json asks for the Cucumber Messages file, as in FdwReferenceSchedulers.Tests. -->
+    <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\src\identity\authentication\FdwReferenceAuthentication.BakePermissions.Registration\FdwReferenceAuthentication.BakePermissions.Registration.csproj" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Reqnroll.xunit.v3" />
   </ItemGroup>
   <!-- Why scoped to this assembly: coverage is only meaningful over the code this project tests.
        Including the whole graph would report FDW's coverage as if it were ours. -->

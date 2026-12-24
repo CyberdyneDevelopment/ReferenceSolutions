@@ -19,7 +19,7 @@ public sealed class FileSystemReplaceOrAddTests : IDisposable
     private readonly IDataContainer _broncos = Container("Broncos.csv");
 
     public FileSystemReplaceOrAddTests() =>
-        _connection = new FileSystemConnection(new FileSystemConnectionConfiguration { Root = _root }, logger: null);
+        _connection = new FileSystemConnection(new FileSystemConnectionConfiguration { Root = _root }, logger: null, joinPolicy: TestJoinPolicy.IgnoringCase);
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 

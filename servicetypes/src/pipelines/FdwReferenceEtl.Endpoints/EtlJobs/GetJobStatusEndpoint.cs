@@ -14,6 +14,8 @@ using FdwReferenceEtlJobs.Endpoints.Logging;
 using Fdw.Services.Etl;
 using Fdw.Web.RestEndpoints.ErrorMapping;
 using Fdw.Results;
+using Fdw.Services.Pipelines;
+using Fdw.Services.Hosts.Abstractions;
 
 namespace FdwReferenceEtlJobs.Endpoints;
 
@@ -38,15 +40,18 @@ public sealed class GetJobStatusEndpoint : Endpoint<JobStatusRequest, JobStatusR
 {
     private readonly IExecutionTracker _executionTracker;
     private readonly IDataGatewayProvider _dataGateways;
+    private readonly IHostPipelineRuns _hostRuns;
     private readonly ILogger<GetJobStatusEndpoint> _logger;
 
     public GetJobStatusEndpoint(
         IExecutionTracker executionTracker,
         IDataGatewayProvider dataGateways,
+        IHostPipelineRuns hostRuns,
         ILogger<GetJobStatusEndpoint> logger)
     {
         _executionTracker = executionTracker;
         _dataGateways = dataGateways;
+        _hostRuns = hostRuns;
         // Why NullLogger fallback: per FDW convention, ensures the endpoint remains functional
         // if DI does not wire up logging.
         _logger = logger ?? NullLogger<GetJobStatusEndpoint>.Instance;
@@ -88,14 +93,14 @@ public sealed class GetJobStatusEndpoint : Endpoint<JobStatusRequest, JobStatusR
         // operational store leaves it null rather than failing the request - but it says so, instead
         // of passing a null store name down to the gateway.
         EtlPipelineExecutionRecord? metrics = null;
-        var operationalStore = EtlPipelineTypes.OperationalConnection;
+        var operationalStore = _hostRuns.OperationalConnection;
         if (string.IsNullOrWhiteSpace(operationalStore))
         {
             EtlServerLog.EtlMetricsInsertFailed(
                 _logger,
                 req.ExecutionId,
                 item.Name,
-                $"{nameof(EtlPipelineTypes)}.{nameof(EtlPipelineTypes.OperationalConnection)} is not set; the host must name the operational store.");
+                "This host's PipelineRuns row states no operational store.");
         }
         else
         {
@@ -105,7 +110,8 @@ public sealed class GetJobStatusEndpoint : Endpoint<JobStatusRequest, JobStatusR
                 .Where("Id", req.ExecutionId)
                 .Build();
 
-            var metricsResult = await _dataGateways.ByName("Main").Execute<IEnumerable<EtlPipelineExecutionRecord>>(queryCommand, ct).ConfigureAwait(false);
+            // The tracker found the run for this caller above, and the store is the host's, so the row is read as one of the host's own services.
+            var metricsResult = await _dataGateways.ByName(DataGatewayNames.HostServices).Execute<IEnumerable<EtlPipelineExecutionRecord>>(queryCommand, ct).ConfigureAwait(false);
             metrics = metricsResult.IsSuccess ? metricsResult.Value?.FirstOrDefault() : null;
         }
 

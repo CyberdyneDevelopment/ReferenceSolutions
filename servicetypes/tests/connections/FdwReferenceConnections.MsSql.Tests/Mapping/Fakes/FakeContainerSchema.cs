@@ -60,8 +60,8 @@ internal sealed class FakeContainerSchema : IContainerSchema
     // Mirrors ContainerSchema.GetReturnedFields exactly -- a fake that returned every field regardless
     // of its datum type would let a translator that ignores it pass here and emit a DbKey storage
     // column in a real SELECT.
-    public IReadOnlyList<IField> GetReturnedFields(bool includeMetadata, bool includeDescriptions, bool includeKeys) =>
-        Fields.Where(f => f.Role.IsReturned(includeMetadata, includeDescriptions, includeKeys)).ToList();
+    public IReadOnlyList<IField> GetReturnedFields(bool includeMetadata, bool includeDescriptions, bool includeKeys, bool includePrivileged) =>
+        Fields.Where(f => f.Role.IsReturned(includeMetadata, includeDescriptions, includeKeys, includePrivileged)).ToList();
 
     public IReadOnlyList<IField> GetAttributeFields() =>
         Fields.Where(f => !f.Role.IsKeyRole && !f.Role.IsAggregatable).ToList();

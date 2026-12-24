@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Results;
 using Fdw.ServiceTypes;
+using Fdw.Services.SecretManagers;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.SecretManagers.Commands;
 using FdwReferenceSecretManagers.HashiCorpVault.Auth;
@@ -61,6 +62,12 @@ public sealed class HashiCorpVaultSecretManagerFactory
         _secretManagers = secretManagers ?? throw new ArgumentNullException(nameof(secretManagers));
     }
 
+    /// <summary>
+    /// Gets the request timeout, in seconds, of a manager whose row states none: what its type declares, which a host can change at registration.
+    /// </summary>
+    /// <remarks>A factory built without its type has none, and then refuses a row that states none.</remarks>
+    public int? DefaultRequestTimeoutSeconds { get; init; }
+
     /// <inheritdoc />
     public override IGenericResult<ISecretManager> Create(HashiCorpVaultConfiguration configuration)
     {
@@ -86,11 +93,15 @@ public sealed class HashiCorpVaultSecretManagerFactory
         if (authMethod == VaultAuthMethods.NotFound)
             return GenericResult<ISecretManager>.Failure(VaultLog.OptionNotRegistered(_logger, configuration.Name, "auth method", authMethodName));
 
+        var http = CreateClient(configuration);
+        if (http.IsFailure || http.Value is null)
+            return http.ToNewResult<ISecretManager>();
+
         return GenericResult<ISecretManager>.Success(
             new HashiCorpVaultSecretManager(
                 _loggerFactory.CreateLogger<HashiCorpVaultSecretManager>(),
                 configuration,
-                new VaultApiClient(_httpClients.CreateClient(VaultHttpClient.Name), _loggerFactory.CreateLogger<VaultApiClient>()),
+                new VaultApiClient(http.Value, _loggerFactory.CreateLogger<VaultApiClient>()),
                 new VaultReadContext(
                     configuration.Name,
                     address,
@@ -101,6 +112,29 @@ public sealed class HashiCorpVaultSecretManagerFactory
                     configuration.AuthRoleId,
                     configuration.AuthMount,
                     configuration.VaultNamespace)));
+    }
+
+    // Why the timeout is set here and not on the named client: each manager has its own, and the factory creates a client for each manager.
+    private IGenericResult<HttpClient> CreateClient(HashiCorpVaultConfiguration configuration)
+    {
+        // No number in code (FDW-8562): the row's own timeout, else the one its type declares.
+        var timeout = DeclaredSeconds.Effective(
+            configuration.RequestTimeoutSeconds, DefaultRequestTimeoutSeconds, "HashiCorpVault", nameof(configuration.RequestTimeoutSeconds), _logger);
+        if (timeout.IsFailure)
+            return timeout.ToNewResult<HttpClient>();
+
+        var client = _httpClients.CreateClient(VaultHttpClient.Name);
+        try
+        {
+            client.Timeout = TimeSpan.FromSeconds(timeout.Value);
+            return GenericResult<HttpClient>.Success(client);
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            // Why a catch and not a check: the longest timeout is HttpClient's own limit, and no number here repeats it.
+            client.Dispose();
+            return GenericResult<HttpClient>.Failure(VaultLog.RequestTimeoutNotAccepted(_logger, ex, configuration.Name, timeout.Value));
+        }
     }
 
     // Why async and deferred rather than resolved in Create: IServiceFactory.Create is synchronous
@@ -130,20 +164,28 @@ public sealed class HashiCorpVaultSecretManagerFactory
         if (typed.AuthSecretKeyName is not { Length: > 0 } secretKeyName)
             return GenericResult<string>.Failure(VaultLog.ConfigurationValueMissing(_logger, typed.Name, nameof(typed.AuthSecretKeyName)));
 
-        var provider = await _secretManagers.Value.Get(secretManagerName, cancellationToken).ConfigureAwait(false);
-        if (!provider.IsSuccess || provider.Value is null)
-            return provider.ToNewResult<string>();
+        // Why: a login secret that can only be read through this manager would start this read again, without end (FDW-8574). The mark lasts
+        // until the read below has ended, however it ends.
+        if (!SecretReadScope.TryEnter(typed.Id, out var reading))
+            return GenericResult<string>.Failure(VaultLog.SecretReadLoop(_logger, typed.Name, secretManagerName));
 
-        var resolved = await provider.Value
-            .Execute(GetSecretManagerCommand.Latest(container: null, secretKey: secretKeyName), cancellationToken)
-            .ConfigureAwait(false);
-        if (!resolved.IsSuccess || resolved.Value is null)
-            return resolved.ToNewResult<string>();
+        using (reading)
+        {
+            var provider = await _secretManagers.Value.Get(secretManagerName, cancellationToken).ConfigureAwait(false);
+            if (!provider.IsSuccess || provider.Value is null)
+                return provider.ToNewResult<string>();
 
-        using var secretValue = resolved.Value;
-        return secretValue.GetStringValue() is { Length: > 0 } login
-            ? GenericResult<string>.Success(login)
-            : GenericResult<string>.Failure(VaultLog.ConfigurationValueMissing(_logger, typed.Name, secretKeyName));
+            var resolved = await provider.Value
+                .Execute(GetSecretManagerCommand.Latest(container: null, secretKey: secretKeyName), cancellationToken)
+                .ConfigureAwait(false);
+            if (!resolved.IsSuccess || resolved.Value is null)
+                return resolved.ToNewResult<string>();
+
+            using var secretValue = resolved.Value;
+            return secretValue.GetStringValue() is { Length: > 0 } login
+                ? GenericResult<string>.Success(login)
+                : GenericResult<string>.Failure(VaultLog.ConfigurationValueMissing(_logger, typed.Name, secretKeyName));
+        }
     }
 
 

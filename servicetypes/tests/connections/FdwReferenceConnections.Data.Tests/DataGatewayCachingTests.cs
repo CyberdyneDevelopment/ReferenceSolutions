@@ -70,7 +70,7 @@ public sealed class DataGatewayCachingTests
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(default!));
         // The gateway reads a store's row alone, for its ConnectionId (FDW-970).
         _dataStoreConfigProviderMock
-            .Setup(m => m.Get(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.Get(It.IsAny<string>(), It.IsAny<int>(), It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(default!));
 
         // Why the header and not a typed body: the gateway reads the connection HEADER and dispatches
@@ -83,7 +83,7 @@ public sealed class DataGatewayCachingTests
         // The partition needs only the connection's row, so only the row is read (FDW-970).
         _connectionConfigProviderMock = new Mock<IConnectionConfigurationProvider>();
         _connectionConfigProviderMock
-            .Setup(p => p.Get(It.IsAny<Guid>(), ConfigurationLevels.RecordOnly, It.IsAny<CancellationToken>()))
+            .Setup(p => p.Get(It.IsAny<Guid>(), ConfigurationLevels.RecordOnly, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IConnectionImplementationConfiguration>.Success(
                 new MsSqlConnectionConfiguration { Port = 1433, Encrypt = true, EnableConnectionPooling = true, MaxPoolSize = 100, Server = "localhost", DefaultSchema = "dbo", MaxSerialInsert = 1000, CommandTimeoutSeconds = 30, Implementation = "MsSql" }));
 
@@ -379,7 +379,7 @@ public sealed class DataGatewayCachingTests
         // Only the store's row is read, for its ConnectionId (FDW-970).
         var storeConfig = new DataStoreImplementationConfiguration { Name = storeName, ConnectionId = connectionId };
         _dataStoreConfigProviderMock
-            .Setup(m => m.Get(storeName, ConfigurationLevels.RecordOnly, It.IsAny<CancellationToken>()))
+            .Setup(m => m.Get(storeName, ConfigurationLevels.RecordOnly, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(storeConfig));
 
         return connectionId;

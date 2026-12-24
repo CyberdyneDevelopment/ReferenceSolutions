@@ -19,6 +19,7 @@ public class OidcAuthorityReaderTests
             JwksUri = "https://login.example/tenant/keys",
             ClientId = "client-id",
             RedirectUri = "https://app.example/callback",
+            RedirectAddressSource = "FixedAddress",
             Scopes = "openid,profile",
             SubjectClaim = "oid",
             ValidAudiences = "client-id",
@@ -145,5 +146,99 @@ public class OidcAuthorityReaderTests
 
         result.IsSuccess.ShouldBeTrue();
         result.Value!.ClientAuthenticationProperties["SecretKeyName"].ShouldBe("authentik-client");
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Authentication")]
+    public async Task ARequestHostRowReadsToItsCallbackPathAndListedOrigins()
+    {
+        var row = Row("None");
+        row.RedirectAddressSource = "RequestHost";
+        row.RedirectUri = "/api/v1/auth/oidc/callback";
+        row.AllowedRedirectOrigins = "https://app.example, https://app-staging.example";
+
+        var result = await Reader(row).Get(TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value!.RedirectAddressSource.ShouldBe("RequestHost");
+        result.Value!.RedirectUri.IsAbsoluteUri.ShouldBeFalse();
+        result.Value!.AllowedRedirectOrigins.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Authentication")]
+    public async Task ARequestHostRowThatKeepsItsAbsoluteRedirectUriReadsToItsPath()
+    {
+        // The row A/B slots share: RedirectUri stays absolute, as a build from before FDW-5730 reads it
+        // (this reader's line 102 before FDW-5730: Uri.TryCreate(row.RedirectUri, UriKind.Absolute)); this build keeps the path.
+        var row = Row("None");
+        row.RedirectAddressSource = "RequestHost";
+        row.AllowedRedirectOrigins = "https://app.example, https://app-staging.example";
+
+        var result = await Reader(row).Get(TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value!.RedirectUri.ShouldBe(new Uri("/callback", UriKind.Relative));
+        row.RedirectUri.ShouldBe("https://app.example/callback");
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Authentication")]
+    public async Task RefusesARowThatDoesNotSayWhereItsCallbackAddressComesFrom()
+    {
+        var row = Row("None");
+        row.RedirectAddressSource = string.Empty;
+
+        var result = await Reader(row).Get(TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.Messages[0].Code.ShouldBe("AUTHENTICATION-61012");
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Authentication")]
+    public async Task ARequestHostRowThatStatesPlaceholdersReadsTheOriginsTheHostFillsIn()
+    {
+        Environment.SetEnvironmentVariable("FDW5847_OIDC_LIVE", "app.example");
+        Environment.SetEnvironmentVariable("FDW5847_OIDC_STANDBY", "app-staging.example");
+        try
+        {
+            var row = Row("None");
+            row.RedirectAddressSource = "RequestHost";
+            row.RedirectUri = "/api/v1/auth/oidc/callback";
+            row.AllowedRedirectOrigins = "https://${FDW5847_OIDC_LIVE}, https://${FDW5847_OIDC_STANDBY}";
+
+            var result = await Reader(row).Get(TestContext.Current.CancellationToken);
+
+            result.IsSuccess.ShouldBeTrue();
+            result.Value!.AllowedRedirectOrigins.Select(origin => origin.Host).ShouldBe(["app.example", "app-staging.example"]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FDW5847_OIDC_LIVE", null);
+            Environment.SetEnvironmentVariable("FDW5847_OIDC_STANDBY", null);
+        }
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "Authentication")]
+    public async Task ARequestHostRowWhosePlaceholderHasNoValueIsRefusedNamingTheRowAndTheKey()
+    {
+        var row = Row("None");
+        row.RedirectAddressSource = "RequestHost";
+        row.RedirectUri = "/api/v1/auth/oidc/callback";
+        row.AllowedRedirectOrigins = "https://${FDW5847_OIDC_NEVER_SET}";
+
+        var result = await Reader(row).Get(TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.Messages[0].Code.ShouldBe("DATA-61161");
+        result.Messages[0].Message.ShouldContain("Entra");
+        result.Messages[0].Message.ShouldContain("FDW5847_OIDC_NEVER_SET");
     }
 }

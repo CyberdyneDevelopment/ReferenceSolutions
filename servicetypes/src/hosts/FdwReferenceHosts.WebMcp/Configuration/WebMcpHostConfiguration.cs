@@ -57,11 +57,16 @@ public sealed partial class WebMcpHostConfiguration : IWebMcpImplementationConfi
     /// <summary>Gets or sets the client key's name in <see cref="SecretManagerName"/>.</summary>
     public string? SecretKeyName { get; set; }
 
-    /// <summary>Gets or sets the absolute address this host reaches its own routes on.</summary>
+    /// <summary>Gets or sets the name of the source this host's own address comes from.</summary>
     /// <remarks>
-    /// A tool call that arrives over MCP is sent to the tool's own route here, carrying the calling
-    /// agent's Authorization header. It is configuration because the request's Host header is the
-    /// caller's to set. Empty when the host does not serve MCP.
+    /// <c>ListeningAddress</c> (the address the running process listens on, so each A/B slot calls
+    /// itself) or <c>FixedAddress</c> (<see cref="SelfBaseAddress"/>). A tool call that arrives over MCP
+    /// is sent to the tool's own route there, carrying the calling agent's Authorization header. Never
+    /// the request's Host header, which is the caller's to set. Empty when the host does not serve MCP.
     /// </remarks>
+    public string? SelfAddressSource { get; set; }
+
+    /// <summary>Gets or sets the absolute address this host reaches its own routes on, for the <c>FixedAddress</c> source.</summary>
+    /// <remarks>Empty for any other source, and when the host does not serve MCP.</remarks>
     public string? SelfBaseAddress { get; set; }
 }

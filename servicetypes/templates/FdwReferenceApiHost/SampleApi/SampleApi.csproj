@@ -46,6 +46,11 @@
     <PackageReference Include="Fdw.Services.TokenManagers" />
     <PackageReference Include="FdwReferenceAuth.Endpoints" />
     <PackageReference Include="FdwReferenceEndpoints" />
+    <!-- The generated module initializers that register the generated mappers and the options of the packages above, in this executable: a host registers nothing without them, and a
+         mapper that is not registered answers the NotFound sentinel to every configuration read. Stated here as the reference hosts state them, so a generated host does not depend on
+         what a package happens to pass on (FDW-7391). -->
+    <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Fdw.Services.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- Why: MSBuildWorkspace arrives transitively through FdwReferenceAuth.Endpoints' Roslyn
          connection and pins Microsoft.Build.Framework + Microsoft.NET.StringTools. Microsoft.Build.
          Locator refuses (MSBL001) any Microsoft.Build.* reference not marked runtime-excluded,

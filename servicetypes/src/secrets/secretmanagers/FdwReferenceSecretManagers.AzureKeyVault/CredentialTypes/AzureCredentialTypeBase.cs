@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Azure.Core;
 using Fdw.Collections;
+using Fdw.Results;
 using FdwReferenceSecretManagers.AzureKeyVault.Configuration;
 
 namespace FdwReferenceSecretManagers.AzureKeyVault.CredentialTypes;
@@ -19,4 +20,14 @@ public abstract class AzureCredentialTypeBase : TypeOptionBase<AzureCredentialTy
 
     /// <inheritdoc/>
     public abstract TokenCredential Create(AzureKeyVaultConfiguration config);
+
+    /// <inheritdoc/>
+    public virtual bool RequiresClientSecret => false;
+
+    /// <inheritdoc/>
+    public virtual bool ErrorTextCanBeShown => false;
+
+    /// <inheritdoc/>
+    public virtual IGenericResult<TokenCredential> Create(AzureKeyVaultConfiguration config, AzureCredentialContext context)
+        => GenericResult<TokenCredential>.Success(Create(config));
 }

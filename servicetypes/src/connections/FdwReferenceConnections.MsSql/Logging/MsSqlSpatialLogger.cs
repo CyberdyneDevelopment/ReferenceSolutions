@@ -11,7 +11,7 @@ namespace FdwReferenceConnections.MsSql.Logging;
 public static partial class MsSqlSpatialLogger
 {
     /// <summary>Traces a successful geography/geometry column read.</summary>
-    [MessageLogging(EventId = 12010, Level = LogLevel.Debug, Message = "Parsed {kind} column value (SRID {srid})")]
+    [MessageLogging(EventId = 12010, Level = LogLevel.Debug, Message = "Parsed {kind} column value (SRID {srid})", TypeCode = new[] { 'M', 'S', 'S', 'Q', 'L', 'S', 'P', 'A', 'T', 'I', 'A', 'L' })]
     public static partial IGenericMessage SpatialValueParsed(ILogger logger, string kind, int srid);
 
     /// <summary>Logs when a geography/geometry column's serialized bytes are too short to hold the declared structure.</summary>

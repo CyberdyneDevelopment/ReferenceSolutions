@@ -26,7 +26,7 @@ public static partial class FileSystemRecordConnectorLog
     /// <param name="format">The configured record format.</param>
     /// <param name="relativePath">The relative file path being read.</param>
     /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
-    [MessageLogging(EventId = 11010, Level = LogLevel.Trace, Message = "FileSystem connection '{connectionName}' reading records from container '{container}' (format '{format}', file '{relativePath}')")]
+    [MessageLogging(EventId = 11010, Level = LogLevel.Trace, Message = "FileSystem connection '{connectionName}' reading records from container '{container}' (format '{format}', file '{relativePath}')", TypeCode = new[] { 'F', 'S', 'R', 'E', 'C', 'O', 'R', 'D', 'C', 'O', 'N', 'N' })]
     public static partial IGenericMessage ReadingRecords(ILogger logger, string connectionName, string container, string format, string relativePath);
 
     /// <summary>
@@ -38,7 +38,7 @@ public static partial class FileSystemRecordConnectorLog
     /// <param name="format">The configured record format.</param>
     /// <param name="relativePath">The relative file path being written.</param>
     /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
-    [MessageLogging(EventId = 11011, Level = LogLevel.Trace, Message = "FileSystem connection '{connectionName}' writing records to container '{container}' (format '{format}', file '{relativePath}')")]
+    [MessageLogging(EventId = 11011, Level = LogLevel.Trace, Message = "FileSystem connection '{connectionName}' writing records to container '{container}' (format '{format}', file '{relativePath}')", TypeCode = new[] { 'F', 'S', 'R', 'E', 'C', 'O', 'R', 'D', 'C', 'O', 'N', 'N' })]
     public static partial IGenericMessage WritingRecords(ILogger logger, string connectionName, string container, string format, string relativePath);
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -90,6 +90,18 @@ public static partial class FileSystemRecordConnectorLog
     /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
     [MessageLogging(EventId = 61002, Level = LogLevel.Error, Message = "FileSystem connection '{connectionName}': no record source/writer registered for format '{format}'")]
     public static partial IGenericMessage FormatNotRegistered(ILogger logger, string connectionName, string format);
+
+    /// <summary>
+    /// Logs that a container declares no fields and its format gives a record the declared fields only (FDW-10451).
+    /// </summary>
+    /// <param name="logger">The logger used to emit the log event.</param>
+    /// <param name="connectionName">The name of the FileSystem connection.</param>
+    /// <param name="container">The container without fields.</param>
+    /// <param name="format">The container's format.</param>
+    /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
+    [MessageLogging(EventId = 61003, Level = LogLevel.Error, Message = "FileSystem connection '{connectionName}' cannot read container '{container}': it declares no fields, so its {format} records would hold no values; declare its fields",
+        ClientMessage = "Container '{container}' of '{connectionName}' cannot be read: it declares no fields; declare its fields")]
+    public static partial IGenericMessage FieldsNotDeclared(ILogger logger, string connectionName, string container, string format);
 
     /// <summary>
     /// Logs that the container's physical path is not a file path, so a file cannot be resolved.

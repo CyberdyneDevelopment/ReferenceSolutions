@@ -8,8 +8,8 @@ public sealed class SchemaContainer
     /// <summary>Gets or sets the table name, without its schema.</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the container kind. Always <c>Table</c>: the generator reads tables only, never views.</summary>
-    public string ContainerType { get; set; } = "Table";
+    /// <summary>Gets or sets the container type option FDW binds as <c>TypeId</c>. Always <c>Table</c>: the generator reads tables only, never views.</summary>
+    public string TypeId { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the format the container's rows are read in. Always <c>Table</c> for a database container.</summary>
     public string Format { get; set; } = "Table";

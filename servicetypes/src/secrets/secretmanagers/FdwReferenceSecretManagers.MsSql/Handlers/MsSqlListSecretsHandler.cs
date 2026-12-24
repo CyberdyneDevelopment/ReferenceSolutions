@@ -43,6 +43,7 @@ public sealed class MsSqlListSecretsHandler
         {
             return GenericResult<IReadOnlyList<ISecretMetadata>>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(MsSqlExecutionContext)));
         }
 

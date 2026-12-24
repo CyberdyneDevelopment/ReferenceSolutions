@@ -10,6 +10,7 @@ namespace FdwReferenceProxy.Endpoints.Logging;
 /// EventId range: 1900-1950
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class ProxyLog
 {
     [MessageLogging(EventId = 1900, Level = LogLevel.Information, Message = "Proxying {method} to {service}: {path}")]
@@ -62,10 +63,6 @@ public static partial class ProxyLog
     public static partial IGenericMessage GetPipelineDetailProxyReturnedNothing(ILogger logger);
 
     /// <summary>Logs that the request failed: Failed to proxy request to EtlServer.</summary>
-    [MessageLogging(EventId = 70009, Level = LogLevel.Error, Message = "Failed to proxy request to EtlServer", ClientMessage = "Failed to proxy request to EtlServer")]
-    public static partial IGenericMessage ListPipelineTemplatesProxyReturnedNothing(ILogger logger);
-
-    /// <summary>Logs that the request failed: Failed to proxy request to EtlServer.</summary>
     [MessageLogging(EventId = 70010, Level = LogLevel.Error, Message = "Failed to proxy request to EtlServer", ClientMessage = "Failed to proxy request to EtlServer")]
     public static partial IGenericMessage ListExecutionsProxyFailedToProxyRequestTo(ILogger logger);
 
@@ -74,10 +71,10 @@ public static partial class ProxyLog
     public static partial IGenericMessage DescribeGraphProxyReturnedNothing(ILogger logger);
 
     /// <summary>Logs that Schedule proxy was not found, or is not visible to the caller.</summary>
-    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Schedule proxy was not found, or is not visible to the caller", ClientMessage = "Schedule proxy was not found")]
+    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Schedule proxy was not found, or is not visible to the caller", ClientMessage = "Schedule proxy was not found", TypeCode = new[] { 'P', 'R', 'O', 'X', 'Y' })]
     public static partial IGenericMessage GetScheduleProxyScheduleproxyNotFound(ILogger logger);
 
     /// <summary>Logs that Toggle schedule proxy was not found, or is not visible to the caller.</summary>
-    [MessageLogging(EventId = 30002, Level = LogLevel.Warning, Message = "Toggle schedule proxy was not found, or is not visible to the caller", ClientMessage = "Toggle schedule proxy was not found")]
+    [MessageLogging(EventId = 30002, Level = LogLevel.Warning, Message = "Toggle schedule proxy was not found, or is not visible to the caller", ClientMessage = "Toggle schedule proxy was not found", TypeCode = new[] { 'P', 'R', 'O', 'X', 'Y' })]
     public static partial IGenericMessage ToggleScheduleProxyTogglescheduleproxyNotFound(ILogger logger);
 }

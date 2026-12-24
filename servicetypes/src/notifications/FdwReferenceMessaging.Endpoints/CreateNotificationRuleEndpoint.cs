@@ -58,7 +58,7 @@ public class CreateNotificationRuleEndpoint
             .Find<NotificationRuleImplementationConfiguration>(
                 rule => string.Equals(rule.Name, request.Name, StringComparison.Ordinal), ct)
             .ConfigureAwait(false);
-        return GenericResult<bool>.Success(existingResult.IsSuccess && existingResult.Value is { Count: > 0 });
+        return existingResult.IsFailure ? existingResult.ToNewResult<bool>() : GenericResult<bool>.Success(existingResult.Value is { Count: > 0 });
     }
 
     /// <inheritdoc />
@@ -68,16 +68,16 @@ public class CreateNotificationRuleEndpoint
     {
         // What the request leaves out takes the caller's tenant's setting (FDW-3580): "make it configurable ... in configuration and not hardcoded".
         var tenantId = new ClaimsPrincipalAuthenticationContext(User).ActiveTenantId;
-        var enabled = InstanceDefault.Resolve(
-            request.IsEnabled, _settings, DefaultValueSettings.DefaultNotificationRuleIsEnabled, tenantId, "notification rule", request.Name, "IsEnabled", Logger);
+        var enabled = await InstanceDefault.Resolve(
+            request.IsEnabled, _settings, DefaultValueSettings.DefaultNotificationRuleIsEnabled, tenantId, "notification rule", request.Name, "IsEnabled", Logger, ct).ConfigureAwait(false);
         if (enabled.IsFailure)
         {
             return enabled.ToNewResult<NotificationRuleSummaryDto>();
         }
 
-        var conditionOperator = InstanceDefault.ResolveText(
+        var conditionOperator = await InstanceDefault.ResolveText(
             request.ConditionOperator, _settings, DefaultValueSettings.DefaultNotificationRuleConditionOperator, tenantId, "notification rule", request.Name,
-            "ConditionOperator", Logger);
+            "ConditionOperator", Logger, ct).ConfigureAwait(false);
         if (conditionOperator.IsFailure || conditionOperator.Value is not { } combine)
         {
             return GenericResult<NotificationRuleSummaryDto>.Failure(conditionOperator.NoValueReason());

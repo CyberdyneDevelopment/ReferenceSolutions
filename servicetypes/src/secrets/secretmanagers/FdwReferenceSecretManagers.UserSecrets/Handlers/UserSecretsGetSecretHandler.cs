@@ -11,6 +11,7 @@ using Fdw.Services.SecretManagers.Commands;
 using Fdw.Services.SecretManagers.Handlers;
 using FdwReferenceSecretManagers.UserSecrets.Logging;
 using Fdw.Services.SecretManagers;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceSecretManagers.UserSecrets.Handlers;
 
@@ -40,6 +41,7 @@ public sealed class UserSecretsGetSecretHandler
         {
             return Task.FromResult(GenericResult<SecretValue>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(UserSecretsExecutionContext))));
         }
 
@@ -72,12 +74,13 @@ public sealed class UserSecretsGetSecretHandler
     }
 
     /// <inheritdoc />
-    protected override IGenericResult ValidateTypedCommand(GetSecretManagerCommand command)
+    protected override IGenericResult ValidateTypedCommand(GetSecretManagerCommand command, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(command.SecretKey))
         {
             return GenericResult.Failure(
                 SecretManagerResultCodes.ByName("SecretKeyRequired"),
+                logger,
                 ResultDetails.Create().With("Operation", "GetSecret"));
         }
 

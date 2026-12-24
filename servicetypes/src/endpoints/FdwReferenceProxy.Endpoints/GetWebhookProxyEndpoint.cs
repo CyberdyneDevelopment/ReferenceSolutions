@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using Microsoft.Extensions.Logging;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -9,8 +10,8 @@ namespace FdwReferenceProxy.Endpoints;
 public sealed class GetWebhookProxyEndpoint : WebhookProxyEndpointBase
 {
     /// <inheritdoc />
-    public GetWebhookProxyEndpoint(IHttpClientFactory factory, ILogger<GetWebhookProxyEndpoint> logger)
-        : base(factory, logger)
+    public GetWebhookProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<GetWebhookProxyEndpoint> logger)
+        : base(jobClients, logger)
     {
     }
 

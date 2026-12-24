@@ -3,6 +3,7 @@ using Fdw.Services.Pipelines.Abstractions;
 using System.Diagnostics.CodeAnalysis;
 
 using Fdw.Services.Data.Abstractions;
+using Fdw.Services.Etl.Abstractions.Execution;
 using Fdw.Services.Pipelines.Endpoints;
 
 namespace FdwReferencePipelines.Endpoints;
@@ -15,8 +16,8 @@ namespace FdwReferencePipelines.Endpoints;
 public class DeletePipelineEndpoint : DeletePipelineEndpointBase<IPipelineImplementationConfiguration>
 {
     /// <inheritdoc />
-    public DeletePipelineEndpoint(IPipelineConfigurationProvider provider, IConfigurationGatewayProvider gateways, ILogger<DeletePipelineEndpoint> logger)
-        : base(logger, provider, gateways) {
+    public DeletePipelineEndpoint(IPipelineConfigurationProvider provider, IConfigurationGatewayProvider gateways, IPipelineOfferService offers, ILogger<DeletePipelineEndpoint> logger)
+        : base(logger, provider, gateways, offers) {
     }
 
     /// <inheritdoc />

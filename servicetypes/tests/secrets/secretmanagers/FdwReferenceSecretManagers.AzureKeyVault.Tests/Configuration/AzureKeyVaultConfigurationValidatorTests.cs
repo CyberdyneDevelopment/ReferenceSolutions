@@ -43,7 +43,8 @@ public class AzureKeyVaultConfigurationValidatorTests
             AuthenticationMethod = "ServicePrincipal",
             TenantId = "12345678-1234-1234-1234-123456789012",
             ClientId = "87654321-4321-4321-4321-210987654321",
-            ClientSecret = "super-secret-value"
+            ClientSecretManagerName = "Store",
+            ClientSecretKeyName = "azure-client"
         };
 
         // Act
@@ -133,7 +134,7 @@ public class AzureKeyVaultConfigurationValidatorTests
 
         // Assert
         result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("valid Azure Key Vault URI"));
+        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("VaultUri must be an https address") && e.ErrorMessage.Contains(".vault.azure.net"));
     }
 
     [Fact]
@@ -153,7 +154,7 @@ public class AzureKeyVaultConfigurationValidatorTests
 
         // Assert
         result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("valid Azure Key Vault URI"));
+        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("VaultUri must be an https address") && e.ErrorMessage.Contains(".vault.azure.net"));
     }
 
     [Fact]
@@ -206,7 +207,8 @@ public class AzureKeyVaultConfigurationValidatorTests
             VaultUri = "https://test.vault.azure.net/",
             AuthenticationMethod = "ServicePrincipal",
             ClientId = "87654321-4321-4321-4321-210987654321",
-            ClientSecret = "super-secret"
+            ClientSecretManagerName = "Store",
+            ClientSecretKeyName = "azure-client"
         };
 
         // Act
@@ -229,7 +231,8 @@ public class AzureKeyVaultConfigurationValidatorTests
             AuthenticationMethod = "ServicePrincipal",
             TenantId = "not-a-guid",
             ClientId = "87654321-4321-4321-4321-210987654321",
-            ClientSecret = "super-secret"
+            ClientSecretManagerName = "Store",
+            ClientSecretKeyName = "azure-client"
         };
 
         // Act
@@ -251,7 +254,8 @@ public class AzureKeyVaultConfigurationValidatorTests
             VaultUri = "https://test.vault.azure.net/",
             AuthenticationMethod = "ServicePrincipal",
             TenantId = "12345678-1234-1234-1234-123456789012",
-            ClientSecret = "super-secret"
+            ClientSecretManagerName = "Store",
+            ClientSecretKeyName = "azure-client"
         };
 
         // Act
@@ -274,7 +278,8 @@ public class AzureKeyVaultConfigurationValidatorTests
             AuthenticationMethod = "ServicePrincipal",
             TenantId = "12345678-1234-1234-1234-123456789012",
             ClientId = "not-a-guid",
-            ClientSecret = "super-secret"
+            ClientSecretManagerName = "Store",
+            ClientSecretKeyName = "azure-client"
         };
 
         // Act
@@ -288,7 +293,7 @@ public class AzureKeyVaultConfigurationValidatorTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "Security")]
-    public void Validate_ServicePrincipalWithMissingClientSecret_Fails()
+    public void Validate_ServicePrincipalWithMissingClientSecretReference_Fails()
     {
         // Arrange
         var config = new AzureKeyVaultConfiguration
@@ -304,30 +309,8 @@ public class AzureKeyVaultConfigurationValidatorTests
 
         // Assert
         result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("ClientSecret"));
-    }
-
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "Security")]
-    public void Validate_ServicePrincipalWithShortClientSecret_Fails()
-    {
-        // Arrange
-        var config = new AzureKeyVaultConfiguration
-        {
-            VaultUri = "https://test.vault.azure.net/",
-            AuthenticationMethod = "ServicePrincipal",
-            TenantId = "12345678-1234-1234-1234-123456789012",
-            ClientId = "87654321-4321-4321-4321-210987654321",
-            ClientSecret = "short"
-        };
-
-        // Act
-        var result = _sut.Validate(config);
-
-        // Assert
-        result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("ClientSecret") && e.ErrorMessage.Contains("8 characters"));
+        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("ClientSecretManagerName is required"));
+        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("ClientSecretKeyName is required"));
     }
 
     [Fact]

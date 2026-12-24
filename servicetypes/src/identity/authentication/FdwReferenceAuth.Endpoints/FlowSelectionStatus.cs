@@ -1,6 +1,7 @@
 using System.Linq;
 using Fdw.Results;
 using Fdw.Services.Authentication.Abstractions.Results;
+using Fdw.Web.RestEndpoints.ErrorMapping;
 using Microsoft.AspNetCore.Http;
 
 namespace FdwReferenceAuth.Endpoints;
@@ -26,4 +27,15 @@ internal static class FlowSelectionStatus
             : failed.CodeChain.Contains(AuthenticationResultCodes.ByName("FlowDisabled"))
                 ? StatusCodes.Status403Forbidden
                 : StatusCodes.Status500InternalServerError;
+
+    /// <summary>The answer for a failed flow lookup: <see cref="For"/>'s status, the failure's code and a message.</summary>
+    /// <param name="failed">The lookup's failure.</param>
+    /// <param name="context">The request, for the error body's reference id.</param>
+    /// <returns>The coded error body, never an empty success body.</returns>
+    /// <remarks>
+    /// The body is the one every endpoint answers (<see cref="ResultHttpStatusMapper"/>); the status stays this class's, because
+    /// a switched-off flow's own code is a Conflict (409) while this mapping has always answered it 403 (FDW-910).
+    /// </remarks>
+    internal static IResult Answer(IGenericResult failed, HttpContext context)
+        => TypedResults.Json(ResultHttpStatusMapper.Map(failed, context).Response, statusCode: For(failed));
 }

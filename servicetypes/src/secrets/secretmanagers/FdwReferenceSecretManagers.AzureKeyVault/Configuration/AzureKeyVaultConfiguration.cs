@@ -127,15 +127,33 @@ public sealed partial class AzureKeyVaultConfiguration : ISecretManagerImplement
     public string? ClientId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Azure client secret.
+    /// Gets or sets the client secret earlier releases kept in the row. A row that states one is refused (FDW-8561).
     /// </summary>
-    /// <value>The Azure application client secret.</value>
+    /// <value>Null or empty in a valid row.</value>
     /// <remarks>
-    /// Required for service principal authentication with client secret.
-    /// Should be stored securely and not logged.
+    /// Kept for 1.8 only, so a stated value is seen and refused. State <see cref="ClientSecretManagerName"/> and
+    /// <see cref="ClientSecretKeyName"/> in its place. A later release removes this member and its column.
     /// </remarks>
     [SecretValue]
     public string? ClientSecret { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the secret manager that holds the Azure client secret.
+    /// </summary>
+    /// <value>The name of a secret manager other than this one.</value>
+    /// <remarks>
+    /// Required for service principal authentication, together with <see cref="ClientSecretKeyName"/>.
+    /// </remarks>
+    public string? ClientSecretManagerName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the key of the Azure client secret in <see cref="ClientSecretManagerName"/>.
+    /// </summary>
+    /// <value>The key the client secret is stored under, never the secret itself.</value>
+    /// <remarks>
+    /// Required for service principal authentication.
+    /// </remarks>
+    public string? ClientSecretKeyName { get; set; }
 
     /// <summary>
     /// Gets or sets the path to the client certificate file.
@@ -147,12 +165,12 @@ public sealed partial class AzureKeyVaultConfiguration : ISecretManagerImplement
     public string? CertificatePath { get; set; }
 
     /// <summary>
-    /// Gets or sets the certificate password.
+    /// Gets or sets the certificate password earlier releases kept in the row. A row that states one is refused (FDW-8561).
     /// </summary>
-    /// <value>The password for the certificate file.</value>
+    /// <value>Null or empty in a valid row.</value>
     /// <remarks>
-    /// Required if the certificate file is password-protected.
-    /// Should be stored securely and not logged.
+    /// No authentication method reads it: a password-protected certificate file is not supported. Kept for 1.8 only, so a
+    /// stated value is seen and refused. A later release removes this member and its column.
     /// </remarks>
     [SecretValue]
     public string? CertificatePassword { get; set; }
@@ -288,6 +306,18 @@ public sealed partial class AzureKeyVaultConfiguration : ISecretManagerImplement
             properties[nameof(ManagedIdentityId)] = ManagedIdentityId;
 
         return properties;
+    }
+
+    /// <summary>
+    /// Finds a field that holds a secret itself, which no valid row does (FDW-8561).
+    /// </summary>
+    /// <returns>The field's name, never its value, or null when no field holds a secret.</returns>
+    public string? StoredSecretField()
+    {
+        if (!string.IsNullOrEmpty(ClientSecret))
+            return nameof(ClientSecret);
+
+        return string.IsNullOrEmpty(CertificatePassword) ? null : nameof(CertificatePassword);
     }
 
     /// <inheritdoc/>

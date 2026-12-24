@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Fdw.Services.Descriptions.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.SecretManagers.Endpoints;
 
@@ -17,8 +18,9 @@ public class GetSecretManagerEndpoint : GetSecretManagerEndpointBase
     /// </summary>
     public GetSecretManagerEndpoint(
         ISecretManagerConfigurationProvider provider,
+        IDescriptionReader descriptions,
         ILogger<GetSecretManagerEndpoint>? logger = null)
-        : base(provider, logger!)
+        : base(provider, descriptions, logger!)
     {
     }
 

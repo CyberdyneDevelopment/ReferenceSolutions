@@ -43,16 +43,6 @@
     <Using Include="Moq" />
   </ItemGroup>
 
-  <!-- Local NuGet Development Configuration (inherits IsLocalConfiguration from parent) -->
-  <PropertyGroup>
-    <!-- Default config filename - can be overridden in project files -->
-    <LocalNugetConfigFileName Condition="'$(LocalNugetConfigFileName)' == ''">Fdw.Local.nuget.config</LocalNugetConfigFileName>
-  </PropertyGroup>
-
-  <!-- Use local NuGet config when using a -Local configuration and LocalNugetFolder is set -->
-  <PropertyGroup Condition="'$(IsLocalConfiguration)' == 'true' AND '$(LocalNugetFolder)' != ''">
-    <RestoreConfigFile>$(LocalNugetFolder)\$(LocalNugetConfigFileName)</RestoreConfigFile>
-  </PropertyGroup>
 
   <!--
     The connection-role holders (PlatformConnection, ServerConnection, AuthConnection) have no default: a host declares
@@ -61,12 +51,39 @@
     so a project whose tests run a host's own declaration (its schema's ConnectionRoles) sets
     <DeclaresItsOwnConnectionRoles>true</DeclaresItsOwnConnectionRoles> and does not get the stand-in.
   -->
+  <!--
+    A mock of IEffectiveSettingsProvider answers "nothing states it" for a setting its test did not set up, as a host with no row does (FDW-8119). The default is in
+    this shared file, compiled in only where the project can see the settings service.
+  -->
+  <Target Name="IncludeUnstatedSettingsProvider" BeforeTargets="CoreCompile" DependsOnTargets="FindReferenceAssembliesForReferences">
+    <ItemGroup>
+      <_SettingsReference Include="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)' == 'Fdw.Services.Settings'" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_SettingsReference)' != ''">
+      <Compile Include="$(MSBuildThisFileDirectory)Shared/UnstatedSettingsProvider.cs" Link="UnstatedSettingsProvider.cs" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="IncludeTestConnectionRoles" BeforeTargets="CoreCompile" DependsOnTargets="FindReferenceAssembliesForReferences">
     <ItemGroup>
       <_ConnectionRolesReference Include="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)' == 'Fdw.Services.Data.Abstractions'" />
     </ItemGroup>
     <ItemGroup Condition="'@(_ConnectionRolesReference)' != '' AND '$(DeclaresItsOwnConnectionRoles)' != 'true'">
       <Compile Include="$(MSBuildThisFileDirectory)Shared/TestConnectionRoles.cs" Link="TestConnectionRoles.cs" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    FastEndpoints keeps its endpoint options (route prefix, endpoint configurator) in process-wide statics, so a test host that sets only some of them runs with
+    the rest as the previous host in the process left them (FDW-9844). Every test host starts FastEndpoints through FastEndpointsTestHost.Serve, which sets each
+    member any test host sets. The file is compiled in only where the project can see FastEndpoints.
+  -->
+  <Target Name="IncludeFastEndpointsTestHost" BeforeTargets="CoreCompile" DependsOnTargets="FindReferenceAssembliesForReferences">
+    <ItemGroup>
+      <_FastEndpointsReference Include="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)' == 'FastEndpoints'" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_FastEndpointsReference)' != ''">
+      <Compile Include="$(MSBuildThisFileDirectory)Shared/FastEndpointsTestHost.cs" Link="FastEndpointsTestHost.cs" />
     </ItemGroup>
   </Target>
   <!-- Test projects show warnings but do not fail on them: public/Directory.Build.props sets

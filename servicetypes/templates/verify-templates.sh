@@ -9,7 +9,7 @@
 # The template store is redirected with DOTNET_CLI_HOME so this never disturbs the developer's own
 # `dotnet new install` list, and so CI starts from an empty store every run. That redirect also
 # moves where NuGet looks for the user-level config, which is why restore is pointed back at the
-# real one explicitly -- the Fdw.* and Reference* packages live on the internal package feeds it
+# real one explicitly -- the Fdw.* and Reference* packages live on the internal feeds it
 # declares. The config is referenced in place, never copied: it holds feed credentials.
 set -euo pipefail
 
@@ -20,6 +20,14 @@ trap 'rm -rf "$WORK"' EXIT
 export DOTNET_CLI_HOME="$WORK/clihome"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 mkdir -p "$DOTNET_CLI_HOME"
+
+# Why a private NuGet HTTP cache (FDW-4868): this script runs right after a publish, and NuGet trusts the listings it cached for
+# about 30 minutes in a folder shared by every run of the same user. A restore of the version that was just published would then
+# fail with NU1102 on a stale listing. CI sets NUGET_HTTP_CACHE_PATH per job already; a run by hand gets a folder of its own.
+# A value already set is kept.
+if [[ -z "${NUGET_HTTP_CACHE_PATH:-}" ]]; then
+  export NUGET_HTTP_CACHE_PATH="$WORK/nuget-http-cache"
+fi
 
 # Why the default versions are read from the base file and are never written in this script: a version
 # typed here goes stale at the next base bump without failing. The retired packages are still on the
@@ -40,23 +48,69 @@ if [[ -z "$base_prefix" ]]; then
   echo "no <VersionPrefix> in $BASE_PROPS - the default versions are read from it" >&2
   exit 1
 fi
-expected="$base_prefix${base_suffix:+-$base_suffix}.*"
+exact_base="$base_prefix${base_suffix:+-$base_suffix}"
+expected="$exact_base.*"
 
-# Why a run can ask for the exact base with --exact: the default above is a float ("1.5.1-rc.7.*"),
-# which is right on internal and develop, where the packages are published as rc.7.<date>.<height>
-# and rc.7.build.N. On prerelease and main the packages are published at the exact base
-# ("1.5.1-rc.7"), and a float "rc.7.*" does NOT match the exact version: it matches only the
-# develop-tier builds that happen to share the feed, whose nuspecs floor Fdw.* at a build.N that
-# nuget.org never holds (FDW-4255, pipeline 14674: NU1102 for build.442). The caller states the
-# tier; with no argument the float stays, as before. FDW_VERSION and REFERENCE_VERSION still win.
+# Why --exact exists: on prerelease and main this repo's own FdwReference* packages are published at the exact base ("1.5.1-rc.7"), and
+# a float "rc.7.*" does NOT match the exact version: it matches only the develop-tier builds that happen to share the feed, whose nuspecs
+# floor Fdw.* at a build.N that nuget.org never holds (FDW-4255, pipeline 14674: NU1102 for build.442). The release tier below now carries
+# that choice by itself (FDW-5643); the argument is still accepted, and changes nothing there. FDW_VERSION and REFERENCE_VERSION still win.
 case "${1:-}" in
-  "") default_version="$expected" ;;
-  --exact) default_version="$base_prefix${base_suffix:+-$base_suffix}" ;;
-  *) echo "unknown argument '$1' - the only one is --exact (restore the exact base version, for prerelease and main)" >&2; exit 1 ;;
+  ""|--exact) ;;
+  *) echo "unknown argument '$1' - the only one is --exact (kept for the callers that pass it on prerelease and main)" >&2; exit 1 ;;
 esac
 
-FDW_VERSION="${FDW_VERSION:-$default_version}"
-REFERENCE_VERSION="${REFERENCE_VERSION:-$default_version}"
+# The FDW packages and this repo's own (FdwReference*) are published as <line>.*-<tier>.* on internal and develop (FDW-3357 for FDW,
+# FDW-4784 step D for this repo), so both floats follow the tier the pipeline states in FDW_TIER. The old default, <prefix>-<suffix>.* (the
+# rc form), matches only packages published before the tier form, so a template compiled against it passes against a stale API
+# (FDW-5423). With no tier the script stops rather than float on that form; FDW_VERSION and REFERENCE_VERSION, set by a person on
+# purpose, still win.
+#
+# The two lines differ (FDW-10497): this repo's own packages are on its VersionPrefix, and the Fdw.* packages on <FdwLine> of
+# Directory.Packages.props, the line the repo itself restores. On develop VersionPrefix goes to the next release before FDW's develop
+# packages do (pipeline 16663: NU1102 for Fdw.Web.RestEndpoints at 1.10.*-develop.*, nearest 1.8.3-develop.*).
+#
+# The release tier (main and prerelease/*, FDW-5643) restores Fdw.* exactly as this repo does: each package at the exact version of the
+# last release, from the repo's FdwReleasePins.props (FDW-9129), which the generated Directory.Packages.props below imports. It cannot be
+# one version for all: since per-package versions (FDW-4784) a release leaves the packages it did not change at older versions (pipeline
+# 15018: NU1102 for Fdw.Results at the exact base; pipeline 16184: NU1102 for Fdw.Validation.Abstractions at the 1.8.* float). The
+# FdwReference* packages are this repo's own, published by its publish-reference at the exact base, so they stay at it.
+RELEASE_PINS="$REPO/../FdwReleasePins.props"
+PACKAGE_PROPS="$REPO/../Directory.Packages.props"
+case "${FDW_TIER:-}" in
+  internal|develop)
+    if [[ ! -f "$PACKAGE_PROPS" ]]; then
+      echo "no Directory.Packages.props at $PACKAGE_PROPS - the line of the Fdw.* packages is read from its FdwLine" >&2
+      exit 1
+    fi
+    fdw_line="$(sed -n 's:.*<FdwLine>\(.*\)</FdwLine>.*:\1:p' "$PACKAGE_PROPS" | head -1)"
+    if [[ -z "$fdw_line" ]]; then
+      echo "no <FdwLine> in $PACKAGE_PROPS - the line of the Fdw.* packages is read from it" >&2
+      exit 1
+    fi
+    fdw_default="$fdw_line.*-${FDW_TIER}.*"; reference_default="${base_prefix%.*}.*-${FDW_TIER}.*" ;;
+  release)
+    if [[ ! -f "$RELEASE_PINS" ]]; then
+      echo "no FdwReleasePins.props at $RELEASE_PINS - on the release tier each Fdw.* version comes from it; a cut generates it from FDW's release record (releasepins.py, FDW-9129)" >&2
+      exit 1
+    fi
+    fdw_default=""; fdw_pins="$(cd "$(dirname "$RELEASE_PINS")" && pwd)/FdwReleasePins.props"
+    reference_default="$exact_base" ;;
+  *)
+    if [[ -z "${FDW_VERSION:-}" || -z "${REFERENCE_VERSION:-}" ]]; then
+      echo "FDW_TIER is '${FDW_TIER:-}': the packages float on <line>.*-<tier>.* on internal and develop and take the repo's FdwReleasePins.props on release, and the old rc float would restore stale packages. Set FDW_TIER (internal, develop or release), or set FDW_VERSION and REFERENCE_VERSION. --exact alone no longer helps: Fdw.* have no exact base." >&2
+      exit 1
+    fi
+    fdw_default=""; reference_default="" ;;
+esac
+
+# FDW_VERSION, set by a person on purpose, wins over the release pins too: they are imported only when it is not set.
+fdw_import=""
+if [[ -n "${fdw_pins:-}" && -z "${FDW_VERSION:-}" ]]; then
+  fdw_import="  <Import Project=\"$fdw_pins\" />"
+fi
+FDW_VERSION="${FDW_VERSION:-$fdw_default}"
+REFERENCE_VERSION="${REFERENCE_VERSION:-$reference_default}"
 NUGET_CONFIG="${NUGET_CONFIG:-$HOME/.nuget/NuGet/NuGet.Config}"
 
 if [[ ! -f "$NUGET_CONFIG" ]]; then
@@ -125,14 +179,16 @@ cat > "$WORK/Directory.Packages.props" <<PROPSEOF
     <PackageVersion Include="Fdw.Web.Clients" Version="$FDW_VERSION" />
     <PackageVersion Include="Fdw.Web.Http.Authentication" Version="$FDW_VERSION" />
     <PackageVersion Include="Fdw.Configuration.Abstractions" Version="$FDW_VERSION" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Fdw.Services.Notifications" Version="$FDW_VERSION" />
     <PackageVersion Include="Fdw.Services.Notifications.Abstractions" Version="$FDW_VERSION" />
     <PackageVersion Include="Fdw.Web.RestEndpoints" Version="$FDW_VERSION" />
     <PackageVersion Include="Fdw.MessageLogging.SourceGenerators" Version="$FDW_VERSION" />
     <PackageVersion Include="Fdw.Collections.SourceGenerators" Version="$FDW_VERSION" />
     <PackageVersion Include="Fdw.Configuration.SourceGenerators" Version="$FDW_VERSION" />
+    <PackageVersion Include="Fdw.Registration.SourceGenerators" Version="$FDW_VERSION" />
+    <PackageVersion Include="Fdw.Services.Registration.SourceGenerators" Version="$FDW_VERSION" />
     <PackageVersion Include="FdwReferenceEndpoints" Version="$REFERENCE_VERSION" />
     <PackageVersion Include="FdwReferenceConnections.MsSql" Version="$REFERENCE_VERSION" />
     <PackageVersion Include="FdwReferenceConnections.MsSql.Registration" Version="$REFERENCE_VERSION" />
@@ -147,6 +203,7 @@ cat > "$WORK/Directory.Packages.props" <<PROPSEOF
     <PackageVersion Include="Microsoft.Build.Framework" Version="18.6.3" />
     <PackageVersion Include="Microsoft.NET.StringTools" Version="18.6.3" />
   </ItemGroup>
+$fdw_import
 </Project>
 PROPSEOF
 

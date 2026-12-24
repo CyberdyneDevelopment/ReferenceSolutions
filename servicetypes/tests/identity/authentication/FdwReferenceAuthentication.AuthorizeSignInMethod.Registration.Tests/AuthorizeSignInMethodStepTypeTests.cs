@@ -48,7 +48,7 @@ public sealed class AuthorizeSignInMethodStepTypeTests
     public async Task APrincipalHoldingThePermissionPassesWithoutDeciding()
     {
         var result = await new AuthorizeSignInMethodStepType().Execute(
-            Context(("signin:password", ClaimSources.Local)), PasswordGate, Mock.Of<ITenantProvider>(), TestContext.Current.CancellationToken);
+            Context(("signin:password", ClaimSources.Local)), PasswordGate, Mock.Of<ITenantProvider>(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         // Permitting is the eligibility step's decision; this step contributes none when it admits.
@@ -59,7 +59,7 @@ public sealed class AuthorizeSignInMethodStepTypeTests
     public async Task APrincipalLackingThePermissionIsRefusedByDecisionNotFailure()
     {
         var result = await new AuthorizeSignInMethodStepType().Execute(
-            Context(("datasets:read", ClaimSources.Local)), PasswordGate, Mock.Of<ITenantProvider>(), TestContext.Current.CancellationToken);
+            Context(("datasets:read", ClaimSources.Local)), PasswordGate, Mock.Of<ITenantProvider>(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         var decision = result.Value.ShouldBeOfType<StepOutcome.Contributed>().Contribution.Decision.ShouldNotBeNull();
@@ -71,7 +71,7 @@ public sealed class AuthorizeSignInMethodStepTypeTests
     public async Task APermissionAnOutsideProviderAssertedDoesNotCount()
     {
         var result = await new AuthorizeSignInMethodStepType().Execute(
-            Context(("signin:password", ClaimSources.External)), PasswordGate, Mock.Of<ITenantProvider>(), TestContext.Current.CancellationToken);
+            Context(("signin:password", ClaimSources.External)), PasswordGate, Mock.Of<ITenantProvider>(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         result.Value.ShouldBeOfType<StepOutcome.Contributed>().Contribution.Decision.ShouldNotBeNull().Permitted.ShouldBeFalse();
     }
@@ -80,7 +80,7 @@ public sealed class AuthorizeSignInMethodStepTypeTests
     public async Task RunWithoutItsFlowsSettingsItRefusesToAnswer()
     {
         var result = await new AuthorizeSignInMethodStepType().Execute(
-            Context(("signin:password", ClaimSources.Local)), Mock.Of<ITenantProvider>(), TestContext.Current.CancellationToken);
+            Context(("signin:password", ClaimSources.Local)), Mock.Of<ITenantProvider>(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         result.IsFailure.ShouldBeTrue();
     }

@@ -112,6 +112,7 @@ public sealed class UpdateScheduleProxyEndpoint : Endpoint<ProxyUpdateScheduleRe
                 IsEnabled = req.IsEnabled,
                 Parameters = req.Parameters,
                 RunRoles = req.RunRoles,
+                RunAs = req.RunAs,
             },
             ct).ConfigureAwait(false);
 

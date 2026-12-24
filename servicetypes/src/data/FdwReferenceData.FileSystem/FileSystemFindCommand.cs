@@ -26,7 +26,7 @@ public sealed class FileSystemFindCommand : FileSystemRecordCommand
         IReadOnlyList<string>? fieldNames,
         bool caseSensitive,
         int? maxResults)
-        : base(relativePath, container)
+        : base("Find", relativePath, container)
     {
         SearchTerm = searchTerm;
         FieldNames = fieldNames;

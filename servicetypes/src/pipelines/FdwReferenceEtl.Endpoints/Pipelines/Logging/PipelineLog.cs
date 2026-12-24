@@ -11,10 +11,11 @@ namespace FdwReferencePipelines.Endpoints.Logging;
 /// EventId range: 8150-8249
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class PipelineLog
 {
     /// <summary>Logs when a pipeline create or update names an engine this application does not wire.</summary>
-    [MessageLogging(EventId = 60002, Level = LogLevel.Warning, Message = "No ETL engine is wired for PipelineType '{pipelineType}'")]
+    [MessageLogging(EventId = 60002, Level = LogLevel.Warning, Message = "No ETL engine is wired for PipelineType '{pipelineType}'", TypeCode = new[] { 'P', 'I', 'P', 'E', 'L', 'I', 'N', 'E' })]
     public static partial IGenericMessage EngineNotWired(ILogger logger, string pipelineType);
 
     // ═══════════════════════════════════════════════════════════════════════════

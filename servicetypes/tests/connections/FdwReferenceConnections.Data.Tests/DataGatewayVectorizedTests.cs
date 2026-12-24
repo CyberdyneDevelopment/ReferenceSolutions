@@ -37,7 +37,7 @@ public sealed class DataGatewayVectorizedTests
         _container.Setup(c => c.Name).Returns(Passages);
         _stores.Setup(p => p.Get(Store, It.IsAny<string>(), Passages, It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataContainer>.Success(_container.Object));
-        _storeConfigs.Setup(m => m.Get(Store, ConfigurationLevels.RecordOnly, It.IsAny<CancellationToken>()))
+        _storeConfigs.Setup(m => m.Get(Store, ConfigurationLevels.RecordOnly, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(
                 new DataStoreImplementationConfiguration { Name = Store, ConnectionId = _connectionId }));
     }

@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
+using Fdw.Data.RowSources.Abstractions;
 using Fdw.Documents.Abstractions;
 using Fdw.Documents.Abstractions.Capabilities;
 using Fdw.Documents.Abstractions.Commands;
@@ -16,6 +17,7 @@ using Fdw.Services.Connections;
 using Fdw.Services.Connections.Abstractions;
 using FdwReferenceConnections.FileSystem.Abstractions;
 using FdwReferenceConnections.FileSystem.Abstractions.Logging;
+using FdwReferenceConnections.FileSystem.Handlers;
 using Fdw.Services.Connections.Logging;
 using Fdw.Services.Connections.RowQuery;
 using Microsoft.Extensions.Logging;
@@ -34,15 +36,19 @@ namespace FdwReferenceConnections.FileSystem;
 /// </remarks>
 public sealed class FileSystemConnection
     : ConnectionBase<IFileSystemCommand, FileSystemConnectionConfiguration, FileSystemConnection>,
-      IFileSystemConnection, ISupportsHealthProbe, ITransactionalDataConnection, IDocumentConnection
+      IFileSystemConnection, ISupportsHealthProbe, ITransactionalDataConnection, IDocumentConnection, IRecordSourceConnection, IStoreOrderedConnection
 {
     private readonly FileSystemClient _client;
+    private readonly Fdw.Data.Abstractions.IInMemoryJoinPolicy? _joinPolicy;
     private readonly FileSystemCommandTranslator _translator;
     private readonly FileSystemTranslatorNotFound _translatorNotFound;
     private readonly FileSystemRecordConnector _recordConnector;
     private readonly FileSystemConfigurationWriter _configurationWriter;
     private readonly FileSystemFinder _finder;
     private readonly FileSystemDocumentStore _documents;
+
+    // The document operations over the root folder, for the document handlers.
+    internal FileSystemDocumentStore Documents => _documents;
 
     /// <inheritdoc />
     public string Root { get; }
@@ -55,11 +61,14 @@ public sealed class FileSystemConnection
     /// </summary>
     /// <param name="configuration">The validated FileSystem connection configuration.</param>
     /// <param name="logger">Logger instance; falls back to NullLogger if null.</param>
+    /// <param name="joinPolicy">How this server's joins in memory match text (FDW-8053); none while the host starts, and a join whose key texts differ only in case is then refused.</param>
     public FileSystemConnection(
         FileSystemConnectionConfiguration configuration,
-        ILogger<FileSystemConnection>? logger)
+        ILogger<FileSystemConnection>? logger,
+        Fdw.Data.Abstractions.IInMemoryJoinPolicy? joinPolicy)
         : base(logger, configuration)
     {
+        _joinPolicy = joinPolicy;
         // Why: Root is canonicalized once at construction. All relative paths from the client
         // are validated against this canonicalized root before any I/O occurs.
         Root = Path.GetFullPath(configuration.Root);
@@ -101,7 +110,7 @@ public sealed class FileSystemConnection
 
     /// <inheritdoc />
     public Task<IGenericResult<T>> Execute<T>(IDocumentCommand<T> command, CancellationToken cancellationToken = default)
-        => _documents.Execute(command, cancellationToken);
+        => FileSystemDocumentStore.Execute(command, this, Logger, cancellationToken);
 
     // Set while a command runs through a unit of work (the unit's Execute sets it), so a command that assembles its own result
     // there runs its steps in that unit and does not try to open another, which the client refuses while one is open.
@@ -164,25 +173,24 @@ public sealed class FileSystemConnection
         IStorageContainer container,
         CancellationToken cancellationToken)
     {
-        // Why: the native command is always a read/write FileSystemRecordCommand built by the translator;
-        // dispatch by the command type (no direction flag), and fail loud on any other IFileSystemCommand
-        // (a wiring defect — NO FALLBACKS).
-        return command switch
-        {
-            FileSystemWriteCommand write => await ExecuteInsert<T>(write, cancellationToken).ConfigureAwait(false),
-            FileSystemReadCommand read => await ExecuteRead<T>(read, cancellationToken).ConfigureAwait(false),
-            FileSystemFindCommand find => await ExecuteFind<T>(find, cancellationToken).ConfigureAwait(false),
-            FileSystemUpdateCommand update =>
-                WrapCount<T>(await _configurationWriter.Update(update, cancellationToken).ConfigureAwait(false)),
-            FileSystemDeleteCommand delete =>
-                WrapCount<T>(await _configurationWriter.DeleteRows(delete, cancellationToken).ConfigureAwait(false)),
-            _ => GenericResult<T>.Failure(
-                FileSystemConnectionLog.FactoryValidationFailed(
-                    Logger,
-                    Name,
-                    $"unsupported native command '{command.GetType().Name}'"))
-        };
+        // Why: the native command is always a FileSystemRecordCommand built by the translator; dispatch by its command type
+        // name through the handler collection, and fail loud on any other IFileSystemCommand (a wiring defect — NO FALLBACKS).
+        var handler = FileSystemNativeCommandHandlers.ByName(command.CommandType);
+        if (ReferenceEquals(handler, FileSystemNativeCommandHandlers.NotFound))
+            return RefuseNative<T>($"unsupported native command '{command.CommandType}'");
+
+        return await handler.Invoke<T>(command, this, cancellationToken).ConfigureAwait(false);
     }
+
+    // The refusal of a native command no handler carries out.
+    internal IGenericResult<T> RefuseNative<T>(string reason) =>
+        GenericResult<T>.Failure(FileSystemConnectionLog.FactoryValidationFailed(Logger, Name, reason));
+
+    internal async Task<IGenericResult<T>> ExecuteUpdate<T>(FileSystemUpdateCommand command, CancellationToken cancellationToken) =>
+        WrapCount<T>(await _configurationWriter.Update(command, cancellationToken).ConfigureAwait(false));
+
+    internal async Task<IGenericResult<T>> ExecuteDeleteRows<T>(FileSystemDeleteCommand command, CancellationToken cancellationToken) =>
+        WrapCount<T>(await _configurationWriter.DeleteRows(command, cancellationToken).ConfigureAwait(false));
 
     // Why: the config write verbs return an affected-row count (int). Materialize it into T when T can hold
     // it (int/long/bool/object); for any other T — e.g. the provider's Execute<TConfig> header save, which
@@ -219,7 +227,7 @@ public sealed class FileSystemConnection
         return result.IsSuccess ? GenericResult.Success() : result;
     }
 
-    private async Task<IGenericResult<T>> ExecuteRead<T>(
+    internal async Task<IGenericResult<T>> ExecuteRead<T>(
         FileSystemReadCommand command,
         CancellationToken cancellationToken)
     {
@@ -319,6 +327,16 @@ public sealed class FileSystemConnection
                 .ToList()));
     }
 
+    // Why a read cannot be a stream of the file, or null when it can: ordering, paging, a filter or a join is applied over the decoded rows,
+    // and a read that treats a missing file as empty is a write's read.
+    private static string? WholeReadReason(FileSystemReadCommand read)
+    {
+        if (read.Ordering is not null || read.Paging is not null || read.Filter is not null || read.Joins.Count > 0)
+            return "the read states an ordering, paging, a filter or a join, which are applied over the whole file's rows";
+
+        return read.MissingFileHoldsNoRows ? "the read treats a missing file as holding no rows" : null;
+    }
+
     private async Task<IGenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>> EvaluateRows(
         FileSystemReadCommand command,
         CancellationToken cancellationToken)
@@ -357,6 +375,7 @@ public sealed class FileSystemConnection
             filter,
             command.Joins,
             (joinedContainerName, ct) => LoadJoinedRows(command.Container, joinedContainerName, ct),
+            _joinPolicy,
             Logger,
             ordering,
             paging,
@@ -374,7 +393,15 @@ public sealed class FileSystemConnection
         IDataContainer primaryContainer, string joinedContainerName, CancellationToken cancellationToken)
     {
         var joinedContainerResult = primaryContainer.Parent.Container(joinedContainerName);
-        if (!joinedContainerResult.IsSuccess || joinedContainerResult.Value is null)
+        // Why Caused: a failed container read carries its own code and messages, which pass up under this message (FDW-8538).
+        if (!joinedContainerResult.IsSuccess)
+        {
+            return GenericResult.Caused(
+                    joinedContainerResult, RecordQueryLog.JoinedContainerNotFound(Logger, joinedContainerName, primaryContainer.Parent.Name))
+                .ToNewResult<JoinedRowsResult>();
+        }
+
+        if (joinedContainerResult.Value is null)
         {
             return GenericResult<JoinedRowsResult>.Failure(
                 RecordQueryLog.JoinedContainerNotFound(Logger, joinedContainerName, primaryContainer.Parent.Name));
@@ -392,7 +419,7 @@ public sealed class FileSystemConnection
         return GenericResult<JoinedRowsResult>.Success(new JoinedRowsResult(joinedContainer, readResult.Value!));
     }
 
-    private async Task<IGenericResult<T>> ExecuteFind<T>(
+    internal async Task<IGenericResult<T>> ExecuteFind<T>(
         FileSystemFindCommand command,
         CancellationToken cancellationToken)
     {
@@ -414,7 +441,7 @@ public sealed class FileSystemConnection
         return answer;
     }
 
-    private async Task<IGenericResult<T>> ExecuteInsert<T>(
+    internal async Task<IGenericResult<T>> ExecuteInsert<T>(
         FileSystemWriteCommand command,
         CancellationToken cancellationToken)
     {
@@ -498,5 +525,61 @@ public sealed class FileSystemConnection
 
         FileSystemConnectionLog.ProbeSucceeded(Logger, Name, Root);
         return Task.FromResult<IGenericResult>(GenericResult.Success());
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A file is read in the order of its rows, which stays the same from one read to the next while the file is unchanged (FDW-4911). A
+    /// stable read takes this connection's record source (<see cref="OpenRecordSource"/>), which streams the file; this order is what a
+    /// paged read would follow if the record source were not taken, and each page of that reads the whole file again.
+    /// </remarks>
+    public string StoreOrder => "the order of the rows in the file";
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A file whose format parses incrementally is opened as a stream and its rows are handed out as they are parsed, holding about one
+    /// record, whatever the file's size (FDW-4967). The first record's fields are the schema: the fields the file carries, declared or
+    /// not, so one file's fields can be compared with another's (FDW-3089). A read the stream cannot serve (a format parsed as a whole
+    /// document, such as JSON, or a read that states an ordering, paging, filter or join) is read whole through the same path a read takes,
+    /// and a warning says why; never silently.
+    /// </remarks>
+    public async Task<IGenericResult<IRecordSource<DataRecord>>> OpenRecordSource(
+        IDataCommand command, IDataContainer container, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(container);
+
+        var translator = GetTranslator(command.CommandType);
+        var translated = await TranslatorOperations.Translate(translator, command, container, Logger, () => translator.Translate(command, container, Logger, cancellationToken)).ConfigureAwait(false);
+        if (translated.IsFailure)
+            return translated.ToNewResult<IRecordSource<DataRecord>>();
+
+        if (translated.Value is not FileSystemReadCommand read)
+            return GenericResult<IRecordSource<DataRecord>>.Failure(
+                FileSystemConnectionLog.RecordSourceNeedsRead(Logger, Name, command.GetType().Name));
+
+        // Why a stream first: a file of any size is read as it is parsed, holding about one record (FDW-4967). A read that needs the whole
+        // file says why before it reads it whole, never silently.
+        var whole = WholeReadReason(read);
+        if (whole is null)
+        {
+            var incremental = _recordConnector.ParsesIncrementally(read.Container);
+            if (incremental.IsFailure)
+                return incremental.ToNewResult<IRecordSource<DataRecord>>();
+
+            if (incremental.Value)
+                return await _recordConnector.OpenStreamed(read.Container, read.RelativePath, cancellationToken).ConfigureAwait(false);
+
+            whole = $"its format '{read.Container.Format.Name}' is parsed as a whole document, not as it is read";
+        }
+
+        FileSystemConnectionLog.ReadingFileWhole(Logger, Name, container.Name, whole);
+        var rows = await EvaluateRows(read, cancellationToken).ConfigureAwait(false);
+        if (rows.IsFailure || rows.Value is not { } matched)
+            return rows.ToNewResult<IRecordSource<DataRecord>>();
+
+        var schema = RowListRecordSource.SchemaOfRows(matched);
+        FileSystemConnectionLog.RecordSourceOpened(Logger, Name, container.Name, matched.Count, schema.FieldCount);
+        return GenericResult<IRecordSource<DataRecord>>.Success(new RowListRecordSource(schema, matched));
     }
 }

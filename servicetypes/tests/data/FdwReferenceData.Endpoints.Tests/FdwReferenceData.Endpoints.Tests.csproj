@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\..\src\data\FdwReferenceData.Endpoints\FdwReferenceData.Endpoints.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Fdw.Data.DataNodes" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
   </ItemGroup>
   <PropertyGroup>

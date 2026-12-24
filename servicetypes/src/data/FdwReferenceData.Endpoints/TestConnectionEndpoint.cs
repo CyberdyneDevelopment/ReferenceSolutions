@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Connections;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Connections.Endpoints;
@@ -10,7 +11,8 @@ namespace FdwReferenceConnections.Endpoints;
 /// <summary>
 /// Concrete endpoint to test connectivity to a configured connection.
 /// Uses the base implementation which tests via IGenericConnection.TestConnection()
-/// and records results to ops.ConnectionHealthCheck.
+/// and queues the result for conn.ConnectionHealthCheck on the host's buffered <see cref="IConnectionHealthRecords"/> writer (FDW-9639),
+/// under the caller's tenant read through <see cref="IAuthenticationContextAccessor"/>.
 /// </summary>
 [ExcludeFromCodeCoverage]
 public class TestConnectionEndpoint : TestConnectionEndpointBase
@@ -19,9 +21,10 @@ public class TestConnectionEndpoint : TestConnectionEndpointBase
     public TestConnectionEndpoint(
         IConnectionProvider connectionProvider,
         IConnectionConfigurationProvider provider,
-        IConnectionHealthService healthService,
+        IConnectionHealthRecords healthRecords,
+        IAuthenticationContextAccessor accessor,
         ILogger<TestConnectionEndpoint> logger)
-        : base(connectionProvider, provider, healthService, logger)
+        : base(connectionProvider, provider, healthRecords, accessor, logger)
     {
     }
 

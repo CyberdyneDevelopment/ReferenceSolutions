@@ -10,14 +10,16 @@ using Fdw.Data.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Connections;
 using Fdw.Services.Connections.Abstractions;
-using System.IO;
-using System.Linq;
-using Fdw.Data.RowSources.Abstractions;
 using Fdw.Services.Connections.Http.Abstractions;
 using Fdw.Services.Connections.Http.Abstractions.OptionTypes.HttpProtocolOptions;
 using Fdw.Services.Connections.Http.Abstractions.Results;
+using Fdw.Services.Connections.Http.Logging;
+using Fdw.Services.Connections.Http.Paging;
+using Fdw.Data.RowSources.Abstractions;
+using System.Linq;
 
 using Fdw.Services.Connections.Http;
+using Fdw.Services.Outbound;
 
 
 namespace FdwReferenceConnections.Http;
@@ -119,26 +121,36 @@ public sealed partial class HttpConnection
             // Why 401/403 count as failure rather than "reachable but unauthorised": a connection
             // carries its own authentication configuration, so being rejected means the connection
             // AS CONFIGURED does not work, which is the question the operator is asking.
-            return response.IsSuccessStatusCode
-                ? GenericResult.Success()
-                : GenericResult.Failure(
-                    HttpResultCodes.ByName("HttpErrorResponse"),
-                    ResultDetails.Create(
-                        "StatusCode", (int)response.StatusCode,
-                        "ReasonPhrase", response.ReasonPhrase ?? string.Empty,
-                        "ErrorContent", string.Empty));
+            if (response.IsSuccessStatusCode)
+            {
+                return GenericResult.Success();
+            }
+
+            return GenericResult.Failure(
+                HttpResultCodes.ByName("HttpErrorResponse"),
+                Logger,
+                ResultDetails.Create(
+                    "StatusCode", (int)response.StatusCode,
+                    "ReasonPhrase", response.ReasonPhrase ?? string.Empty,
+                    "ErrorContent", string.Empty));
+        }
+        catch (HttpRequestException ex) when (OutboundAddressRefusedException.RefusalIn(ex) is { } refusal)
+        {
+            LogRequestException(Logger, ex);
+            return Refused(refusal, ex);
         }
         catch (HttpRequestException ex)
         {
             LogRequestException(Logger, ex);
             return GenericResult.Failure(
                 HttpResultCodes.ByName("RequestFailed"),
+                Logger,
                 ResultDetails.Create().With("ErrorMessage", ex.Message));
         }
         catch (TaskCanceledException ex) when (ex.CancellationToken != cancellationToken)
         {
             LogRequestTimeout(Logger, ex);
-            return GenericResult.Failure(HttpResultCodes.ByName("RequestTimeout"));
+            return GenericResult.Failure(HttpResultCodes.ByName("RequestTimeout"), Logger);
         }
     }
 
@@ -161,9 +173,9 @@ public sealed partial class HttpConnection
             // that always passes makes the whole monitor decorative.
             if (!response.IsSuccessStatusCode)
             {
-                LogProbeFailedStatus(Logger, (int)response.StatusCode);
                 return GenericResult.Failure(
                     HttpResultCodes.ByName("HttpErrorResponse"),
+                    Logger,
                     ResultDetails.Create(
                         "StatusCode", (int)response.StatusCode,
                         "ReasonPhrase", response.ReasonPhrase ?? string.Empty,
@@ -173,17 +185,23 @@ public sealed partial class HttpConnection
             LogProbeSucceeded(Logger, (int)response.StatusCode);
             return GenericResult.Success();
         }
+        catch (HttpRequestException ex) when (OutboundAddressRefusedException.RefusalIn(ex) is { } refusal)
+        {
+            LogRequestException(Logger, ex);
+            return Refused(refusal, ex);
+        }
         catch (HttpRequestException ex)
         {
             LogRequestException(Logger, ex);
             return GenericResult.Failure(
                 HttpResultCodes.ByName("RequestFailed"),
+                Logger,
                 ResultDetails.Create().With("ErrorMessage", ex.Message));
         }
         catch (TaskCanceledException ex) when (ex.CancellationToken != cancellationToken)
         {
             LogRequestTimeout(Logger, ex);
-            return GenericResult.Failure(HttpResultCodes.ByName("RequestTimeout"));
+            return GenericResult.Failure(HttpResultCodes.ByName("RequestTimeout"), Logger);
         }
         // Why the probe answers every other failure instead of throwing: the health monitor probes
         // connection after connection, and a probe that threw ended the whole pass -- every
@@ -191,14 +209,14 @@ public sealed partial class HttpConnection
         // one live way to get here. Same shape as the catch-all in the request path above.
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            LogRequestCancelled(Logger);
-            return GenericResult.Failure(HttpResultCodes.ByName("RequestCancelled"));
+            return GenericResult.Failure(HttpResultCodes.ByName("RequestCancelled"), Logger);
         }
         catch (Exception ex)
         {
             LogUnexpectedException(Logger, ex);
             return GenericResult.Failure(
                 HttpResultCodes.ByName("UnexpectedError"),
+                Logger,
                 ResultDetails.Create().With("ErrorMessage", ex.Message));
         }
     }
@@ -242,6 +260,7 @@ public sealed partial class HttpConnection
         {
             return GenericResult<T>.Failure(
                 HttpResultCodes.ByName("CommandTranslationFailed"),
+                Logger,
                 ResultDetails.Create().With("ErrorMessage", $"Protocol '{_protocol.Name}' sends {_protocol.InsertRowsPerRequest} insert rows in a request; it must send at least 1."));
         }
 
@@ -319,19 +338,24 @@ public sealed partial class HttpConnection
         }
         catch (TaskCanceledException ex) when (ex.CancellationToken == cancellationToken)
         {
-            LogRequestCancelled(Logger);
-            return GenericResult<T>.Failure(HttpResultCodes.ByName("RequestCancelled"));
+            return GenericResult<T>.Failure(HttpResultCodes.ByName("RequestCancelled"), Logger);
         }
         catch (TaskCanceledException ex)
         {
             LogRequestTimeout(Logger, ex);
-            return GenericResult<T>.Failure(HttpResultCodes.ByName("RequestTimeout"));
+            return GenericResult<T>.Failure(HttpResultCodes.ByName("RequestTimeout"), Logger);
+        }
+        catch (HttpRequestException ex) when (OutboundAddressRefusedException.RefusalIn(ex) is { } refusal)
+        {
+            LogRequestException(Logger, ex);
+            return Refused(refusal, ex).ToNewResult<T>();
         }
         catch (HttpRequestException ex)
         {
             LogRequestException(Logger, ex);
             return GenericResult<T>.Failure(
                 HttpResultCodes.ByName("RequestFailed"),
+                Logger,
                 ResultDetails.Create().With("ErrorMessage", ex.Message));
         }
         catch (Exception ex)
@@ -339,6 +363,7 @@ public sealed partial class HttpConnection
             LogUnexpectedException(Logger, ex);
             return GenericResult<T>.Failure(
                 HttpResultCodes.ByName("UnexpectedError"),
+                Logger,
                 ResultDetails.Create().With("ErrorMessage", ex.Message));
         }
     }
@@ -378,6 +403,7 @@ public sealed partial class HttpConnection
             LogDeserializationFailed(Logger, ex, typeof(T).Name, processResult.Value.GetType().Name);
             return GenericResult<T>.Failure(
                 HttpResultCodes.ByName("TypeMismatch"),
+                Logger,
                 ResultDetails.Create()
                     .With("ActualType", processResult.Value.GetType().Name)
                     .With("ExpectedType", typeof(T).Name));
@@ -402,6 +428,16 @@ public sealed partial class HttpConnection
             : result;
     }
 
+    /// <summary>Answers a request the allowed-address handler refused: the refusal's own code, details and status, over the request failure the exception raised.</summary>
+    /// <param name="refusal">The refusal the exception carried.</param>
+    /// <param name="ex">The exception the HTTP stack raised.</param>
+    /// <returns>The refusal chained over the failure; a refusal that states no code or details is returned as it is, for it is already a failure.</returns>
+    private IGenericResult Refused(IGenericResult refusal, HttpRequestException ex)
+    {
+        var cause = GenericResult.Failure(HttpResultCodes.ByName("RequestFailed"), Logger, ResultDetails.Create().With("ErrorMessage", ex.Message));
+        return refusal is { Code: { } code, Details: { } details } ? GenericResult.Chain(code, cause, Logger, details) : refusal;
+    }
+
     // Source-generated logging
     [LoggerMessage(EventId = 1, Level = LogLevel.Information,
         Message = "HTTP connection initialized: {BaseUrl} (Protocol: {Protocol})")]
@@ -423,10 +459,6 @@ public sealed partial class HttpConnection
         Message = "Protocol returned {ActualType} but expected {ExpectedType}")]
     private static partial void LogDeserializationFailed(ILogger logger, Exception exception, string expectedType, string actualType);
 
-    [LoggerMessage(EventId = 6, Level = LogLevel.Warning,
-        Message = "Request was cancelled")]
-    private static partial void LogRequestCancelled(ILogger logger);
-
     [LoggerMessage(EventId = 7, Level = LogLevel.Error,
         Message = "Request timed out")]
     private static partial void LogRequestTimeout(ILogger logger, Exception exception);
@@ -447,131 +479,66 @@ public sealed partial class HttpConnection
         Message = "HTTP health probe succeeded with status {StatusCode}")]
     private static partial void LogProbeSucceeded(ILogger logger, int statusCode);
 
-    // Why Warning and not Information: the probe reaching a server that answers 4xx or 5xx is a
-    // failed health check, and it used to be logged with the success message and that same status
-    // number in it.
-    [LoggerMessage(EventId = 12, Level = LogLevel.Warning,
-        Message = "HTTP health probe failed with status {StatusCode}")]
-    private static partial void LogProbeFailedStatus(ILogger logger, int statusCode);
-
     /// <inheritdoc />
     /// <remarks>
-    /// The streaming read of an HTTP source. The response body is handed to the protocol's row
-    /// reader for the container's format, so a streamed read and a materialized read of the same
-    /// container cannot disagree about what a row is -- they resolve the format and the
-    /// RecordSelector/flatten metadata through the same path.
     /// <para>
-    /// The returned source owns the response and its stream: the caller iterates lazily, so neither
-    /// can be released when this method returns, and disposing the source releases both.
+    /// Reads the complete set as one stream (FDW-4938): the paging style of the container, else of the connection (<see cref="HttpConnectionConfigurationBase.PagingStyle"/>),
+    /// says how its remote pages, and the stream follows it page by page until the remote says it is done, each page's rows streamed as they
+    /// arrive through the protocol's row reader for the container's format. A connection that states no style, names one no option answers
+    /// to, or leaves out a property its style needs is refused before any request is sent; no style is guessed, and the remote's first page
+    /// is never returned as the whole set.
+    /// </para>
+    /// <para>
+    /// A query's own window (<see cref="IQueryCommand.Paging"/>) is honoured by the stream: it starts at the query's Skip, as the style can ask
+    /// the remote for it, and stops after its Take. The query is translated as one page of a read the reader pages
+    /// (<see cref="HttpProtocolContext.PagedByReader"/>), so the protocol writes no window of its own. A style that pages writes its position
+    /// into the request's address, so a protocol that carries its query in the request body is refused for it, as is a window on such a query.
     /// </para>
     /// </remarks>
     public async Task<IGenericResult<IRecordSource<DataRecord>>> OpenRecordSource(
         IDataCommand command, IDataContainer container, CancellationToken cancellationToken = default)
     {
-        var translationResult = await GetTranslator(command.CommandType)
-            .Translate(command, container, cancellationToken).ConfigureAwait(false);
-        if (!translationResult.IsSuccess || translationResult.Value is null)
-            return translationResult.ToNewResult<IRecordSource<DataRecord>>();
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(container);
 
-        var request = translationResult.Value;
-        HttpResponseMessage? response = null;
-        Stream? stream = null;
-        try
+        // The container's own paging laid over the connection's (FDW-5562), in the one place that is done.
+        var resolved = HttpPaging.ResolveFor(Configuration, container, Logger);
+        if (resolved.IsFailure || resolved.Value is null)
+            return resolved.ToNewResult<IRecordSource<DataRecord>>();
+
+        var paging = resolved.Value.Style;
+        var windowed = command is IQueryCommand { Paging: not null };
+        var plan = paging.Plan(
+            resolved.Value.Settings,
+            command is IQueryCommand { Paging: { } window } ? new HttpReadWindow(window.Skip, window.Take) : HttpReadWindow.All);
+        if (plan.IsFailure)
+            return plan.ToNewResult<IRecordSource<DataRecord>>();
+
+        var translator = GetTranslator(command.CommandType);
+        var translated = await TranslatorOperations.Translate(translator, command, container, Logger, () => _translatorAdapter.Maps(command.CommandType)
+            ? _protocol.Translate(command, container, _context with { PagedByReader = true }, cancellationToken)
+            : translator.Translate(command, container, Logger, cancellationToken)).ConfigureAwait(false);
+        if (!translated.IsSuccess || translated.Value is null)
+            return translated.ToNewResult<IRecordSource<DataRecord>>();
+
+        var request = translated.Value;
+        if (request.RequestUri is null)
         {
-            var method = request.Method.ToString();
-            var url = request.RequestUri?.ToString() ?? "";
-            LogExecutingRequest(Logger, method, url);
-
-            // ResponseHeadersRead: the point of this path is not to buffer the body.
-            response = await _httpClient
-                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                var status = (int)response.StatusCode;
-                LogRequestFailed(Logger, status, response.ReasonPhrase ?? "Unknown", "record source");
-                return GenericResult<IRecordSource<DataRecord>>.Failure(
-                    HttpResultCodes.ByName("RequestFailed"),
-                    ResultDetails.Create().With("StatusCode", status));
-            }
-
-            stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-
-            var source = _protocol.TryOpenRecordSource(
-                container, stream, container.Schema.Fields.OfType<IDataField>().ToList(), Logger);
-
-            // A container that leaves out one of its format's choices is refused, naming it (FDW-3823).
-            if (source.IsFailure)
-                return source.ToNewResult<IRecordSource<DataRecord>>();
-
-            if (source.Value is null)
-            {
-                return GenericResult<IRecordSource<DataRecord>>.Failure(
-                    HttpResultCodes.ByName("ResponseRowExtractionFailed"),
-                    ResultDetails.Create().With("ErrorMessage",
-                        $"No row source reader available for format '{container.Format?.Name}'."));
-            }
-
-            var scoped = new ResponseScopedRecordSource(source.Value, response, stream);
-            response = null;   // ownership transferred; do not dispose here
-            stream = null;
-            return GenericResult<IRecordSource<DataRecord>>.Success(scoped);
-        }
-        catch (HttpRequestException ex)
-        {
+            request.Dispose();
             return GenericResult<IRecordSource<DataRecord>>.Failure(
-                HttpResultCodes.ByName("RequestFailed"),
-                ResultDetails.Create().With("ErrorMessage", ex.Message));
+                HttpResultCodes.ByName("CommandTranslationFailed"),
+                Logger,
+                ResultDetails.Create().With("ErrorMessage", $"Protocol '{_protocol.Name}' translated the query into a request with no address."));
         }
-        finally
+
+        if (request.Content is not null && (paging.Pages || windowed))
         {
-            stream?.Dispose();
-            response?.Dispose();
-        }
-    }
-
-    // The mirror of MsSql's ConnectionScopedRecordSource: a streaming read keeps the response and
-    // its content stream open for the cursor's lifetime, so disposal cannot happen at method exit.
-    // Disposing this releases the source, the stream and the response. Idempotent.
-    private sealed class ResponseScopedRecordSource : IRecordSource<DataRecord>
-    {
-        private readonly IRecordSource<DataRecord> _inner;
-        private readonly HttpResponseMessage _response;
-        private readonly Stream _stream;
-        private bool _disposed;
-
-        public ResponseScopedRecordSource(
-            IRecordSource<DataRecord> inner, HttpResponseMessage response, Stream stream)
-        {
-            _inner = inner;
-            _response = response;
-            _stream = stream;
+            request.Dispose();
+            return GenericResult<IRecordSource<DataRecord>>.Failure(
+                HttpPagingLog.PagingStyleNotForProtocol(Logger, Configuration.Name, paging.Name, _protocol.Name));
         }
 
-        public RecordSchema Schema => _inner.Schema;
-
-        public IEnumerable<IGenericResult<DataRecord>> Read() => _inner.Read();
-
-        public IAsyncEnumerable<IGenericResult<DataRecord>> Read(CancellationToken cancellationToken = default)
-            => _inner.Read(cancellationToken);
-
-        public void Dispose()
-        {
-            if (_disposed) return;
-            _disposed = true;
-            _inner.Dispose();
-            _stream.Dispose();
-            _response.Dispose();
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            if (_disposed) return;
-            _disposed = true;
-            await _inner.DisposeAsync().ConfigureAwait(false);
-            await _stream.DisposeAsync().ConfigureAwait(false);
-            _response.Dispose();
-        }
+        return GenericResult<IRecordSource<DataRecord>>.Success(new HttpPagedRecordSource(
+            _httpClient, request, _protocol, container, container.Schema.Fields.OfType<IDataField>().ToList(), plan.Value!, Logger));
     }
 }

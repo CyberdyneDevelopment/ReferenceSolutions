@@ -4,7 +4,6 @@ using Fdw.Messages;
 using Fdw.Results;
 using Fdw.Services.Multitenancy.Abstractions;
 using FdwReferenceMultitenancy.Middleware;
-using FdwReferenceMultitenancy.Sql.Models;
 using Microsoft.AspNetCore.Http;
 
 namespace FdwReferenceMultitenancy.Sql.Tests.Middleware;
@@ -48,8 +47,8 @@ public sealed class TenantResolutionMiddlewareTests
         // Assert
         nextCalled.Called.ShouldBeTrue();
         tenantContextMock.Verify(t => t.SetTenant(It.IsAny<ITenant>()), Times.Never);
-        tenantProviderMock.Verify(p => p.GetTenant(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
-        tenantProviderMock.Verify(p => p.GetTenantBySlug(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        tenantProviderMock.Verify(p => p.Get(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        tenantProviderMock.Verify(p => p.Get(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -65,7 +64,7 @@ public sealed class TenantResolutionMiddlewareTests
         var tenantContextMock = new Mock<IMutableTenantContext>();
         var tenantProviderMock = new Mock<ITenantProvider>();
         tenantProviderMock
-            .Setup(p => p.GetTenant(tenantId, It.IsAny<CancellationToken>()))
+            .Setup(p => p.Get(tenantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<ITenant>.Success(tenant));
 
         // Act
@@ -89,7 +88,7 @@ public sealed class TenantResolutionMiddlewareTests
         var tenantContextMock = new Mock<IMutableTenantContext>();
         var tenantProviderMock = new Mock<ITenantProvider>();
         tenantProviderMock
-            .Setup(p => p.GetTenant(tenantId, It.IsAny<CancellationToken>()))
+            .Setup(p => p.Get(tenantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<ITenant>.Success(null!));
 
         // Act
@@ -113,7 +112,7 @@ public sealed class TenantResolutionMiddlewareTests
         var tenantContextMock = new Mock<IMutableTenantContext>();
         var tenantProviderMock = new Mock<ITenantProvider>();
         tenantProviderMock
-            .Setup(p => p.GetTenant(tenantId, It.IsAny<CancellationToken>()))
+            .Setup(p => p.Get(tenantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<ITenant>.Failure(new GenericMessage("Tenant not found")));
 
         // Act
@@ -149,8 +148,7 @@ public sealed class TenantResolutionMiddlewareTests
         nextCalled.Called.ShouldBeTrue();
     }
 
-    private static SqlTenant CreateTenant(Guid id, string slug) =>
-        new(id, $"Tenant {slug}", slug, new TenantTheme { PrimaryColor = "1 1% 1%", SecondaryColor = "2 2% 2%", DarkModeDefault = false }, isSelectable: true, options: new TenantOptions(), availableRoles: []);
+    private static ITenant CreateTenant(Guid id, string slug) => Mock.Of<ITenant>(tenant => tenant.Id == id && tenant.Slug == slug);
 
     private static TenantResolutionMiddleware CreateMiddleware(RequestDelegate next) =>
         new(next, null);

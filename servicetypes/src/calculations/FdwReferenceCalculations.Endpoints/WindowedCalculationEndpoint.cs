@@ -64,7 +64,7 @@ public class WindowedCalculationEndpoint : WindowedCalculationEndpointBase
         }
 
         // The request states what runs and the most rows a data set input may hold; the calculation supplies the inputs it reads.
-        var parameters = ContextParameters(spec);
+        var parameters = await ContextParameters(spec, cancellationToken).ConfigureAwait(false);
         if (!parameters.IsSuccess || parameters.Value is not { } contextParameters)
         {
             return parameters.ToNewResult<WindowedCalculationResponse>();

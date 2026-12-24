@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Net.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Fdw.Collections;
 using Fdw.Results;
 using Fdw.ServiceTypes;
@@ -36,6 +39,19 @@ namespace FdwReferenceSecretManagers.HashiCorpVault.Registration;
 public sealed class HashiCorpVaultSecretManagerType
     : SecretManagerTypeBase<ISecretManager, IHashiCorpVaultSecretManagerFactory, HashiCorpVaultConfiguration>
 {
+    /// <inheritdoc/>
+    /// <remarks>Its factory takes the container's secret-manager provider (lazily) to read its own authentication from another manager, and that provider reads its managers from the configuration store.</remarks>
+    public override bool BuildableFromDeclarationAlone => false;
+
+    /// <summary>
+    /// Gets the tuning defaults this type carries: RequestTimeoutSeconds 30 (FDW-8562). A row that states its own value keeps it, and a host
+    /// changes the default when it registers its services.
+    /// </summary>
+    public override IReadOnlyDictionary<string, object> DeclaredDefaults
+        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(HashiCorpVaultConfiguration.RequestTimeoutSeconds), 30));
+
+    private IReadOnlyDictionary<string, object>? _declaredDefaults;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="HashiCorpVaultSecretManagerType"/> class.
     /// </summary>
@@ -75,12 +91,23 @@ public sealed class HashiCorpVaultSecretManagerType
 
         Registration((builder, loggerFactory) =>
         {
-            builder.Services.AddHttpClient();
+            // The request timeout is read once, here, where a host has had its chance to change it, and the factory takes the value (FDW-8562).
+            var requestTimeout = DeclaredSeconds.Resolve(
+                this, nameof(HashiCorpVaultConfiguration.RequestTimeoutSeconds), (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<HashiCorpVaultSecretManagerType>());
+            if (requestTimeout.IsFailure) return requestTimeout.ToNewResult<IHostApplicationBuilder>();
+
+            builder.Services.AddHttpClient(VaultHttpClient.Name);
             builder.Services.TryAddSingleton(sp => new Lazy<IDomainServiceProvider<ISecretManager, ISecretManagerImplementationConfiguration>>(
                 () => sp.GetRequiredService<ISecretManagerProvider>()));
 
             builder.Services.TryAdd(new ServiceDescriptor(
-                typeof(IHashiCorpVaultSecretManagerFactory), typeof(HashiCorpVaultSecretManagerFactory), ServiceLifetime.Singleton));
+                typeof(IHashiCorpVaultSecretManagerFactory),
+                sp => new HashiCorpVaultSecretManagerFactory(
+                    sp.GetService<ILoggerFactory>(),
+                    sp.GetRequiredService<IHttpClientFactory>(),
+                    sp.GetRequiredService<Lazy<IDomainServiceProvider<ISecretManager, ISecretManagerImplementationConfiguration>>>())
+                { DefaultRequestTimeoutSeconds = requestTimeout.Value },
+                ServiceLifetime.Singleton));
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(IHashiCorpVaultSecretManagerProvider), typeof(HashiCorpVaultSecretManagerProvider), ServiceLifetime.Singleton));
             builder.Services.AddSingleton<IHashiCorpVaultSecretManagerConfigurationProvider, HashiCorpVaultSecretManagerConfigurationProvider>(sp => new HashiCorpVaultSecretManagerConfigurationProvider(

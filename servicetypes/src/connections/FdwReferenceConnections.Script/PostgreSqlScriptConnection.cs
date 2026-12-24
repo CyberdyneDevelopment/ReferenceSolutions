@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
+using Fdw.Data.RowSources.Abstractions;
 using Fdw.Messages;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
@@ -37,6 +38,7 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection
             command,
             read => ReadScript(read, cancellationToken),
             run => RunScript(run, cancellationToken),
+            stream => StreamScript(stream, cancellationToken),
             _connection.ScriptLogger);
 
     private static NpgsqlCommand ScriptStatement(IScriptedDataCommand command)
@@ -66,6 +68,61 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection
         {
             return GenericResult<IReadOnlyList<IDictionary<string, object?>>>.Failure(
                 PostgreSqlConnectionLog.SqlExecutionFailed(logger, ex, command.Text));
+        }
+    }
+
+    // Streams the rows (FDW-4903) on a clone of the connection: CloneWith keeps its password, SSL settings and command timeout,
+    // all of which are in its connection string. Why a clone and not the shared connection a read uses: the reader stays open
+    // while the rows are read, and an open reader would hold the shared connection from every other command until it ended. The
+    // clone, the statement and the reader belong to the record source, which releases them when the read ends.
+    private async Task<IGenericResult<IRecordSource<DataRecord>>> StreamScript(IScriptStreamCommand command, CancellationToken cancellationToken)
+    {
+        var logger = _connection.ScriptLogger;
+        var statement = ScriptStatement(command);
+        NpgsqlConnection? streamConnection = null;
+        NpgsqlDataReader? reader = null;
+        try
+        {
+            var inner = _connection.InnerConnection;
+            streamConnection = inner.CloneWith(inner.ConnectionString);
+            await streamConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            PostgreSqlConnectionLog.ConnectionOpened(logger, _connection.ScriptConnectionName);
+            statement.Connection = streamConnection;
+            PostgreSqlConnectionLog.ExecutingSqlCommand(logger, command.Text, statement.Parameters.Count);
+
+            reader = await statement.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            return ScriptedRows.Open(reader, [reader, statement, streamConnection], command.Take, ex => ReadFailed(ex, command.Text), logger);
+        }
+        catch (NpgsqlException ex)
+        {
+            await Release(reader, statement, streamConnection).ConfigureAwait(false);
+            return GenericResult<IRecordSource<DataRecord>>.Failure(Failed(ex, command.Text));
+        }
+        catch (Exception ex)
+        {
+            await Release(reader, statement, streamConnection).ConfigureAwait(false);
+            return GenericResult<IRecordSource<DataRecord>>.Failure(PostgreSqlConnectionLog.SqlExecutionFailed(logger, ex, command.Text));
+        }
+    }
+
+    // What a failure of the server while the rows are read is: the same messages a failed read has, timeout included.
+    private IEnumerable<IGenericMessage> ReadFailed(Exception exception, string text) =>
+        exception is NpgsqlException npgsql
+            ? Failed(npgsql, text)
+            : [PostgreSqlConnectionLog.SqlExecutionFailed(_connection.ScriptLogger, exception, text)];
+
+    // Releases what a stream that did not open holds: the reader, the statement, then the clone.
+    private static async Task Release(NpgsqlDataReader? reader, NpgsqlCommand statement, NpgsqlConnection? streamConnection)
+    {
+        if (reader is not null)
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+        }
+
+        await statement.DisposeAsync().ConfigureAwait(false);
+        if (streamConnection is not null)
+        {
+            await streamConnection.DisposeAsync().ConfigureAwait(false);
         }
     }
 

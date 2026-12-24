@@ -27,7 +27,8 @@ internal static class TestFieldTransformations
 
         var transformations = new TransformationConfigurationProvider(
             NullLogger<TransformationConfigurationProvider>.Instance, gateways.Object,
-            "PlatformConfiguration", "transform", "Transformation");
+            "PlatformConfiguration", "transform", "Transformation",
+            TransformationDescriptionDoubles.Writer(), TransformationDescriptionDoubles.Queries());
         return new FieldMappingTransformationResolver(gateways.Object, transformations);
     }
 }

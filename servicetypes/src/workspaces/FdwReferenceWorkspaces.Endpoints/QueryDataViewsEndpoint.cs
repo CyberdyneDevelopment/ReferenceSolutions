@@ -17,6 +17,7 @@ namespace FdwReferenceWorkspaces.Endpoints;
 /// visibility columns, its <c>domain</c> name, and everything that lives on the view's implementation (its
 /// encoding and chart type) -- none of it can be filtered, sorted on or asked for. <c>subjectDataSetId</c> is the
 /// view's root data set and <c>parentId</c> the view it is a view of (null for a view of the data set itself).
+/// <c>description</c> is filled, not a column (FDW-6273): it can be asked for and filtered on with contains, starts with or equal (FDW-8148), never sorted on.
 /// </remarks>
 [ExcludeFromCodeCoverage]
 public class QueryDataViewsEndpoint : QueryDataViewsEndpointBase
@@ -26,7 +27,9 @@ public class QueryDataViewsEndpoint : QueryDataViewsEndpointBase
         new("id", "Id", typeof(Guid)),
         new("name", "Name", typeof(string)),
         new("displayName", "DisplayName", typeof(string)),
-        new("description", "Description", typeof(string)),
+        // Filled, not a column: the description is kept in the descriptions table in the caller's language (FDW-6208); asked for, it is the text the
+        // list provider filled for the page; a filter on it is answered over the descriptions table in the same query (FDW-8148); a sort on it is refused (FDW-6273).
+        QueryableField.Description<DataSetVariationDomainConfiguration>("description", nameof(DataSetVariationDomainConfiguration.Description), view => view.Description),
         new("kind", "Implementation", typeof(string)),
         new("subjectDataSetId", "BaseDataSetId", typeof(Guid)),
         new("parentId", "ParentVariationId", typeof(Guid)),

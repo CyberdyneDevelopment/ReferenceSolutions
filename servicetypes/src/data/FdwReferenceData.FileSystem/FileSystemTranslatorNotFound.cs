@@ -48,6 +48,7 @@ public sealed class FileSystemTranslatorNotFound : IDataCommandTranslator<IFileS
     public Task<IGenericResult<IFileSystemCommand>> Translate(
         IDataCommand command,
         IStorageContainer container,
+        ILogger logger,
         CancellationToken cancellationToken = default)
         => Task.FromResult(
             GenericResult<IFileSystemCommand>.Failure(

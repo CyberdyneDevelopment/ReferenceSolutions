@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using FdwReference.Tests;
 
 namespace FdwReferenceData.Endpoints.Tests;
 
@@ -26,6 +27,7 @@ namespace FdwReferenceData.Endpoints.Tests;
 /// defect was a route declaration, and only the pipeline reads a declaration.
 /// </remarks>
 [Trait("Category", "Security")]
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class QueryDataSetEndpointAuthorizationTests : IAsyncLifetime
 {
     private WebApplication _app = null!;
@@ -59,7 +61,7 @@ public sealed class QueryDataSetEndpointAuthorizationTests : IAsyncLifetime
         _app = builder.Build();
         _app.UseAuthentication();
         _app.UseAuthorization();
-        _app.UseFastEndpoints();
+        FastEndpointsTestHost.Serve(_app, routePrefix: null, configurator: null);
         await _app.StartAsync(TestContext.Current.CancellationToken);
         _client = _app.GetTestClient();
     }

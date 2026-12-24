@@ -1,10 +1,12 @@
 using System;
 using System.Threading.Tasks;
+using Azure.Core.Pipeline;
 using Fdw.Abstractions;
 using Fdw.Configuration;
 using Fdw.Results;
 using Fdw.Services.SecretManagers.Abstractions;
 using FdwReferenceSecretManagers.AzureKeyVault.Configuration;
+using FdwReferenceSecretManagers.AzureKeyVault.CredentialTypes;
 using FdwReferenceSecretManagers.AzureKeyVault.Logging;
 using FdwReferenceSecretManagers.AzureKeyVault.Services;
 using Microsoft.Extensions.Logging;
@@ -50,7 +52,7 @@ public sealed class AzureKeyVaultSecretManagerFactory : ServiceFactoryBase<ISecr
     public Task<IGenericResult<ISecretManager>> CreateSecretManager(AzureKeyVaultConfiguration configuration)
         // Why the null-conditional: CreateSecretManagerInternal's own null check is what should answer
         // a null configuration -- reading .Name here first would NRE before that check ever runs.
-        => CreateSecretManagerInternal(configuration, configuration?.Name!);
+        => Task.FromResult(Build(configuration, configuration?.Name!, clientSecret: null));
 
     /// <inheritdoc/>
     public Task<IGenericResult<ISecretManager>> CreateSecretManager(IGenericConfiguration configuration)
@@ -63,7 +65,7 @@ public sealed class AzureKeyVaultSecretManagerFactory : ServiceFactoryBase<ISecr
         }
 
         if (configuration is AzureKeyVaultConfiguration typed)
-            return CreateSecretManagerInternal(typed, typed.Name);
+            return Task.FromResult(Build(typed, typed.Name, clientSecret: null));
 
         return Task.FromResult<IGenericResult<ISecretManager>>(
             GenericResult<ISecretManager>.Failure(
@@ -71,45 +73,62 @@ public sealed class AzureKeyVaultSecretManagerFactory : ServiceFactoryBase<ISecr
                     _logger, configuration.GetType().Name)));
     }
 
-    private Task<IGenericResult<ISecretManager>> CreateSecretManagerInternal(
-        AzureKeyVaultConfiguration configuration, string secretManagerName)
+    private IGenericResult<ISecretManager> Build(
+        AzureKeyVaultConfiguration? configuration, string secretManagerName, string? clientSecret)
     {
-        if (configuration == null)
-        {
-            return Task.FromResult<IGenericResult<ISecretManager>>(
-                GenericResult<ISecretManager>.Failure(
-                    AzureKeyVaultSecretManagerFactoryLogger.ConfigurationNull(_logger)));
-        }
+        if (configuration is null)
+            return GenericResult<ISecretManager>.Failure(AzureKeyVaultSecretManagerFactoryLogger.ConfigurationNull(_logger));
 
+        var effectiveName = secretManagerName.Length > 0 ? secretManagerName : configuration.Id.ToString();
         try
         {
-            var effectiveName = secretManagerName.Length > 0 ? secretManagerName : configuration.Id.ToString();
             AzureKeyVaultSecretManagerFactoryLogger.CreatingSecretManager(_logger, effectiveName);
 
             // Validate required configuration
             if (string.IsNullOrWhiteSpace(configuration.VaultUri))
-            {
-                return Task.FromResult<IGenericResult<ISecretManager>>(
-                    GenericResult<ISecretManager>.Failure(
-                        AzureKeyVaultSecretManagerFactoryLogger.VaultUriRequired(_logger, effectiveName)));
-            }
+                return GenericResult<ISecretManager>.Failure(AzureKeyVaultSecretManagerFactoryLogger.VaultUriRequired(_logger, effectiveName));
 
-            var service = new AzureKeyVaultSecretManager(_secretManagerLogger, configuration, effectiveName);
+            if (configuration.StoredSecretField() is { } field)
+                return GenericResult<ISecretManager>.Failure(AzureKeyVaultCredentialLog.StoredSecretRefused(_logger, effectiveName, field));
+
+            var method = configuration.AuthenticationMethod ?? string.Empty;
+            var credentialType = AzureCredentialTypes.ByName(method);
+            if (ReferenceEquals(credentialType, AzureCredentialTypes.NotFound))
+                return GenericResult<ISecretManager>.Failure(AzureKeyVaultCredentialLog.AuthenticationMethodNotRegistered(_logger, effectiveName, method));
+
+            var credential = credentialType.Create(configuration, new AzureCredentialContext(effectiveName, clientSecret, Transport, _logger));
+            if (!credential.IsSuccess || credential.Value is null)
+                return credential.ToNewResult<ISecretManager>();
+
+            var service = new AzureKeyVaultSecretManager(_secretManagerLogger, configuration, effectiveName, credential.Value, Transport);
 
             AzureKeyVaultSecretManagerFactoryLogger.SecretManagerCreated(
                 _logger, effectiveName, configuration.VaultUri);
 
-            return Task.FromResult(GenericResult<ISecretManager>.Success(service));
+            return GenericResult<ISecretManager>.Success(service);
         }
         catch (Exception ex)
         {
-            var effectiveName = secretManagerName.Length > 0 ? secretManagerName : configuration.Id.ToString();
-            return Task.FromResult<IGenericResult<ISecretManager>>(
-                GenericResult<ISecretManager>.Failure(
-                    AzureKeyVaultSecretManagerFactoryLogger.CreationFailed(
-                        _logger, effectiveName, ex.Message)));
+            // Why the type alone when there is a client secret: AzureCredentialTypes is open, so a host's own type is given the secret and
+            // may throw a text that holds it. That text would reach the result and the log (FDW-8561, fdw180-reviewer).
+            return GenericResult<ISecretManager>.Failure(
+                AzureKeyVaultSecretManagerFactoryLogger.CreationFailed(
+                    _logger, effectiveName, clientSecret is null ? ex.Message : ex.GetType().Name));
         }
     }
+
+    /// <inheritdoc/>
+    public bool AcceptsClientSecret => true;
+
+    /// <inheritdoc/>
+    public IGenericResult<ISecretManager> Create(AzureKeyVaultConfiguration configuration, string? clientSecret)
+        => Build(configuration, configuration?.Name!, clientSecret);
+
+    /// <summary>
+    /// Gets the HTTP transport every manager this factory builds uses for its sign-in and its vault calls, or null for the Azure SDK's own.
+    /// </summary>
+    /// <remarks>A host sets it to send the traffic through its own handler, such as a proxy.</remarks>
+    public HttpPipelineTransport? Transport { get; init; }
 
     #region IServiceFactory Implementation
 

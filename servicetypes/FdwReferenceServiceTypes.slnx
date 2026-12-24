@@ -1,11 +1,8 @@
 <Solution>
   <Configurations>
     <BuildType Name="Debug" />
-    <BuildType Name="Debug-Local" />
     <BuildType Name="Develop" />
-    <BuildType Name="Develop-Local" />
     <BuildType Name="Release" />
-    <BuildType Name="Release-Local" />
   </Configurations>
   <Folder Name="/src/" />
   <Folder Name="/src/ai/" />
@@ -14,6 +11,13 @@
   </Folder>
   <Folder Name="/src/ai/agents/">
     <Project Path="src/ai/agents/FdwReferenceAgentActions.Endpoints/FdwReferenceAgentActions.Endpoints.csproj" />
+  </Folder>
+  <Folder Name="/src/ai/languagemodels/">
+    <Project Path="src/ai/languagemodels/FdwReferenceLanguageModels.Anthropic.Registration/FdwReferenceLanguageModels.Anthropic.Registration.csproj" />
+    <Project Path="src/ai/languagemodels/FdwReferenceLanguageModels.Anthropic/FdwReferenceLanguageModels.Anthropic.csproj" />
+  </Folder>
+  <Folder Name="/src/apps/">
+    <Project Path="src/apps/FdwReferenceApps.Endpoints/FdwReferenceApps.Endpoints.csproj" />
   </Folder>
   <Folder Name="/src/calculations/">
     <Project Path="src/calculations/FdwReferenceCalculations.Endpoints/FdwReferenceCalculations.Endpoints.csproj" />
@@ -45,6 +49,9 @@
     <Project Path="src/data/FdwReferenceData.Endpoints/FdwReferenceData.Endpoints.csproj" />
     <Project Path="src/data/FdwReferenceData.FileSystem/FdwReferenceData.FileSystem.csproj" />
     <Project Path="src/data/FdwReferenceDataPaths.Templates/FdwReferenceDataPaths.Templates.csproj" />
+  </Folder>
+  <Folder Name="/src/documents/">
+    <Project Path="src/documents/FdwReferenceDocumentRecords.Endpoints/FdwReferenceDocumentRecords.Endpoints.csproj" />
   </Folder>
   <Folder Name="/src/endpoints/">
     <Project Path="src/endpoints/FdwReferenceEndpoints/FdwReferenceEndpoints.csproj" />
@@ -121,6 +128,9 @@
     <Project Path="src/observability/telemetry/FdwReferenceTelemetry.OpenTelemetry.Registration/FdwReferenceTelemetry.OpenTelemetry.Registration.csproj" />
     <Project Path="src/observability/telemetry/FdwReferenceTelemetry.OpenTelemetry/FdwReferenceTelemetry.OpenTelemetry.csproj" />
   </Folder>
+  <Folder Name="/src/observability/testing/">
+    <Project Path="src/observability/testing/FdwReferenceDataTests.Endpoints/FdwReferenceDataTests.Endpoints.csproj" />
+  </Folder>
   <Folder Name="/src/pipelines/">
     <Project Path="src/pipelines/FdwReferenceEtl.Endpoints/FdwReferenceEtl.Endpoints.csproj" />
     <Project Path="src/pipelines/FdwReferenceOperations.Endpoints/FdwReferenceOperations.Endpoints.csproj" />
@@ -163,120 +173,103 @@
     <Project Path="src/workspaces/FdwReferenceWorkspaces.Endpoints/FdwReferenceWorkspaces.Endpoints.csproj" />
   </Folder>
   <Folder Name="/tests/_cross/">
-    <Project Path="tests/_cross/RegistrationGate/RegistrationGate.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
+    <Project Path="tests/_cross/FdwReferenceAskedPermissions.Tests/FdwReferenceAskedPermissions.Tests.csproj">
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
+    </Project>
+    <Project Path="tests/_cross/FdwReferenceEndpointOptions.Tests/FdwReferenceEndpointOptions.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
+    </Project>
+    <Project Path="tests/_cross/FdwReferenceQueryDeclarations.Tests/FdwReferenceQueryDeclarations.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
+    </Project>
+    <Project Path="tests/_cross/RegistrationGate/RegistrationGate.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/ai/" />
   <Folder Name="/tests/ai/aegis/">
     <Project Path="tests/ai/aegis/FdwReferenceAegis.McpServer.Tests/FdwReferenceAegis.McpServer.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/ai/languagemodels/">
+    <Project Path="tests/ai/languagemodels/FdwReferenceLanguageModels.Anthropic.Tests/FdwReferenceLanguageModels.Anthropic.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/connections/">
+    <Project Path="tests/connections/FdwReferenceConnections.Bootstrap.Tests/FdwReferenceConnections.Bootstrap.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
+    </Project>
     <Project Path="tests/connections/FdwReferenceConnections.Data.Tests/FdwReferenceConnections.Data.Tests.csproj" />
     <Project Path="tests/connections/FdwReferenceConnections.DocumentRecords.Tests/FdwReferenceConnections.DocumentRecords.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/connections/FdwReferenceConnections.FileSystem.Abstractions.Tests/FdwReferenceConnections.FileSystem.Abstractions.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/connections/FdwReferenceConnections.FileSystem.Tests/FdwReferenceConnections.FileSystem.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/connections/FdwReferenceConnections.Http.Tests/FdwReferenceConnections.Http.Tests.csproj" />
+    <Project Path="tests/connections/FdwReferenceConnections.MsSql.TestDouble/FdwReferenceConnections.MsSql.TestDouble.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
+    </Project>
     <Project Path="tests/connections/FdwReferenceConnections.MsSql.Tests/FdwReferenceConnections.MsSql.Tests.csproj" />
     <Project Path="tests/connections/FdwReferenceConnections.PostgreSql.Tests/FdwReferenceConnections.PostgreSql.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/connections/FdwReferenceConnections.Script.Tests/FdwReferenceConnections.Script.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/connections/FdwReferenceConnections.Sqlite.Tests/FdwReferenceConnections.Sqlite.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/data/">
     <Project Path="tests/data/FdwReferenceData.Endpoints.Tests/FdwReferenceData.Endpoints.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/data/FdwReferenceDataPaths.Templates.Tests/FdwReferenceDataPaths.Templates.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/documents/">
+    <Project Path="tests/documents/FdwReferenceDocumentRecords.Endpoints.Tests/FdwReferenceDocumentRecords.Endpoints.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/hosts/">
     <Project Path="tests/hosts/FdwReferenceHost.Tests/FdwReferenceHost.Tests.csproj" />
     <Project Path="tests/hosts/FdwReferenceHosts.ForwardedHeaders.Registration.Tests/FdwReferenceHosts.ForwardedHeaders.Registration.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
+    </Project>
+    <Project Path="tests/hosts/FdwReferenceHosts.SqlServerEndpoint.Tests/FdwReferenceHosts.SqlServerEndpoint.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/identity/" />
   <Folder Name="/tests/identity/authentication/">
     <Project Path="tests/identity/authentication/FdwReferenceAuth.Endpoints.Tests/FdwReferenceAuth.Endpoints.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/identity/authentication/FdwReferenceAuthentication.AuthorizeSignInMethod.Registration.Tests/FdwReferenceAuthentication.AuthorizeSignInMethod.Registration.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/identity/authentication/FdwReferenceAuthentication.BakePermissions.Registration.Tests/FdwReferenceAuthentication.BakePermissions.Registration.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/identity/authentication/FdwReferenceAuthentication.OidcRedirect.Tests/FdwReferenceAuthentication.OidcRedirect.Tests.csproj" />
     <Project Path="tests/identity/authentication/FdwReferenceAuthentication.ResolvePrincipal.Registration.Tests/FdwReferenceAuthentication.ResolvePrincipal.Registration.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
+    </Project>
+    <Project Path="tests/identity/authentication/FdwReferenceAuthentication.SignInRefusals.Tests/FdwReferenceAuthentication.SignInRefusals.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
     </Project>
     <Project Path="tests/identity/authentication/FdwReferenceAuthentication.StepLifetimes.Tests/FdwReferenceAuthentication.StepLifetimes.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/identity/authentication/FdwReferenceAuthentication.TokenProviders.Tests/FdwReferenceAuthentication.TokenProviders.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/identity/multitenancy/">
@@ -284,61 +277,40 @@
   </Folder>
   <Folder Name="/tests/notifications/">
     <Project Path="tests/notifications/FdwReferenceMessaging.Endpoints.Tests/FdwReferenceMessaging.Endpoints.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/notifications/FdwReferenceNotifications.Console.Tests/FdwReferenceNotifications.Console.Tests.csproj" />
-    <Project Path="tests/notifications/FdwReferenceNotifications.System.Tests/FdwReferenceNotifications.System.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
+    <Project Path="tests/notifications/FdwReferenceNotifications.Email.Tests/FdwReferenceNotifications.Email.Tests.csproj">
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
+    </Project>
+    <Project Path="tests/notifications/FdwReferenceNotifications.System.Tests/FdwReferenceNotifications.System.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
     </Project>
     <Project Path="tests/notifications/FdwReferenceNotifications.Teams.Tests/FdwReferenceNotifications.Teams.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/notifications/FdwReferenceNotifications.Webhook.Tests/FdwReferenceNotifications.Webhook.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/observability/" />
   <Folder Name="/tests/observability/telemetry/">
     <Project Path="tests/observability/telemetry/FdwReferenceLogging.Serilog.Tests/FdwReferenceLogging.Serilog.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/pipelines/">
     <Project Path="tests/pipelines/FdwReferenceEtl.Endpoints.Tests/FdwReferenceEtl.Endpoints.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/pipelines/FdwReferenceOperations.Endpoints.Tests/FdwReferenceOperations.Endpoints.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/scheduling/">
     <Project Path="tests/scheduling/FdwReferenceSchedulers.Tests/FdwReferenceSchedulers.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
     <Project Path="tests/scheduling/FdwReferenceSchedules.Endpoints.Tests/FdwReferenceSchedules.Endpoints.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/secrets/" />
@@ -348,26 +320,20 @@
   <Folder Name="/tests/secrets/secretmanagers/">
     <Project Path="tests/secrets/secretmanagers/FdwReferenceSecretManagers.AzureKeyVault.Tests/FdwReferenceSecretManagers.AzureKeyVault.Tests.csproj" />
     <Project Path="tests/secrets/secretmanagers/FdwReferenceSecretManagers.EnvironmentVariable.Tests/FdwReferenceSecretManagers.EnvironmentVariable.Tests.csproj" />
-    <Project Path="tests/secrets/secretmanagers/FdwReferenceSecretManagers.MsSql.Tests/FdwReferenceSecretManagers.MsSql.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
+    <Project Path="tests/secrets/secretmanagers/FdwReferenceSecretManagers.HashiCorpVault.Tests/FdwReferenceSecretManagers.HashiCorpVault.Tests.csproj">
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
+    </Project>
+    <Project Path="tests/secrets/secretmanagers/FdwReferenceSecretManagers.MsSql.Tests/FdwReferenceSecretManagers.MsSql.Tests.csproj">
+      <BuildType Solution="Develop|*" Project="Debug" />
     </Project>
     <Project Path="tests/secrets/secretmanagers/FdwReferenceSecretManagers.Sqlite.Tests/FdwReferenceSecretManagers.Sqlite.Tests.csproj" />
     <Project Path="tests/secrets/secretmanagers/FdwReferenceSecretManagers.TestDouble/FdwReferenceSecretManagers.TestDouble.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
   </Folder>
   <Folder Name="/tests/workspaces/">
     <Project Path="tests/workspaces/FdwReferenceWorkspaces.Endpoints.Tests/FdwReferenceWorkspaces.Endpoints.Tests.csproj">
-      <BuildType Solution="Debug-Local|*" Project="Debug" />
-      <BuildType Solution="Develop-Local|*" Project="Debug" />
       <BuildType Solution="Develop|*" Project="Debug" />
-      <BuildType Solution="Release-Local|*" Project="Debug" />
     </Project>
   </Folder>
 </Solution>

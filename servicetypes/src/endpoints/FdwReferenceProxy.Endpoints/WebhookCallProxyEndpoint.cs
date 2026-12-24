@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging;
 using Fdw.Web.RestEndpoints.ErrorMapping;
 using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -29,15 +30,15 @@ public sealed class WebhookCallProxyEndpoint : EndpointWithoutRequest
     private const string SecretHeader = "X-Webhook-Secret";
     private const long LargestBody = 1_048_576;
 
-    private readonly IHttpClientFactory _factory;
+    private readonly IPipelineJobClientProvider _jobClients;
     private readonly ILogger<WebhookCallProxyEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="WebhookCallProxyEndpoint"/> class.</summary>
-    /// <param name="factory">Supplies the named client that reaches the ETL server.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger.</param>
-    public WebhookCallProxyEndpoint(IHttpClientFactory factory, ILogger<WebhookCallProxyEndpoint> logger)
+    public WebhookCallProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<WebhookCallProxyEndpoint> logger)
     {
-        _factory = factory;
+        _jobClients = jobClients;
         _logger = logger;
     }
 
@@ -69,12 +70,10 @@ public sealed class WebhookCallProxyEndpoint : EndpointWithoutRequest
 
         // Why the full name: inside a FastEndpoints endpoint a bare HttpMethod is the endpoint's own Http member, not System.Net.Http.HttpMethod.
         var relayed = await EtlForwarder.Forward(
-            HttpContext, _factory, _logger, System.Net.Http.HttpMethod.Post, $"etl/webhooks/{Uri.EscapeDataString(name)}", [SecretHeader], ct).ConfigureAwait(false);
-        if (relayed)
+            HttpContext, _jobClients, _logger, System.Net.Http.HttpMethod.Post, $"etl/webhooks/{Uri.EscapeDataString(name)}", [SecretHeader], FdwReferenceProxyAnswerLog.WebhookCallProxyFailedToProxyRequestTo, ct).ConfigureAwait(false);
+        if (!relayed.IsSuccess)
         {
-            return;
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(relayed, HttpContext)).ConfigureAwait(false);
         }
-
-        await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceProxyAnswerLog.WebhookCallProxyFailedToProxyRequestTo(_logger)), HttpContext)).ConfigureAwait(false);
     }
 }

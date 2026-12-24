@@ -25,6 +25,10 @@ public static partial class QuartzSchedulingLog
     [MessageLogging(EventId = 90001, Level = LogLevel.Error, Message = "Quartz call for schedule '{scheduleId}' failed", ClientMessage = "Quartz call for schedule '{scheduleId}' failed")]
     public static partial IGenericMessage NativeCallFailed(ILogger logger, Exception ex, string scheduleId);
 
+    /// <summary>The scheduler configuration read answered no row, so a reconciliation pass has nothing to reconcile against (FDW-7285).</summary>
+    [MessageLogging(EventId = 60005, Level = LogLevel.Error, Message = "No Quartz scheduler configuration row was found, so there is nothing to reconcile the schedules against", ClientMessage = "No Quartz scheduler configuration row was found, so there is nothing to reconcile the schedules against")]
+    public static partial IGenericMessage NoSchedulerConfiguration(ILogger logger);
+
     /// <summary>Traces a Quartz trigger built from a schedule's trigger kind.</summary>
     [MessageLogging(EventId = 4, Level = LogLevel.Trace, Message = "Built a {triggerType} Quartz trigger for schedule '{scheduleId}'")]
     public static partial IGenericMessage TriggerBuilt(ILogger logger, string scheduleId, string triggerType);
@@ -33,11 +37,41 @@ public static partial class QuartzSchedulingLog
     [MessageLogging(EventId = 60001, Level = LogLevel.Error, Message = "Schedule '{scheduleId}' is a {triggerType} schedule but has no usable {field}, so it cannot be scheduled", ClientMessage = "Schedule '{scheduleId}' is a {triggerType} schedule but has no usable {field}, so it cannot be scheduled")]
     public static partial IGenericMessage TriggerDataMissing(ILogger logger, string scheduleId, string triggerType, string field);
 
-    /// <summary>A schedule does not fire on a clock, so Quartz does not register it.</summary>
+    /// <summary>A schedule does not fire on a clock, so Quartz stores its job with no trigger and fires it only when asked (FDW-8219).</summary>
     // Why Debug: reconciliation meets the same row every pass (once a minute), so a louder level would
     // repeat the same line all day; the row is skipped by design, not by failure.
-    [MessageLogging(EventId = 60002, Level = LogLevel.Debug, Message = "Schedule '{scheduleId}' is a {triggerType} schedule, which does not fire on a clock; Quartz does not register it", ClientMessage = "Schedule '{scheduleId}' is a {triggerType} schedule, which does not fire on a clock; Quartz does not register it")]
+    [MessageLogging(EventId = 60002, Level = LogLevel.Debug, Message = "Schedule '{scheduleId}' is a {triggerType} schedule, which does not fire on a clock; Quartz stores its job with no trigger and fires it only when asked", ClientMessage = "Schedule '{scheduleId}' is a {triggerType} schedule, which does not fire on a clock; it fires only when asked")]
     public static partial IGenericMessage ScheduleNotClockDriven(ILogger logger, string scheduleId, string triggerType);
+
+    /// <summary>A schedule of a kind the scheduler has no way to run is refused, never stored as if it were Manual (FDW-8373).</summary>
+    [MessageLogging(EventId = 60007, Level = LogLevel.Error, Message = "Schedule '{scheduleId}' is a {triggerType} schedule, a kind the Quartz scheduler cannot run; it runs {runnableKinds}", ClientMessage = "Schedule '{scheduleId}' is a {triggerType} schedule, a kind the Quartz scheduler cannot run; it runs {runnableKinds}")]
+    public static partial IGenericMessage ScheduleKindNotRunnable(ILogger logger, string scheduleId, string triggerType, string runnableKinds);
+
+    /// <summary>A cron schedule states a time zone the host does not know, so it is refused, never fired in another zone (FDW-8150).</summary>
+    [MessageLogging(EventId = 60008, Level = LogLevel.Error, Message = "Schedule '{scheduleId}' is a {triggerType} schedule in the time zone '{timeZoneId}', which this host does not know, so it cannot be scheduled", ClientMessage = "Schedule '{scheduleId}' is a {triggerType} schedule in the time zone '{timeZoneId}', which this host does not know, so it cannot be scheduled")]
+    public static partial IGenericMessage TimeZoneUnknown(ILogger logger, string scheduleId, string triggerType, string timeZoneId);
+
+    /// <summary>A fire stopped before it ran because the schedule row it belongs to could not be read, so the tenant it runs for is not known (FDW-9242).</summary>
+    [MessageLogging(EventId = 60009, Level = LogLevel.Error, Message = "Schedule '{scheduleId}' did not fire: its row could not be read, so the tenant it runs for is not known ({reason})", ClientMessage = "Schedule '{scheduleId}' did not fire: its row could not be read")]
+    public static partial IGenericMessage ScheduleNotReadable(ILogger logger, string scheduleId, string? reason);
+
+    /// <summary>A schedule was asked to fire before the engine stored its job (FDW-8219).</summary>
+    // Why not a Quartz failure: a schedule created or enabled less than a reconciliation pass ago has no job yet, and Quartz answers that with an
+    // exception that says nothing to the caller. This says what happened and that the next pass, within a minute, stores it.
+    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "Schedule '{scheduleId}' has no job in the engine yet, so it was not fired; the next reconciliation pass stores it", ClientMessage = "Schedule '{scheduleId}' is not ready to fire yet; try again in a minute")]
+    public static partial IGenericMessage ScheduleJobNotStored(ILogger logger, string scheduleId);
+
+    /// <summary>Refuses a fire on a copy of an A/B slot app that is standby (FDW-8450): it runs no job, so taking the fire would drop it.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="scheduleId">The schedule asked to fire.</param>
+    [MessageLogging(EventId = 40001, Level = LogLevel.Warning, Message = "Schedule '{scheduleId}' was not fired: this copy is standby, and a standby copy runs no job, so nothing was handed to the engine", ClientMessage = "Schedule '{scheduleId}' was not fired because this copy of the scheduler is standby; fire it on the live host")]
+    public static partial IGenericMessage FireRefusedStandby(ILogger logger, string scheduleId);
+
+    /// <summary>Refuses a fire on a copy whose slot role cannot be read (FDW-8450); the slot role's own error says why.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="scheduleId">The schedule asked to fire.</param>
+    [MessageLogging(EventId = 60006, Level = LogLevel.Error, Message = "Schedule '{scheduleId}' was not fired: the role of this copy could not be read, so it cannot tell whether it may run a job; nothing was handed to the engine", ClientMessage = "Schedule '{scheduleId}' was not fired because this copy of the scheduler cannot tell whether it is live")]
+    public static partial IGenericMessage FireRefusedRoleUnknown(ILogger logger, string scheduleId);
 
     /// <summary>Traces a fire's run fields written back to the schedule row.</summary>
     [MessageLogging(EventId = 7, Level = LogLevel.Trace, Message = "Schedule '{scheduleId}' run recorded: status {status}, next run {nextRunTime}")]
@@ -50,10 +84,6 @@ public static partial class QuartzSchedulingLog
     /// <summary>A fired job carries no value for a key its translator always writes.</summary>
     [MessageLogging(EventId = 60003, Level = LogLevel.Error, Message = "Fired Quartz job '{jobKey}' has no '{dataKey}' in its job data", ClientMessage = "Fired Quartz job '{jobKey}' has no '{dataKey}' in its job data")]
     public static partial IGenericMessage JobDataMissing(ILogger logger, string jobKey, string dataKey);
-
-    /// <summary>Writing a fire's execution history row failed.</summary>
-    [MessageLogging(EventId = 10, Level = LogLevel.Error, Message = "Schedule '{scheduleId}' execution history could not be written: {reason}")]
-    public static partial IGenericMessage HistoryWriteFailed(ILogger logger, string scheduleId, string? reason);
 
     /// <summary>A live Quartz trigger is of a kind no schedule translates to.</summary>
     [MessageLogging(EventId = 60004, Level = LogLevel.Error, Message = "Live Quartz trigger for schedule '{scheduleId}' is a {triggerClass}, which no schedule kind maps to", ClientMessage = "Live Quartz trigger for schedule '{scheduleId}' is a {triggerClass}, which no schedule kind maps to")]
@@ -114,4 +144,44 @@ public static partial class QuartzSchedulingLog
     /// <summary>A retry could not be scheduled (FDW-4293).</summary>
     [MessageLogging(EventId = 25, Level = LogLevel.Error, Message = "Schedule '{scheduleId}' failed to dispatch and retry {attempt} could not be scheduled: {reason}")]
     public static partial IGenericMessage RetryNotScheduled(ILogger logger, string scheduleId, int attempt, string? reason);
+
+    /// <summary>A trigger fired on a copy that is standby, and the fire was vetoed (FDW-6055).</summary>
+    [MessageLogging(EventId = 26, Level = LogLevel.Trace, Message = "Trigger '{triggerKey}' of job '{jobKey}' fired on a standby copy; the fire is vetoed and the job does not run")]
+    public static partial IGenericMessage FireVetoedStandby(ILogger logger, string triggerKey, string jobKey);
+
+    /// <summary>A trigger fired on a copy that cannot learn its role, and the fire was skipped (FDW-6055).</summary>
+    [MessageLogging(EventId = 27, Level = LogLevel.Warning, Message = "Trigger '{triggerKey}' of job '{jobKey}' fired on a copy that cannot read its role ({reason}); the fire is skipped and the job does not run, and the role is read again at the next fire")]
+    public static partial IGenericMessage FireSkippedRoleUnreadable(ILogger logger, string triggerKey, string jobKey, string? reason);
+
+    /// <summary>A fire was skipped because a policy keeps its schedule paused (FDW-9493); the fire is recorded as Skipped.</summary>
+    [MessageLogging(EventId = 28, Level = LogLevel.Information, Message = "Schedule '{scheduleId}' did not fire: the evaluation '{evaluationName}' paused it until {heldUntil}; the fire is recorded as skipped")]
+    public static partial IGenericMessage FireSkippedByHold(ILogger logger, string scheduleId, string evaluationName, DateTimeOffset? heldUntil);
+
+    /// <summary>A fire stopped before it ran because the policy holds on its schedule could not be read (FDW-9493).</summary>
+    [MessageLogging(EventId = 60010, Level = LogLevel.Error, Message = "Schedule '{scheduleId}' did not fire: the policy holds on it could not be read ({reason})", ClientMessage = "Schedule '{scheduleId}' did not fire: its holds could not be read")]
+    public static partial IGenericMessage HoldsNotRead(ILogger logger, string scheduleId, string? reason);
+
+    /// <summary>An open fire was given to Quartz again (FDW-10397).</summary>
+    [MessageLogging(EventId = 29, Level = LogLevel.Information, Message = "The fire of schedule '{scheduleId}' due at {dueAt} has no accepted run after {failedAttempts} failed attempts; it is sent again at {sendAt}")]
+    public static partial IGenericMessage OwedFireSentAgain(ILogger logger, string scheduleId, DateTimeOffset dueAt, int failedAttempts, DateTimeOffset sendAt);
+
+    /// <summary>A fire to send again had ended (FDW-10397).</summary>
+    [MessageLogging(EventId = 30, Level = LogLevel.Information, Message = "Execution item {itemId} of a fire of schedule '{scheduleId}' has ended; the fire is not sent again")]
+    public static partial IGenericMessage OwedFireEnded(ILogger logger, string scheduleId, Guid itemId);
+
+    /// <summary>The item of an open fire could not be changed (FDW-10397).</summary>
+    [MessageLogging(EventId = 31, Level = LogLevel.Error, Message = "Execution item {itemId} of an open fire was not changed: {reason}")]
+    public static partial IGenericMessage OwedFireNotChanged(ILogger logger, Guid itemId, string? reason);
+
+    /// <summary>An open fire was cancelled because its schedule is disabled or deleted (FDW-10397).</summary>
+    [MessageLogging(EventId = 32, Level = LogLevel.Information, Message = "The fire of schedule {scheduleId} due at {dueAt} is not sent again: the schedule is disabled or deleted")]
+    public static partial IGenericMessage OwedFireCancelled(ILogger logger, Guid scheduleId, DateTimeOffset dueAt);
+
+    /// <summary>The schedule of an open fire could not be read (FDW-10397).</summary>
+    [MessageLogging(EventId = 33, Level = LogLevel.Warning, Message = "The fire of schedule {scheduleId} due at {dueAt} waits: the schedule could not be read ({reason})")]
+    public static partial IGenericMessage OwedFireScheduleNotRead(ILogger logger, Guid scheduleId, DateTimeOffset dueAt, string? reason);
+
+    /// <summary>The newest recorded fire of a schedule could not be read (FDW-10397).</summary>
+    [MessageLogging(EventId = 34, Level = LogLevel.Error, Message = "The newest fire of schedule '{scheduleId}' could not be read: {reason}")]
+    public static partial IGenericMessage LastFireNotRead(ILogger logger, string scheduleId, string? reason);
 }

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Fdw.Results;
 using Fdw.Services.Authentication.Abstractions;
 using Fdw.Services.Authentication.Steps;
+using Fdw.Services.Data.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using FdwReferenceAuthentication.OidcRedirect.Authentication;
@@ -94,14 +95,22 @@ public sealed class OidcAuthorityReader
 
         var clientAuthenticationProperties = new Dictionary<string, string?>(
             row.AdditionalProperties ?? ImmutableDictionary<string, string?>.Empty, StringComparer.OrdinalIgnoreCase);
-        if (!clientAuthentication.Validate(clientAuthenticationProperties).IsSuccess)
+        if (!clientAuthentication.Validate(clientAuthenticationProperties, _log).IsSuccess)
             return GenericResult<IOidcAuthorityConfiguration>.Failure(
                 OidcAuthorityLog.ClientAuthenticationPropertiesInvalid(
                     _log, row.Name, clientAuthentication.Name, string.Join(", ", clientAuthentication.RequiredProperties)));
 
-        if (!Uri.TryCreate(row.RedirectUri, UriKind.Absolute, out var redirectUri))
-            return GenericResult<IOidcAuthorityConfiguration>.Failure(
-                OidcAuthorityLog.RedirectUriUnusable(_log, row.Name, row.RedirectUri));
+        // Where the callback address comes from is the row's own statement (FDW-5730): the source it names checks
+        // the RedirectUri and AllowedRedirectOrigins beside it, and a row that names none is refused.
+        // The list may state slot-file placeholders (https://${hostnames__live__0}) that this host fills from its own slot file (FDW-5847), so a
+        // copy on a slot lists the origins of its own slot without a second list; a text with none is read exactly as stated.
+        var origins = SlotPlaceholders.Resolve(row.AllowedRedirectOrigins, $"OIDC authority '{row.Name}' AllowedRedirectOrigins", _log);
+        if (origins.IsFailure || origins.Value is not { } allowedOrigins)
+            return origins.ToNewResult<IOidcAuthorityConfiguration>();
+
+        var redirect = OidcRedirectAddressSources.Read(row.Name, row.RedirectAddressSource, row.RedirectUri, allowedOrigins, _log);
+        if (redirect.IsFailure || redirect.Value is not { } redirectAddress)
+            return redirect.ToNewResult<IOidcAuthorityConfiguration>();
 
         var scopes = Split(row.Scopes);
         if (scopes.Length == 0)
@@ -139,7 +148,9 @@ public sealed class OidcAuthorityReader
             ClientId = row.ClientId,
             ClientAuthenticationType = clientAuthentication.Name,
             ClientAuthenticationProperties = new ReadOnlyDictionary<string, string?>(clientAuthenticationProperties),
-            RedirectUri = redirectUri,
+            RedirectUri = redirectAddress.RedirectUri,
+            RedirectAddressSource = redirectAddress.Source,
+            AllowedRedirectOrigins = redirectAddress.AllowedOrigins,
             Scopes = scopes,
             SubjectClaim = row.SubjectClaim,
             ValidAudiences = audiences,

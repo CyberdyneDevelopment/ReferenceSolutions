@@ -1,5 +1,6 @@
 using Fdw.Collections;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Workspaces;
 using Fdw.Services.Workspaces.Tds;
@@ -53,6 +54,9 @@ public sealed class SqlServerEndpointHostType
             defaultPathName: "sqe",
             defaultContainerName: "HostSqlServerEndpointConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<SqlServerEndpointConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(
@@ -78,9 +82,12 @@ public sealed class SqlServerEndpointHostType
 
             // Why a source rather than the options: the certificate is a secret, and nothing reads a
             // secret while the container is still being built. The listener reads it when it starts.
+            // Why: the source looks up the secret manager its row names in the platform's scope, which is set on this accessor (FDW-9246).
+            builder.Services.TryAddSingleton<IAuthenticationContextAccessor, AuthenticationContextAccessor>();
             builder.Services.TryAddSingleton<ITdsEndpointOptionsSource>(sp => new SqlServerEndpointOptionsSource(
                 sp.GetRequiredService<ISqlServerEndpointConfigurationProvider>(),
                 sp.GetRequiredService<ISecretManagerProvider>(),
+                sp.GetRequiredService<IAuthenticationContextAccessor>(),
                 Name,
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger<SqlServerEndpointOptionsSource>()));
 

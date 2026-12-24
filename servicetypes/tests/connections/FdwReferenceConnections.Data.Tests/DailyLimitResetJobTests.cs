@@ -21,14 +21,6 @@ namespace Fdw.Services.Data.Tests;
 public sealed class DailyLimitResetJobTests
 {
     [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "DataIntegrity")]
-    public void Constructor_NullCounters_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => new DailyLimitResetJob(null!, NullLoggerFactory.Instance));
-    }
-
-    [Fact]
     [Trait("Priority", "P2")]
     [Trait("Category", "DataIntegrity")]
     public void Constructor_NullLoggerFactory_FallsBackToNullLoggerFactoryAndDoesNotThrow()

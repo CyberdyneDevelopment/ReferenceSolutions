@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using FastEndpoints;
 using Fdw.Claims.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Security;
+using Fdw.Services.Authentication.Authorization;
 using Fdw.Services.Authorization;
 using Fdw.Services.Users;
 using Fdw.Services.Users.Abstractions;
@@ -116,7 +117,8 @@ public class GetMeEndpoint : EndpointWithoutRequest<GetMeResponse>
         foreach (var assignment in assignments.Value)
         {
             // A missing or unreadable role is a broken assignment, not an empty answer, so both a
-            // failed read and a genuinely absent row are reported rather than skipped.
+            // failed read and a genuinely absent row are reported rather than skipped. An absent role is
+            // one deleted while the assignment stayed (FDW-5222): a conflict in the data, answered 409.
             var roleResult = await _roleProvider.Get(assignment.RoleId, ct).ConfigureAwait(false);
             if (roleResult.IsFailure)
             {
@@ -126,7 +128,7 @@ public class GetMeEndpoint : EndpointWithoutRequest<GetMeResponse>
 
             if (roleResult.Value is null)
             {
-                await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceAuthAnswerLog.GetMeRoleReturnedNothing(_logger)), HttpContext)).ConfigureAwait(false);
+                await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceAuthAnswerLog.GetMeAssignedRoleMissing(_logger, assignment.RoleId.ToString("D"))), HttpContext)).ConfigureAwait(false);
                 return;
             }
 
@@ -152,6 +154,15 @@ public class GetMeEndpoint : EndpointWithoutRequest<GetMeResponse>
 
         var availableTenants = membershipsResult.Value.Select(m => m.TenantId).ToList();
 
+        // From the caller's own credential and never from the user read above (FDW-8366): it says what this key or sign-in carries, its RFC
+        // 9396 tenant detail since FDW-9652. Details that cannot be read, or that state more than one tenant, are answered as they fail.
+        var served = ServedTenant.Of(User, _logger);
+        if (served.IsFailure)
+        {
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(served, HttpContext)).ConfigureAwait(false);
+            return;
+        }
+
         await Send.OkAsync(new GetMeResponse
         {
             Id = userId,
@@ -164,6 +175,7 @@ public class GetMeEndpoint : EndpointWithoutRequest<GetMeResponse>
             Permissions = authContext?.Permissions.ToList() ?? [],
             TenantId = authContext?.ActiveTenantId,
             AvailableTenants = availableTenants,
+            AudienceTenantId = served.Value,
             // The same rule the server authorises platform-admin actions by (FDW-903): a session
             // console has no token to read globalTenant from, so it is told.
             IsPlatformAdmin = Resolve<ISystemRoleConfiguration>().IsPlatformAdmin(User),

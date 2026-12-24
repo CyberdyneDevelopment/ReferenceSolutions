@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using Fdw.Services.Etl.Abstractions.Execution;
+using System.Collections.Generic;
 using Fdw.Services.Authorization.Abstractions;
 using Fdw.Services.Scheduling;
 using Microsoft.Extensions.Logging;
@@ -18,8 +19,8 @@ namespace FdwReferenceSchedules.Endpoints;
 public class UpdateScheduleEndpoint : UpdateScheduleEndpointBase<IScheduleImplementationConfiguration>
 {
     /// <inheritdoc />
-    public UpdateScheduleEndpoint(ScheduleConfigurationProvider provider, IRoleGrants grants, ILogger<UpdateScheduleEndpoint> logger)
-        : base(logger, provider, grants) {
+    public UpdateScheduleEndpoint(ScheduleConfigurationProvider provider, IRoleGrants grants, IRunGrants runGrants, ILogger<UpdateScheduleEndpoint> logger)
+        : base(logger, provider, grants, runGrants) {
     }
 
     /// <summary>Maps existing configuration to detail DTO for the find phase.</summary>

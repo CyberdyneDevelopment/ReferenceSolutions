@@ -62,7 +62,8 @@ public sealed class RecursiveComposeReadTests
         // Act -- read through the domain provider the implementation is registered under: the
         // implementation joins to the domain container that registered it.
         var domain = new DataStoreConfigurationProvider(
-            NullLogger<DataStoreConfigurationProvider>.Instance, GatewayProviderFor(gateway), "ConfigurationDb", "data", "DataStore", new Fdw.Services.Configuration.UnavailablePlacement(), Moq.Mock.Of<Fdw.Services.Authentication.Abstractions.Security.IAuthenticationContextAccessor>(), Moq.Mock.Of<Fdw.Services.Multitenancy.Abstractions.ICrossTenantChangePolicy>());
+            NullLogger<DataStoreConfigurationProvider>.Instance, GatewayProviderFor(gateway), "ConfigurationDb", "data", "DataStore", new Fdw.Services.Configuration.UnavailablePlacement(), Moq.Mock.Of<Fdw.Services.Authentication.Abstractions.Security.IAuthenticationContextAccessor>(), Moq.Mock.Of<Fdw.Services.Multitenancy.Abstractions.ICrossTenantChangePolicy>(),
+            DataStoreDescriptionDoubles.Writer(), DataStoreDescriptionDoubles.Reader(), DataStoreDescriptionDoubles.Queries(), DataStoreDescriptionDoubles.Cited(Fdw.Services.Abstractions.CitedStates.Current));
         domain.Register("MsSql", provider);
         var result = await domain.Get(store.Id, TestContext.Current.CancellationToken);
 
@@ -152,7 +153,6 @@ public sealed class RecursiveComposeReadTests
                         Name = _header.Name,
                         Implementation = "MsSql",
                         ConnectionId = _header.ConnectionId,
-                        Description = _header.Description,
                         ClassificationId = _header.ClassificationId,
                         LastDiscoveredAt = _header.LastDiscoveredAt,
                         CreatedAt = _header.CreatedAt,
@@ -226,6 +226,9 @@ public sealed class RecursiveComposeReadTests
         public Task<IGenericResult<Fdw.Data.RowSources.Abstractions.IRecordSource<Fdw.Data.RowSources.Abstractions.DataRecord>>> OpenRecordSource(IDataCommand command, DataStoreTarget target, CancellationToken cancellationToken = default)
             => throw new System.NotImplementedException();
 
+        public Task<IGenericResult<Fdw.Data.RowSources.Abstractions.IRecordSource<Fdw.Data.RowSources.Abstractions.DataRecord>>> OpenRecordSource(IDataCommand command, DataSetTarget target, CancellationToken cancellationToken = default)
+            => throw new System.NotImplementedException();
+
         public Task<IGenericResult<IDataGatewayTransaction>> BeginTransaction(string connectionName, CancellationToken cancellationToken = default)
             => Task.FromResult(GenericResult<IDataGatewayTransaction>.Failure(new GenericMessage("Transactions not supported in test double")));
 
@@ -239,14 +242,15 @@ public sealed class RecursiveComposeReadTests
         private IDataStore BuildTree()
         {
             // Leaves first: an owner lists the keys that reference it, so its children must exist.
-            // DataContainer owns its Fields and Keys, and a Key owns its KeyFields.
+            // DataContainer owns its Fields, PagingSettings and Keys, and a Key owns its KeyFields.
             var fieldContainer = Leaf("DataContainerField");
+            var pagingSettingContainer = Leaf("DataContainerPagingSetting");
             var keyFieldContainer = Leaf("DataContainerKeyField");
             var keyContainer = Container("DataContainerKey",
                 [Binding("DataContainerKeyRowId", keyFieldContainer)],
                 [Key("Physical", "PK_DataContainerKey", "RowId", null), Key("Logical", "AK_DataContainerKey", "Id", null)]);
             var containerContainer = Container("DataContainer",
-                [Binding("DataContainerRowId", fieldContainer), Binding("DataContainerRowId", keyContainer)],
+                [Binding("DataContainerRowId", fieldContainer), Binding("DataContainerRowId", keyContainer), Binding("DataContainerRowId", pagingSettingContainer)],
                 [Key("Physical", "PK_DataContainer", "RowId", null), Key("Logical", "AK_DataContainer", "Id", null)]);
 
             // DataPath owns its Containers, Policies, Segments and FileTypeHandlerOverrides.
@@ -264,7 +268,9 @@ public sealed class RecursiveComposeReadTests
 
             // The implementation row owns the Paths (data.DataPath.DataStoreConfigurationRowId), and
             // hangs from the domain row by its Foreign key to it.
-            var storeReferencing = new List<ReferencingKeyBinding> { Binding("DataStoreConfigurationRowId", pathContainer) };
+            // A second child of the implementation row, data.DataStoreWorkingPath, is joined on the same column (FDW-6394).
+            var workingPathContainer = Leaf("DataStoreWorkingPath");
+            var storeReferencing = new List<ReferencingKeyBinding> { Binding("DataStoreConfigurationRowId", pathContainer), Binding("DataStoreConfigurationRowId", workingPathContainer) };
             var domainReferencing = new List<ReferencingKeyBinding>();
             var domainContainer = Container("DataStore", domainReferencing,
                 [Key("Physical", "PK_DataStore", "RowId", null), Key("Logical", "AK_DataStore", "Id", null)]);
@@ -278,8 +284,8 @@ public sealed class RecursiveComposeReadTests
 
             var containers = new List<IDataContainer>
             {
-                storeContainer, domainContainer, pathContainer, containerContainer, fieldContainer, keyContainer,
-                keyFieldContainer, policyContainer, segmentContainer, handlerOverrideContainer,
+                storeContainer, domainContainer, pathContainer, containerContainer, fieldContainer, pagingSettingContainer, keyContainer,
+                keyFieldContainer, policyContainer, segmentContainer, handlerOverrideContainer, workingPathContainer,
             };
 
             var path = new Mock<IDataNodePath>();

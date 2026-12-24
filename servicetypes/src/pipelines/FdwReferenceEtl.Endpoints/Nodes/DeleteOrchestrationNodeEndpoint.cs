@@ -3,6 +3,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
+using Fdw.Claims.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Etl.Projects.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -18,7 +19,8 @@ namespace FdwReferenceEtl.Endpoints.Nodes;
 [ExcludeFromCodeCoverage]
 public sealed class DeleteOrchestrationNodeRequest
 {
-    /// <summary>Gets or sets the node identifier.</summary>
+    /// <summary>Gets or sets the node identifier: the target a caller's tenant details must reach, through the tenant that holds the node (FDW-9808).</summary>
+    [AuthorizationTarget("tenant", Kind = "orchestration_node")]
     public Guid Id { get; set; }
 }
 

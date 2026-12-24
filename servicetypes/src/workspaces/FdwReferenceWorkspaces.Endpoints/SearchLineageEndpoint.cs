@@ -3,7 +3,7 @@ using Fdw.Data.DataSets.Abstractions;
 using Fdw.Services.Data;
 using Fdw.Services.Workspaces;
 using Fdw.Services.Workspaces.Endpoints;
-using Fdw.Services.Pipelines.Abstractions;
+using Fdw.Services.Pipelines;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +16,7 @@ public sealed class SearchLineageEndpoint : SearchLineageEndpointBase
         ILogger<SearchLineageEndpointBase> logger,
         IDataSetConfigurationProvider dataSets,
         IDataStoreConfigurationProvider dataStores,
-        IPipelineConfigurationProvider pipelines,
+        PipelineServiceConfigurationProvider pipelines,
         IDataSetVariationConfigurationProvider variations,
         ICategoryConfigurationProvider categories,
         IWorkspaceConfigurationProvider workspaces,

@@ -101,6 +101,18 @@ internal sealed class FileSystemRecordConnector
         using var stream = new MemoryStream(contentResult.Value!);
         var context = new RecordSourceContext(stream, fieldsResult.Value!, options.Value!);
         using var source = formatResult.Value!.Create(context);
+        return Rows(source, fieldsResult.Value!, container, cancellationToken);
+    }
+
+    // Every row of a source read whole.
+    private IGenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>> Rows(
+        IRecordSource<DataRecord> source, List<IDataField> fields, IDataContainer container, CancellationToken cancellationToken)
+    {
+        if (HoldsNoValues(source, fields))
+        {
+            return GenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>.Failure(
+                FileSystemRecordConnectorLog.FieldsNotDeclared(_logger, _connectionName, container.Name, container.Format.Name));
+        }
 
         // Why: sources that expose IRowSource.Cursor (Delimited/FixedWidth AND Json — see JsonRowSourceType)
         // read the FULL row from the cursor's own field set, not the schema-projected DataRecord — for
@@ -127,6 +139,61 @@ internal sealed class FileSystemRecordConnector
 
         FileSystemRecordConnectorLog.ReadRecordsCompleted(_logger, _connectionName, container.Name, rows.Count);
         return GenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>.Success(rows);
+    }
+
+    // A source without a cursor (XML) gives a record the declared fields only, so without them every record is empty (FDW-10451).
+    private static bool HoldsNoValues(IRecordSource<DataRecord> source, List<IDataField> fields) =>
+        fields.Count == 0 && source is not IRowSource;
+
+    /// <summary>Whether the container's format parses its records as the file is read (FDW-4967).</summary>
+    /// <param name="container">The configured container.</param>
+    /// <returns>True for a format read as a stream, false for one parsed whole; or why the format cannot be resolved.</returns>
+    public IGenericResult<bool> ParsesIncrementally(IDataContainer container)
+    {
+        var formatResult = ResolveSourceType(container);
+        return formatResult.IsSuccess && formatResult.Value is { } format
+            ? GenericResult<bool>.Success(format.ParsesIncrementally)
+            : formatResult.ToNewResult<bool>();
+    }
+
+    /// <summary>
+    /// Opens the configured file container as a stream of records parsed as the file is read, holding about one record at a time (FDW-4967).
+    /// Only for a format that parses incrementally.
+    /// </summary>
+    /// <param name="container">The configured container (format + field schema + physical file path).</param>
+    /// <param name="relativePath">The file path relative to the connection root.</param>
+    /// <param name="cancellationToken">Cancellation token for the whole read.</param>
+    /// <returns>The record source the caller disposes, or why the file cannot be opened or its first record read.</returns>
+    public async Task<IGenericResult<IRecordSource<DataRecord>>> OpenStreamed(
+        IDataContainer container, string relativePath, CancellationToken cancellationToken = default)
+    {
+        var formatResult = ResolveSourceType(container);
+        if (formatResult.IsFailure || formatResult.Value is not { } format)
+            return formatResult.ToNewResult<IRecordSource<DataRecord>>();
+
+        var fieldsResult = Fields(container);
+        if (fieldsResult.IsFailure || fieldsResult.Value is not { } fields)
+            return fieldsResult.ToNewResult<IRecordSource<DataRecord>>();
+
+        var options = format.CreateOptions(container);
+        if (options.IsFailure || options.Value is not { } formatOptions)
+            return options.ToNewResult<IRecordSource<DataRecord>>();
+
+        FileSystemRecordConnectorLog.ReadingRecords(_logger, _connectionName, container.Name, container.Format.Name, relativePath);
+        var opened = await _client.OpenRead(relativePath, cancellationToken).ConfigureAwait(false);
+        if (opened.IsFailure || opened.Value is not { } stream)
+            return opened.ToNewResult<IRecordSource<DataRecord>>();
+
+        var source = format.Create(new RecordSourceContext(stream, fields, formatOptions));
+        if (HoldsNoValues(source, fields))
+        {
+            await source.DisposeAsync().ConfigureAwait(false);
+            await stream.DisposeAsync().ConfigureAwait(false);
+            return GenericResult<IRecordSource<DataRecord>>.Failure(
+                FileSystemRecordConnectorLog.FieldsNotDeclared(_logger, _connectionName, container.Name, container.Format.Name));
+        }
+
+        return await StreamedFileRecordSource.Open(source, stream, fields, container.Name, _connectionName, _logger, cancellationToken).ConfigureAwait(false);
     }
 
     // Why a binary format is read as bytes (FDW-1308): decoding a workbook as text corrupts it. The text path is as it

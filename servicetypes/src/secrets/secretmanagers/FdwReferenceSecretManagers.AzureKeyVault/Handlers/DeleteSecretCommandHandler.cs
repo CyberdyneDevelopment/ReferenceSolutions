@@ -9,6 +9,7 @@ using Fdw.Services.SecretManagers.Abstractions.Results;
 using FdwReferenceSecretManagers.AzureKeyVault.Logging;
 using Fdw.Services.SecretManagers.Commands;
 using Fdw.Services.SecretManagers.Handlers;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceSecretManagers.AzureKeyVault.Handlers;
 
@@ -38,6 +39,7 @@ public sealed class DeleteSecretCommandHandler
         {
             return GenericResult<IGenericResult>.Failure(
                 SecretManagerResultCodes.ByName("InvalidExecutionContext"),
+                context.Logger,
                 ResultDetails.Create().With("ExpectedType", nameof(AzureKeyVaultExecutionContext)));
         }
 
@@ -75,17 +77,18 @@ public sealed class DeleteSecretCommandHandler
         catch (Exception ex)
         {
             return GenericResult<IGenericResult>.Failure(
-                AzureKeyVaultLogger.OperationFailed(akvContext.Logger, "DeleteSecret", command.SecretKey, ex.Message));
+                AzureKeyVaultLogger.OperationFailed(akvContext.Logger, "DeleteSecret", command.SecretKey, ExceptionText.Of(ex)));
         }
     }
 
     /// <inheritdoc />
-    protected override IGenericResult ValidateTypedCommand(DeleteSecretManagerCommand command)
+    protected override IGenericResult ValidateTypedCommand(DeleteSecretManagerCommand command, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(command.SecretKey))
         {
             return GenericResult.Failure(
                 SecretManagerResultCodes.ByName("SecretKeyRequired"),
+                logger,
                 ResultDetails.Create().With("Operation", "DeleteSecret"));
         }
 

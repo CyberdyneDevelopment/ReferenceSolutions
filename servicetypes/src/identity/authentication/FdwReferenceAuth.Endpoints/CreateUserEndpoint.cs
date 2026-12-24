@@ -1,7 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System;
 using Fdw.Services.Authorization;
-using Fdw.Services.Authentication.Abstractions.Methods;
 using Fdw.Services.ExternalIdentityProviders.Binding;
 using Fdw.Services.Users.Abstractions;
 using Fdw.Services.Users;
@@ -28,12 +27,10 @@ public class CreateUserEndpoint : CreateUserEndpointBase<CreateUserRequest>
         IUserRoleConfigurationProvider userRoleProvider,
         IRoleConfigurationProvider roleProvider,
         IUserCredentialService credentialService,
-        IPersonalAccessTokenService tokenService,
-        IAgentKeyService agentKeyService,
         IExternalIdentityConfigurationProvider externalIdentities,
         ILogger<CreateUserEndpoint> logger)
         : base(logger, userProvider, tenantProvider, userRoleProvider, roleProvider, credentialService,
-            tokenService, agentKeyService, externalIdentities) {
+            externalIdentities) {
         _logger = logger ?? NullLogger<CreateUserEndpoint>.Instance;
     }
 

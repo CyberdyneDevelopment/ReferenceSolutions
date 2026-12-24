@@ -95,7 +95,7 @@ public sealed class GetUserMembershipsEndpoint : Endpoint<UserScopedRequest, Mem
     /// <inheritdoc />
     public override async Task HandleAsync(UserScopedRequest req, CancellationToken ct)
     {
-        var account = await UserRouteTarget.Resolve(_users, User, req.IdOrName, ct).ConfigureAwait(false);
+        var account = await UserRouteTarget.Resolve(_users, User, req.IdOrName, _logger, ct).ConfigureAwait(false);
 
         // Row-level security hides accounts outside the caller's tenant, so "not found" also covers
         // "not yours to see".
@@ -121,18 +121,18 @@ public sealed class GetUserMembershipsEndpoint : Endpoint<UserScopedRequest, Mem
         TenantLog.ListingUserMemberships(_logger, req.IdOrName);
 
         var response = await Compose(account.Value.Id, ct).ConfigureAwait(false);
-        if (response is null)
+        if (response.IsFailure || response.Value is null)
         {
             // A failed read is not an empty membership list: {items:[]} would say the account belongs nowhere.
-            await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceAuthAnswerLog.GetUserMembershipsHeldOrRolesReturnedNothing(_logger)), HttpContext)).ConfigureAwait(false);
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(response, HttpContext)).ConfigureAwait(false);
             return;
         }
 
-        await Send.OkAsync(response, ct).ConfigureAwait(false);
+        await Send.OkAsync(response.Value, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Reads the account's memberships, its role assignments, the role names and the tenant names, or null when any read fails.</summary>
-    private async Task<MembershipsResponse?> Compose(Guid userId, CancellationToken ct)
+    /// <summary>Reads the account's memberships, its role assignments, the role names and the tenant names, or the failure of the read that failed.</summary>
+    private async Task<IGenericResult<MembershipsResponse>> Compose(Guid userId, CancellationToken ct)
     {
         // Why system context: RLS shows a caller the rows of the ONE tenant they are acting in, and this
         // answer spans every tenant the account belongs to. Every read below is filtered to the
@@ -143,20 +143,27 @@ public sealed class GetUserMembershipsEndpoint : Endpoint<UserScopedRequest, Mem
 
         var held = await _userRoles.Get(userId, ct).ConfigureAwait(false);
         var roles = await _roles.Get(ct).ConfigureAwait(false);
-        var tenants = await _tenants.GetAllTenants(ct).ConfigureAwait(false);
+        var tenants = await _tenants.Get(ct).ConfigureAwait(false);
+
+        // The roles held answer their own refusal: an assignment to a role that no longer exists is a conflict in the data (409,
+        // FDW-5222), not a fault of this service, and folding it into the message below answered it 500.
+        if (held.IsFailure)
+        {
+            return held.ToNewResult<MembershipsResponse>();
+        }
 
         if (!memberships.IsSuccess || memberships.Value is null
-            || !held.IsSuccess || held.Value is null
+            || held.Value is null
             || !roles.IsSuccess || roles.Value is null
             || !tenants.IsSuccess || tenants.Value is null)
         {
-            return null;
+            return GenericResult<MembershipsResponse>.Failure(FdwReferenceAuthAnswerLog.GetUserMembershipsHeldOrRolesReturnedNothing(_logger));
         }
 
         var byId = tenants.Value.ToDictionary(t => t.Id);
         var roleNames = roles.Value.ToDictionary(r => r.Id, r => r.Name);
 
-        return new MembershipsResponse
+        return GenericResult<MembershipsResponse>.Success(new MembershipsResponse
         {
             Items = memberships.Value
                 .Select(m => new MembershipDto
@@ -172,6 +179,6 @@ public sealed class GetUserMembershipsEndpoint : Endpoint<UserScopedRequest, Mem
                         .ToList(),
                 })
                 .ToList(),
-        };
+        });
     }
 }

@@ -45,6 +45,9 @@ public sealed class CorsHostType
             displayName: "CORS",
             description: "The cross-origin policy this host applies, read from the server configuration tier", defaultPathName: "crs", defaultContainerName: "HostCorsConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<CorsConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(

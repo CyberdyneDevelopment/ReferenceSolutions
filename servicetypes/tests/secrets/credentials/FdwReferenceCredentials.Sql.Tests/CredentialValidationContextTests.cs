@@ -56,6 +56,39 @@ public sealed class CredentialValidationContextTests
         accessor.Current.ShouldBeSameAs(previous);
     }
 
+    // FDW-8372: each kind says whether a key is in its format before the request has a caller, and a format it cannot read is a failure,
+    // never "not mine", so the key is refused and not offered to another kind.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadingAKeysFormatUsesSystemContextRestoresCallerAndFailsWhenItCannotBeRead(bool personalToken)
+    {
+        var previous = Mock.Of<IAuthenticationContext>();
+        var accessor = new AuthenticationContextAccessor { Current = previous };
+        var stores = new Mock<ICredentialStoreConfigurationProvider>();
+        stores.Setup(x => x.Get("CredentialStore", It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                accessor.Current.ShouldNotBeNull().IsSystemContext.ShouldBeTrue();
+                return Task.FromResult(GenericResult<ICredentialStoreImplementationConfiguration>.Success(null!));
+            });
+        var config = new CredentialServiceConfigurationProvider(
+            NullLogger<CredentialServiceConfigurationProvider>.Instance,
+            Mock.Of<IConfigurationGatewayProvider>(), "ConfigurationDb", "sec", "CredentialService");
+        using var tokens = new SqlPersonalAccessTokenService(
+            Mock.Of<IDataVaultProvider>(), Mock.Of<IPersonalAccessTokenGenerator>(), stores.Object, config, accessor);
+        using var keys = new SqlAgentKeyService(
+            Mock.Of<IDataVaultProvider>(), Mock.Of<IPersonalAccessTokenGenerator>(), stores.Object, config, accessor);
+
+        var recognised = personalToken
+            ? await tokens.IsPersonalAccessToken("test-token", TestContext.Current.CancellationToken)
+            : await keys.IsAgentKey("test-key", TestContext.Current.CancellationToken);
+
+        recognised.IsFailure.ShouldBeTrue();
+        accessor.Current.ShouldBeSameAs(previous);
+        stores.VerifyAll();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

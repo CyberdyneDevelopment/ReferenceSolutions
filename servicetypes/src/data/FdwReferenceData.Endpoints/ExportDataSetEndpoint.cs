@@ -122,11 +122,11 @@ public class ExportDataSetEndpoint : StreamRecordsEndpointBase<ExportDataSetRequ
         // POST /data/{name}. Opening the first source's container streamed every column of the table under the data
         // set, raw. Pages are the batch size the paging settings give (FDW-1209: not Resolve's take, which an API key no
         // limit applies to would have been handed as the largest there is); the row ceiling stays the base's MaxRows.
-        var batchSize = PaginationQuery.ResolveBatchSize(HttpContext, Logger);
+        var batchSize = await PaginationQuery.ResolveBatchSize(HttpContext, Logger, cancellationToken).ConfigureAwait(false);
         if (batchSize.IsFailure)
             return batchSize.ToNewResult<IRecordSource<DataRecord>>();
 
-        var rowCap = PaginationQuery.ResolveCalculatedRowCap(HttpContext, Logger);
+        var rowCap = await PaginationQuery.ResolveCalculatedRowCap(HttpContext, Logger, cancellationToken).ConfigureAwait(false);
         if (rowCap.IsFailure)
             return rowCap.ToNewResult<IRecordSource<DataRecord>>();
 

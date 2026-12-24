@@ -1,4 +1,5 @@
 using FdwReferenceSecretManagers.AzureKeyVault.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceSecretManagers.AzureKeyVault.Tests.Configuration;
 
@@ -18,7 +19,7 @@ public class AzureKeyVaultTenantColumnTests
             ["AzureTenantId"] = "contoso-tenant"
         };
 
-        var mapped = new AzureKeyVaultConfigurationPocoMapper().MapFromDictionary(row);
+        var mapped = new AzureKeyVaultConfigurationPocoMapper().MapFromDictionary(row, NullLogger.Instance);
 
         mapped.IsSuccess.ShouldBeTrue();
         mapped.Value.ShouldBeOfType<AzureKeyVaultConfiguration>().TenantId.ShouldBe("contoso-tenant");

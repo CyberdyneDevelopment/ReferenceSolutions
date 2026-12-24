@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using Fdw.Documents.Records.Abstractions;
 using Fdw.Documents.Records.Abstractions.Links;
+using Microsoft.Data.SqlClient;
 
 namespace FdwReferenceConnections.DocumentRecords.Sql;
 
@@ -174,49 +177,118 @@ internal static class WriteStatements
             """
             UPDATE doc.RecordRequirement
                SET RecordId = @RecordId, ExpectedDocumentType = @ExpectedDocumentType, SatisfiedBy = @SatisfiedBy,
+                   RuleId = @RuleId, Status = @Status, DueDate = @DueDate,
                    ModifyDate = sysdatetimeoffset(), ModifyBy = suser_sname()
              WHERE OrganizationId = @OrganizationId AND Id = @Id;
             IF @@ROWCOUNT = 0
-                INSERT INTO doc.RecordRequirement (Id, OrganizationId, RecordId, ExpectedDocumentType, SatisfiedBy)
-                VALUES (@Id, @OrganizationId, @RecordId, @ExpectedDocumentType, @SatisfiedBy);
+                INSERT INTO doc.RecordRequirement (Id, OrganizationId, RecordId, ExpectedDocumentType, SatisfiedBy, RuleId, Status, DueDate)
+                VALUES (@Id, @OrganizationId, @RecordId, @ExpectedDocumentType, @SatisfiedBy, @RuleId, @Status, @DueDate);
             """,
             RecordStatement.Id("@OrganizationId", organizationId),
             RecordStatement.Id("@Id", requirement.Id),
             RecordStatement.Id("@RecordId", requirement.RecordId),
             RecordStatement.Value("@ExpectedDocumentType", requirement.ExpectedDocumentType),
-            RecordStatement.Id("@SatisfiedBy", requirement.SatisfiedBy)));
+            RecordStatement.Id("@SatisfiedBy", requirement.SatisfiedBy),
+            RecordStatement.Id("@RuleId", requirement.RuleId),
+            RecordStatement.Value("@Status", requirement.Status),
+            RecordStatement.Value("@DueDate", requirement.DueDate)));
         return statements;
     }
 
     /// <summary>
-    /// Records a reminder that was sent. It changes no record, so it takes no revision; recording the same entry again writes nothing, and the
-    /// last statement answers whether this one was new.
+    /// Records a reminder that was sent, with its recipients, in one batch. It changes no record, so it takes no revision; recording the same entry
+    /// again writes nothing, and the last statement answers how many rows it wrote, none when the entry was already there.
     /// </summary>
     /// <param name="organizationId">The organization.</param>
     /// <param name="entry">The reminder.</param>
     /// <returns>The statements.</returns>
-    public static IReadOnlyList<RecordStatement> RecordReminder(Guid organizationId, IReminderEntry entry) =>
+    public static IReadOnlyList<RecordStatement> RecordReminder(Guid organizationId, IReminderEntry entry)
+    {
+        var statements = new List<RecordStatement>();
+        if (entry.RequirementId is { } requirementId)
+            statements.Add(RecordStatement.Finding(
+                "FindRequirement",
+                "Requirement",
+                requirementId,
+                "SELECT CASE WHEN EXISTS (SELECT 1 FROM doc.RecordRequirement WHERE OrganizationId = @OrganizationId AND Id = @RequirementId) THEN 1 ELSE 0 END;",
+                RecordStatement.Id("@OrganizationId", organizationId),
+                RecordStatement.Id("@RequirementId", requirementId)));
+
+        if (entry.DocumentId is { } documentId)
+            statements.Add(DocumentFound(organizationId, documentId));
+
+        // The parameter names are this method's constants and a position, never a caller's text.
+        var recipients = string.Join(", ", entry.Recipients.Select((_, position) => $"(@OrganizationId, @Id, {position.ToString(CultureInfo.InvariantCulture)}, @Recipient{position.ToString(CultureInfo.InvariantCulture)})"));
+        var parameters = new List<SqlParameter>
+        {
+            RecordStatement.Id("@OrganizationId", organizationId),
+            RecordStatement.Id("@Id", entry.Id),
+            RecordStatement.Id("@RequirementId", entry.RequirementId),
+            RecordStatement.Id("@DocumentId", entry.DocumentId),
+            RecordStatement.Id("@RuleId", entry.RuleId),
+            RecordStatement.Value("@RuleName", entry.RuleName),
+            RecordStatement.Value("@Level", entry.Level),
+            RecordStatement.Value("@Channel", entry.Channel),
+            RecordStatement.Value("@SentAt", entry.SentAt),
+            RecordStatement.Value("@Delivered", entry.Delivered),
+            RecordStatement.Value("@Note", entry.Note),
+        };
+        parameters.AddRange(entry.Recipients.Select((recipient, position) => RecordStatement.Value($"@Recipient{position.ToString(CultureInfo.InvariantCulture)}", recipient)));
+
+        statements.Add(RecordStatement.Of(
+            "RecordReminder",
+            $"""
+            IF NOT EXISTS (SELECT 1 FROM doc.ReminderEntry WHERE OrganizationId = @OrganizationId AND Id = @Id)
+            BEGIN
+                INSERT INTO doc.ReminderEntry (Id, OrganizationId, RequirementId, DocumentId, RuleId, RuleName, Level, Channel, SentAt, Delivered, Note)
+                VALUES (@Id, @OrganizationId, @RequirementId, @DocumentId, @RuleId, @RuleName, @Level, @Channel, @SentAt, @Delivered, @Note);
+                INSERT INTO doc.ReminderRecipient (OrganizationId, ReminderEntryId, Position, Recipient)
+                VALUES {recipients};
+            END
+            """,
+            [.. parameters]));
+        return statements;
+    }
+
+    /// <summary>Records an event taken on a requirement; recording the same event again writes nothing.</summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <param name="step">The event.</param>
+    /// <returns>The statements; the last answers how many rows it wrote, none when the event was already there.</returns>
+    public static IReadOnlyList<RecordStatement> RecordRequirementEvent(Guid organizationId, IRequirementEvent step) =>
     [
         RecordStatement.Finding(
             "FindRequirement",
             "Requirement",
-            entry.RequirementId,
+            step.RequirementId,
             "SELECT CASE WHEN EXISTS (SELECT 1 FROM doc.RecordRequirement WHERE OrganizationId = @OrganizationId AND Id = @RequirementId) THEN 1 ELSE 0 END;",
             RecordStatement.Id("@OrganizationId", organizationId),
-            RecordStatement.Id("@RequirementId", entry.RequirementId)),
-        RecordStatement.Of(
-            "RecordReminder",
-            """
-            INSERT INTO doc.ReminderEntry (Id, OrganizationId, RequirementId, SentAt, Recipient)
-            SELECT @Id, @OrganizationId, @RequirementId, @SentAt, @Recipient
-             WHERE NOT EXISTS (SELECT 1 FROM doc.ReminderEntry WHERE Id = @Id);
-            """,
-            RecordStatement.Id("@OrganizationId", organizationId),
-            RecordStatement.Id("@Id", entry.Id),
-            RecordStatement.Id("@RequirementId", entry.RequirementId),
-            RecordStatement.Value("@SentAt", entry.SentAt),
-            RecordStatement.Value("@Recipient", entry.Recipient)),
+            RecordStatement.Id("@RequirementId", step.RequirementId)),
+        EventInserted(organizationId, step),
     ];
+
+    /// <summary>Saves a requirement and appends the event that moved it, for one unit that takes the organization's revision.</summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <param name="requirement">The requirement as it is after the move.</param>
+    /// <param name="step">The event that moved it.</param>
+    /// <returns>The statements.</returns>
+    public static IReadOnlyList<RecordStatement> MoveRequirement(Guid organizationId, IRecordRequirement requirement, IRequirementEvent step) =>
+        [.. SaveRequirement(organizationId, requirement), EventInserted(organizationId, step)];
+
+    private static RecordStatement EventInserted(Guid organizationId, IRequirementEvent step) => RecordStatement.Of(
+        "RecordRequirementEvent",
+        """
+        INSERT INTO doc.RequirementEvent (Id, OrganizationId, RequirementId, Outcome, At, [By], ByUserId, Comment)
+        SELECT @Id, @OrganizationId, @RequirementId, @Outcome, @At, @By, @ByUserId, @Comment
+         WHERE NOT EXISTS (SELECT 1 FROM doc.RequirementEvent WHERE OrganizationId = @OrganizationId AND Id = @Id);
+        """,
+        RecordStatement.Id("@OrganizationId", organizationId),
+        RecordStatement.Id("@Id", step.Id),
+        RecordStatement.Id("@RequirementId", step.RequirementId),
+        RecordStatement.Value("@Outcome", step.Outcome),
+        RecordStatement.Value("@At", step.At),
+        RecordStatement.Value("@By", step.By),
+        RecordStatement.Id("@ByUserId", step.ByUserId),
+        RecordStatement.Value("@Comment", step.Comment));
 
     /// <summary>Starts the organization's records at revision 1; writes nothing when they were already started.</summary>
     /// <param name="organizationId">The organization.</param>

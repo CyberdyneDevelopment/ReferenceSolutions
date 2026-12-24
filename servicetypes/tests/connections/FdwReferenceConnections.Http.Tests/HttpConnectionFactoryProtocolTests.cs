@@ -22,7 +22,7 @@ public sealed class HttpConnectionFactoryProtocolTests
         var factory = new HttpConnectionFactory(
             NullLogger<HttpConnectionFactory>.Instance,
             new NoClients(),
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance, new AllowEveryAddress()) { DefaultTimeoutSeconds = 100 };
         var config = new HttpConnectionConfiguration
         {
             AuthenticationType = "None",
@@ -51,7 +51,7 @@ public sealed class HttpConnectionFactoryProtocolTests
         var factory = new HttpConnectionFactory(
             NullLogger<HttpConnectionFactory>.Instance,
             new NoClients(),
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance, new AllowEveryAddress()) { DefaultTimeoutSeconds = 100 };
         var config = new HttpConnectionConfiguration
         {
             AuthenticationType = "None",

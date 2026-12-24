@@ -3,6 +3,7 @@ using Fdw.Documents.Abstractions;
 using Fdw.Documents.Records.Abstractions;
 using Fdw.Results;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceConnections.DocumentRecords.Rows;
 
@@ -56,10 +57,11 @@ internal sealed class StoredMediaRow : IStoredMedia
 
     /// <summary>Reads the row the reader is on.</summary>
     /// <param name="reader">The reader, on a row of the statement that selects the columns by name.</param>
+    /// <param name="logger">The logger a refused path is written to.</param>
     /// <returns>The row, or the refusal of a stored path that is not a document path.</returns>
-    internal static IGenericResult<IStoredMedia> From(SqlDataReader reader)
+    internal static IGenericResult<IStoredMedia> From(SqlDataReader reader, ILogger logger)
     {
-        var path = DocumentPath.Parse(reader.GetString(reader.GetOrdinal("Path")));
+        var path = DocumentPath.Parse(reader.GetString(reader.GetOrdinal("Path")), logger);
         if (path.IsFailure)
         {
             return path.ToNewResult<IStoredMedia>();

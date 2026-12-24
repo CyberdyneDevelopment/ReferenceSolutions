@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using FastEndpoints;
 using FluentValidation;
 using Fdw.Services.Data.Endpoints;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceDataSets.Endpoints.Validators;
 
@@ -19,6 +20,28 @@ public sealed class DataSetNameRequestValidator : Validator<DataSetNameRequest>
         RuleFor(x => x.Name)
             .NotEmpty()
             .WithMessage("DataSet name is required");
+    }
+}
+
+/// <summary>
+/// Judges the display name and the abbreviation of a create or update request by FDW's own check, <see cref="DataSetNames.Check"/>, so the widths of their columns
+/// are stated in one place and are not copied here (FDW-6129).
+/// </summary>
+internal static class DataSetNameRules
+{
+    internal static void Judge<T>(FluentValidation.ValidationContext<T> context, string name, string? displayName, string? abbreviation)
+    {
+        var displayNameChecked = DataSetNames.Check(displayName, null, name, NullLogger.Instance);
+        if (displayNameChecked.IsFailure)
+        {
+            context.AddFailure(nameof(CreateDataSetRequest.DisplayName), displayNameChecked.CurrentMessage ?? string.Empty);
+        }
+
+        var abbreviationChecked = DataSetNames.Check(null, abbreviation, name, NullLogger.Instance);
+        if (abbreviationChecked.IsFailure)
+        {
+            context.AddFailure(nameof(CreateDataSetRequest.Abbreviation), abbreviationChecked.CurrentMessage ?? string.Empty);
+        }
     }
 }
 
@@ -41,18 +64,13 @@ public sealed class CreateDataSetRequestValidator : Validator<CreateDataSetReque
             .Matches(@"^[a-zA-Z][a-zA-Z0-9_-]*$")
             .WithMessage("DataSet name must start with a letter and contain only letters, numbers, underscores, or hyphens");
 
+        RuleFor(x => x).Custom((request, context) => DataSetNameRules.Judge(context, request.Name, request.DisplayName, request.Abbreviation));
+
         RuleFor(x => x.Version)
             .NotEmpty()
             .WithMessage("Version is required")
             .Matches(@"^\d+\.\d+(\.\d+)?$")
             .WithMessage("Version must be in format X.Y or X.Y.Z (e.g., 1.0 or 1.0.0)");
-
-        When(x => !string.IsNullOrEmpty(x.Description), () =>
-        {
-            RuleFor(x => x.Description)
-                .MaximumLength(500)
-                .WithMessage("Description cannot exceed 500 characters");
-        });
 
         When(x => !string.IsNullOrEmpty(x.RecordTypeName), () =>
         {
@@ -83,18 +101,13 @@ public sealed class UpdateDataSetRequestValidator : Validator<UpdateDataSetReque
             .NotEmpty()
             .WithMessage("DataSet name is required in the route");
 
+        RuleFor(x => x).Custom((request, context) => DataSetNameRules.Judge(context, request.Name, request.DisplayName, request.Abbreviation));
+
         When(x => !string.IsNullOrEmpty(x.Version), () =>
         {
             RuleFor(x => x.Version)
                 .Matches(@"^\d+\.\d+(\.\d+)?$")
                 .WithMessage("Version must be in format X.Y or X.Y.Z (e.g., 1.0 or 1.0.0)");
-        });
-
-        When(x => !string.IsNullOrEmpty(x.Description), () =>
-        {
-            RuleFor(x => x.Description)
-                .MaximumLength(500)
-                .WithMessage("Description cannot exceed 500 characters");
         });
 
         When(x => !string.IsNullOrEmpty(x.RecordTypeName), () =>
@@ -104,13 +117,8 @@ public sealed class UpdateDataSetRequestValidator : Validator<UpdateDataSetReque
                 .WithMessage("Record type name cannot exceed 200 characters");
         });
 
-        // A request that carries fields replaces them, so each states whether callers may filter on it (FDW-1102).
-        When(x => x.Fields is not null, () =>
-        {
-            RuleForEach(x => x.Fields!)
-                .Must(field => field?.IsFilterable is not null)
-                .WithMessage((_, field) => $"Field '{field?.Name}' must state isFilterable (true or false); there is no default");
-        });
+        // No rule on isFilterable here, on purpose (FDW-8005, which replaces FDW-1102's contract for an update): a field the data set already
+        // has keeps what the request does not send, and FDW refuses a new field that does not state it. The create validator's rule stays.
     }
 }
 

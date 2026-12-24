@@ -57,6 +57,10 @@ public sealed class UserSecretsSecretManagerType
 
     private IReadOnlyDictionary<string, object>? _declaredDefaults;
 
+    /// <inheritdoc/>
+    /// <remarks>It reads the user-secrets file of the host and nothing else; its factory needs only a logger factory.</remarks>
+    public override bool BuildableFromDeclarationAlone => true;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UserSecretsSecretManagerType"/> class.
     /// </summary>

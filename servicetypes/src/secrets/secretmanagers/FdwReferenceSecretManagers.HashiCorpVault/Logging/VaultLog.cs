@@ -217,4 +217,21 @@ public static partial class VaultLog
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 91001, Level = LogLevel.Error, Message = "Vault response for configuration '{configurationName}' ({context}) carried no '{field}'")]
     public static partial IGenericMessage ResponseIncomplete(ILogger logger, string configurationName, string context, string field);
+
+    /// <summary>Logs that HttpClient does not accept the request timeout a Vault configuration is to use.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="ex">What HttpClient threw.</param>
+    /// <param name="configurationName">The secret manager configuration.</param>
+    /// <param name="seconds">The timeout, in seconds.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 61003, Level = LogLevel.Error, Message = "Vault configuration '{configurationName}' cannot use a request timeout of {seconds} seconds: it is longer than the HTTP client accepts")]
+    public static partial IGenericMessage RequestTimeoutNotAccepted(ILogger logger, Exception ex, string configurationName, int seconds);
+
+    /// <summary>Logs that a Vault login secret can only be read through the same secret manager, so the read is refused (FDW-8574).</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="configurationName">The secret manager whose login secret is read.</param>
+    /// <param name="secretManagerName">The secret manager its login secret is stated to be in.</param>
+    /// <returns>The structured message.</returns>
+    [MessageLogging(EventId = 61004, Level = LogLevel.Error, Message = "The login secret of Vault configuration '{configurationName}' is in secret manager '{secretManagerName}', whose secret can only be read through '{configurationName}' again")]
+    public static partial IGenericMessage SecretReadLoop(ILogger logger, string configurationName, string secretManagerName);
 }

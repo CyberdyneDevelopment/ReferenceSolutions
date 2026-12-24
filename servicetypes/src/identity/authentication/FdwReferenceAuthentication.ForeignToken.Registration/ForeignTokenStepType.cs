@@ -5,6 +5,7 @@ using Fdw.Results;
 using Fdw.Services.Abstractions;
 using Fdw.Services.Authentication.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Context;
+using Fdw.Services.Authentication.Abstractions.Results;
 using Fdw.Services.Authentication.Abstractions.Steps;
 using Fdw.Services.Authentication.Flow;
 using Fdw.Services.Data.Abstractions;
@@ -64,6 +65,9 @@ public sealed class ForeignTokenStepType
                "Foreign Token",
                "Accepts a token another authority signed and carries its subject into the flow")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<ForeignAuthorityConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             // The authority rows THIS deployment declares. On the auth path beside the flow they
@@ -136,7 +140,7 @@ public sealed class ForeignTokenStepType
 
     /// <inheritdoc />
     public async Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, ITenantProvider tenants, CancellationToken cancellationToken = default)
+        AuthenticationContext context, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
     {
         // An option whose Initialize never ran cannot read the authority it is supposed to
         // verify against, and accepting a foreign token without that is accepting anyone's.
@@ -153,8 +157,7 @@ public sealed class ForeignTokenStepType
 
         var token = _presented.Token;
         if (string.IsNullOrWhiteSpace(token))
-            return GenericResult<StepOutcome>.Failure(
-                ForeignTokenLog.NoTokenPresented(_logger, configuration.Issuer));
+            return CredentialRefusals.NotPresented(ForeignTokenLog.NoTokenPresented(_logger, configuration.Issuer)).ToNewResult<StepOutcome>();
 
         var keys = await _keys.Current(configuration.JwksUri, cancellationToken).ConfigureAwait(false);
         if (keys.IsFailure)
@@ -177,15 +180,13 @@ public sealed class ForeignTokenStepType
 
         if (!validated.IsValid)
         {
-            return GenericResult<StepOutcome>.Failure(
-                ForeignTokenLog.Rejected(_logger, configuration.Issuer,
-                    validated.Exception?.GetType().Name ?? LogPlaceholders.NoExceptionType));
+            return CredentialRefusals.Refused(ForeignTokenLog.Rejected(_logger, configuration.Issuer,
+                validated.Exception?.GetType().Name ?? LogPlaceholders.NoExceptionType)).ToNewResult<StepOutcome>();
         }
 
         var subjectId = validated.ClaimsIdentity.FindFirst("sub")?.Value;
         if (string.IsNullOrWhiteSpace(subjectId))
-            return GenericResult<StepOutcome>.Failure(
-                ForeignTokenLog.NoSubjectClaim(_logger, configuration.Issuer));
+            return CredentialRefusals.Refused(ForeignTokenLog.NoSubjectClaim(_logger, configuration.Issuer)).ToNewResult<StepOutcome>();
 
         ForeignTokenLog.Accepted(_logger, configuration.Issuer);
 

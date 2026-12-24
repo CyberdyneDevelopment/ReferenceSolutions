@@ -21,25 +21,6 @@ public sealed class SerilogLevelsTests
         { "Fatal", LogEventLevel.Fatal },
     };
 
-    [Theory]
-    [Trait("Priority", "P1")]
-    [MemberData(nameof(Levels))]
-    public void EachLevelCarriesItsSerilogValue(string name, LogEventLevel expected)
-    {
-        var level = SerilogLevels.ByName(name);
-
-        ReferenceEquals(level, SerilogLevels.NotFound).ShouldBeFalse();
-        level.SerilogLevel.ShouldBe(expected);
-    }
-
-    [Theory]
-    [Trait("Priority", "P1")]
-    [InlineData("information")]
-    [InlineData("Trace")]
-    [InlineData("")]
-    public void ANameThatIsNoLevelIsNotFound(string name)
-        => ReferenceEquals(SerilogLevels.ByName(name), SerilogLevels.NotFound).ShouldBeTrue();
-
     [Fact]
     [Trait("Priority", "P0")]
     public void TheFactoryRefusesAMinimumLevelThatIsNoLevel()

@@ -22,8 +22,7 @@ public sealed class DocumentRecordsTestFixture
             NullLogger<MsSqlConnectionFactory>.Instance,
             NullLogger<MsSqlConnection>.Instance,
             new Moq.Mock<ISecretManagerProvider>().Object,
-            authenticationContextAccessor: null,
-            settings: null) { DefaultMaxParametersBeforeTempTable = 50 };
+            authenticationContextAccessor: null) { DefaultMaxParametersBeforeTempTable = 50, DefaultProbeTimeoutSeconds = 5, DefaultSessionContextApplyTimeoutSeconds = 5, DefaultBulkCopyBatchSize = 1000, DefaultBulkCopyTimeoutSeconds = 300, DefaultBulkCopyTableLock = false };
         var created = factory.Create(
             new MsSqlConnectionConfiguration
             {

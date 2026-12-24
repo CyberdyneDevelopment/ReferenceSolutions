@@ -64,8 +64,25 @@ public class SchemaGraphResponse
     /// <summary>Gets or sets the entities (tables/views).</summary>
     public IList<SchemaEntityDto> Entities { get; set; } = [];
 
-    /// <summary>Gets or sets the relationships (foreign keys).</summary>
+    /// <summary>Gets or sets the relationships (foreign keys), one for each column pair of a foreign key whose container and target are both entities of the graph.</summary>
     public IList<SchemaRelationshipDto> Relationships { get; set; } = [];
+
+    /// <summary>Gets or sets the warnings the discovery returned with its success; empty when it returned none.</summary>
+    public IList<SchemaWarningDto> Warnings { get; set; } = [];
+}
+
+/// <summary>
+/// A warning the discovery behind a schema graph returned with its success: something the graph states with less than the catalog holds,
+/// such as a foreign key whose target was not read or key metadata the login cannot see (FDW-6309).
+/// </summary>
+[ExcludeFromCodeCoverage]
+public class SchemaWarningDto
+{
+    /// <summary>Gets or sets the message's code.</summary>
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the message text.</summary>
+    public string Message { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -216,12 +233,22 @@ public class GetSchemaGraphEndpoint : Endpoint<GetSchemaGraphRequest, SchemaGrap
         }
 
         var graph = ConvertToSchemaGraph(req, containers);
+        foreach (var message in discoveryResult.Messages)
+            graph.Warnings.Add(new SchemaWarningDto { Code = message.Code ?? string.Empty, Message = message.Message });
 
         SchemaLog.SchemaDiscoveryCompleted(_logger, req.ConnectionName, graph.Entities.Count);
         await Send.OkAsync(graph, ct);
     }
 
-    private static SchemaGraphResponse ConvertToSchemaGraph(
+    /// <summary>
+    /// Converts the containers a discovery returned into the graph: one entity for each, the primary key and foreign key columns marked
+    /// from <see cref="IStorageContainer.Keys"/>, and one relationship for each column pair of a foreign key whose container and target
+    /// are both entities of the graph (FDW-6309).
+    /// </summary>
+    /// <param name="req">The request, whose schema filter leaves containers out of the graph.</param>
+    /// <param name="containers">The containers the discovery returned.</param>
+    /// <returns>The graph, without the discovery's warnings, which the endpoint adds.</returns>
+    public static SchemaGraphResponse ConvertToSchemaGraph(
         GetSchemaGraphRequest req,
         IReadOnlyList<IStorageContainer> containers)
     {
@@ -232,6 +259,7 @@ public class GetSchemaGraphEndpoint : Endpoint<GetSchemaGraphRequest, SchemaGrap
         };
 
         var entityIndex = 0;
+        var included = new List<IStorageContainer>();
 
         foreach (var container in containers)
         {
@@ -245,18 +273,47 @@ public class GetSchemaGraphEndpoint : Endpoint<GetSchemaGraphRequest, SchemaGrap
 
             var entity = CreateEntity(schemaName, container, entityIndex++);
             graph.Entities.Add(entity);
+            included.Add(container);
         }
 
+        AddRelationships(graph, included);
         AutoLayoutEntities(graph.Entities);
 
         return graph;
     }
 
+    // One relationship for each column pair of each foreign key whose container and target are both entities of the graph. A foreign key
+    // whose target the discovery did not read, or that the schema filter left out, draws none: its columns are still marked as foreign
+    // key columns on their entity, and the discovery's warning names the key.
+    private static void AddRelationships(SchemaGraphResponse graph, IReadOnlyList<IStorageContainer> containers)
+    {
+        var shown = new HashSet<string>(graph.Entities.Select(entity => entity.FullName), StringComparer.OrdinalIgnoreCase);
+        foreach (var container in containers)
+        {
+            var source = $"{container.Path.PathValue}.{container.Name}";
+            foreach (var pair in container.ForeignKeyColumnPairs())
+            {
+                var target = $"{pair.ReferencedContainer.Path.PathValue}.{pair.ReferencedContainer.Name}";
+                if (!shown.Contains(target))
+                    continue;
+
+                graph.Relationships.Add(new SchemaRelationshipDto
+                {
+                    SourceEntity = source,
+                    TargetEntity = target,
+                    SourceColumn = pair.Column,
+                    TargetColumn = pair.ReferencedColumn,
+                });
+            }
+        }
+    }
+
     private static SchemaEntityDto CreateEntity(string schemaName, IStorageContainer container, int index)
     {
-        // Why: IsPrimaryKey was removed from IField — PK is resolved via GetPrimaryKeyFieldName()
-        // which reads the SurrogateKeyField metadata entry set by DataStoreProvider at build time.
-        var pkFieldName = container.GetPrimaryKeyFieldName();
+        // The container's keys are read from IStorageContainer.Keys, the one place it states them: every column of a composite primary key
+        // is marked, and every column of a foreign key is, whether or not the key's target was discovered (FDW-6309).
+        var primaryKey = container.PrimaryKeyFieldNames();
+        var foreignKey = container.ForeignKeyFieldNames();
 
         return new SchemaEntityDto
         {
@@ -269,8 +326,8 @@ public class GetSchemaGraphEndpoint : Endpoint<GetSchemaGraphRequest, SchemaGrap
                 Name = f.Name,
                 DataType = f.FieldType.TypeName,
                 IsNullable = f.IsNullable,
-                IsPrimaryKey = pkFieldName != null && string.Equals(f.Name, pkFieldName, StringComparison.OrdinalIgnoreCase),
-                IsForeignKey = false,
+                IsPrimaryKey = primaryKey.Contains(f.Name, StringComparer.OrdinalIgnoreCase),
+                IsForeignKey = foreignKey.Contains(f.Name, StringComparer.OrdinalIgnoreCase),
                 IsIdentity = f.IsIdentity,
                 OrdinalPosition = i
             }).ToList(),

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Fdw.Data.Abstractions;
+using Fdw.Data.Http.Containers;
 using Fdw.Data.Http.Paths;
 using Fdw.Results;
 using Fdw.Services.Connections;
@@ -28,6 +29,32 @@ public sealed class HttpDataStoreBuilder : DataStoreBuilderBase
         _defaultResponseFormat = defaultResponseFormat;
     }
 
+    /// <summary>
+    /// Refuses a store whose configuration names a container type that ContainerTypes does not hold (FDW-6387): the lookup answers the
+    /// NotFound placeholder then, and a container is never built with it as its type.
+    /// </summary>
+    /// <param name="config">The store configuration.</param>
+    /// <returns>Success, or a failure naming the first container whose type is not registered.</returns>
+    protected override IGenericResult ValidateConfiguration(IDataStoreImplementationConfiguration config)
+    {
+        foreach (var path in config.Paths)
+        {
+            foreach (var container in path.Containers)
+            {
+                // The one rule the store's save asks (FDW-6428, FDW-6387): a container states a registered type, and the Http data store type holds it (Endpoint only).
+                var held = DataContainerTypeRule.Check(container, new HttpDataStoreType(), Logger);
+                if (held.IsFailure)
+                    return held;
+            }
+        }
+
+        return GenericResult.Success();
+    }
+
+    // ValidateConfiguration has refused a container with no TypeId, so the type is the one the configuration states.
+    private static IContainerType ContainerTypeOf(DataContainerConfiguration containerCfg)
+        => ContainerTypes.ByName(containerCfg.TypeId!);
+
     /// <inheritdoc/>
     protected override IDataContainer BuildContainer(
         DataContainerConfiguration containerCfg,
@@ -36,9 +63,7 @@ public sealed class HttpDataStoreBuilder : DataStoreBuilderBase
         IReadOnlyList<IContainerKey> keys,
         IGenericResult<IReadOnlyList<ReferencingKeyBinding>> referencingKeys)
     {
-        var containerType = string.IsNullOrEmpty(containerCfg.TypeId)
-            ? ContainerTypes.ByName("Endpoint")
-            : ContainerTypes.ByName(containerCfg.TypeId);
+        var containerType = ContainerTypeOf(containerCfg);
 
         DataStoreLoaderLog.ContainerSubtypeChosen(Logger, containerCfg.Name, containerType.Name);
         DataStoreLoaderLog.ContainerFieldsBuilt(Logger, containerCfg.Name, fields.Count);
@@ -55,7 +80,7 @@ public sealed class HttpDataStoreBuilder : DataStoreBuilderBase
             containerType,
             format,
             new HttpPath(parent.Name),
-            ["Query"],
+            [.. containerType.SupportedOperations],
             ContainerComposition.BuildMetadata(containerCfg, format),
             Logger);
     }

@@ -34,8 +34,8 @@ public interface IMsSqlSchemaDiscoverer
     /// <param name="schemaName">The database schema name (e.g., "dbo").</param>
     /// <param name="objectName">The table or view name.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A result containing the discovered container, or failure information.</returns>
-    Task<IGenericResult<DiscoveredContainer>> DiscoverContainer(
+    /// <returns>The discovered container; a success that holds nothing when the store has no such table or view the login can see; a failure when the read itself failed.</returns>
+    Task<IGenericResult<DiscoveredContainer?>> DiscoverContainer(
         MsSqlConnection connection,
         string schemaName,
         string objectName,

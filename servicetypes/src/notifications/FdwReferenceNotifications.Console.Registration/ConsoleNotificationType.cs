@@ -128,4 +128,9 @@ public sealed class ConsoleNotificationType
 
     /// <inheritdoc />
     public override INotificationImplementationConfiguration NewConfiguration() => new ConsoleNotificationConfiguration();
+
+    /// <inheritdoc/>
+    /// <remarks>A console channel calls no address: it writes to the log. (FDW-9245)</remarks>
+    protected override Fdw.Results.IGenericResult<global::System.Collections.Generic.IReadOnlyList<global::System.Uri>> DecideAddressesCalled(ConsoleNotificationConfiguration configuration, Microsoft.Extensions.Logging.ILogger logger)
+        => Fdw.Results.GenericResult<global::System.Collections.Generic.IReadOnlyList<global::System.Uri>>.Success([]);
 }

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceNotifications.Teams.Logging;
 
 /// <summary>Trace for construction of the Teams notification service.</summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class TeamsNotificationFactoryLogger
 {
     /// <summary>Logs when no configuration was supplied.</summary>

@@ -8,6 +8,7 @@ namespace FdwReferenceEtl.Endpoints.Tests;
 /// not a pipeline, a name sent twice, pipelines sent to a node that cannot hold them, a prerequisite outside the step and a
 /// prerequisite loop are each refused with a client error and nothing is stored.
 /// </summary>
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class StepPipelinesEndpointTests : NodeEndpointTestBase
 {
     private static object Step(object[]? pipelines = null, object[]? prerequisites = null, int? nodeTypeId = null) => new

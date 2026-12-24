@@ -8,6 +8,7 @@ namespace FdwReferenceEtl.Endpoints.Tests;
 /// FDW-2093: <c>POST /nodes</c> saves through the validating writer, so a node the validator refuses is answered with a
 /// client error and nothing is stored (it used to call the provider directly and answer 500 for every failure).
 /// </summary>
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class CreateOrchestrationNodeEndpointTests : NodeEndpointTestBase
 {
     [Fact]

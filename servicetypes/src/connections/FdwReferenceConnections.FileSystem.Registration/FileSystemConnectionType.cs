@@ -122,21 +122,39 @@ public sealed class FileSystemConnectionType
         => Fdw.Services.Connections.Abstractions.Authentication.ConnectionAuthentication<FileSystemConnectionConfiguration>.None;
 
     /// <inheritdoc/>
+    /// <remarks>Builds the kind's own provider (FDW-6360). A file-system connection carries no secret, so the secret managers are not used.</remarks>
+    protected override Fdw.Results.IGenericResult<Fdw.Services.Abstractions.IImplementationServiceProvider<Fdw.Services.Connections.Abstractions.IGenericConnection, Fdw.Services.Connections.Abstractions.IConnectionImplementationConfiguration>> BuildImplementationProvider(
+        IFileSystemConnectionFactory factory, Fdw.Services.SecretManagers.Abstractions.ISecretManagerProvider secretManagers, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory)
+        => Fdw.Results.GenericResult<Fdw.Services.Abstractions.IImplementationServiceProvider<Fdw.Services.Connections.Abstractions.IGenericConnection, Fdw.Services.Connections.Abstractions.IConnectionImplementationConfiguration>>.Success(
+            new FileSystemConnectionProvider(factory));
+
+    /// <inheritdoc/>
     /// <remarks>A file-system connection reads and writes under its root with the host process's own file-system access -- it carries no credential of its own -- so every such connection acts as the host.</remarks>
-    protected override IGenericResult<bool> DecideHostIdentity(FileSystemConnectionConfiguration configuration)
+    protected override IGenericResult<bool> DecideHostIdentity(FileSystemConnectionConfiguration configuration, ILogger logger)
         => GenericResult<bool>.Success(true);
 
     /// <inheritdoc/>
+    /// <remarks>This kind calls no address that the platform administrator's list of allowed addresses governs: it opens what its configuration states (a server, a file, a path), not an http or https address.</remarks>
+    protected override IGenericResult<System.Collections.Generic.IReadOnlyList<System.Uri>> DecideAddressesCalled(FileSystemConnectionConfiguration configuration, ILogger logger)
+        => GenericResult<System.Collections.Generic.IReadOnlyList<System.Uri>>.Success([]);
+
+    /// <inheritdoc/>
     /// <remarks>A file-system connection opens files with the host process's own access; it carries no stored credential.</remarks>
-    protected override IGenericResult<ConnectionCredentialSlots> DescribeCredentials(FileSystemConnectionConfiguration configuration)
+    protected override IGenericResult<ConnectionCredentialSlots> DescribeCredentials(FileSystemConnectionConfiguration configuration, ILogger logger)
         => GenericResult<ConnectionCredentialSlots>.Success(ConnectionCredentialSlots.None);
+
+    /// <inheritdoc/>
+    /// <remarks>A file system connection carries no stored credential, so it reads no secret.</remarks>
+    protected override IGenericResult<bool> DecideReadsStoredSecret(FileSystemConnectionConfiguration configuration, ILogger logger)
+        => GenericResult<bool>.Success(false);
 
     /// <inheritdoc/>
     protected override IGenericResult BindCredentialReferences(
         FileSystemConnectionConfiguration configuration,
         string secretManagerName,
-        IReadOnlyDictionary<string, string> secretKeyByField)
+        IReadOnlyDictionary<string, string> secretKeyByField, ILogger logger)
         => GenericResult.Failure(
             ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+            logger,
             ResultDetails.Create("name", configuration.Name, "reason", "this kind of connection carries no stored credential"));
 }

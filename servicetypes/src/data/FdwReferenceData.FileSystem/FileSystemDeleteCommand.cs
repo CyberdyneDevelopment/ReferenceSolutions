@@ -20,7 +20,7 @@ public sealed class FileSystemDeleteCommand : FileSystemRecordCommand
     /// <param name="filter">The filter expression selecting the rows to remove; none removes every row.</param>
     /// <param name="softDelete">The soft-delete options that flag the selected rows instead of removing them; none removes them.</param>
     public FileSystemDeleteCommand(string relativePath, IDataContainer container, IFilterExpression? filter, SoftDeleteOptions? softDelete = null)
-        : base(relativePath, container)
+        : base("Delete", relativePath, container)
     {
         Filter = filter;
         SoftDelete = softDelete;

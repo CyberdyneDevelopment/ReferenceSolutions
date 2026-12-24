@@ -166,6 +166,11 @@ public partial class Endpoints : ServiceTypeCollectionBase<IEndpointTypeCollecti
                 return GenericResult<IHostApplicationBuilder>.Success(builder);
             }
 
+            // The domain providers this collection builds, declared here where they are registered: a host that joins no group returns above
+            // without registering them, and a declaration in the static constructor would stop that host at start (FDW-8314).
+            AttachesAtStart<ApiReferenceConfigurationProvider>();
+            AttachesAtStart<AuthChallengeConfigurationProvider>();
+
             // Why the count is checked rather than left to fail later: with nothing declared,
             // AddFastEndpoints throws its own "unable to find any endpoint declarations", which says
             // nothing about which step went wrong. A host that joined a group and still declared
@@ -308,7 +313,15 @@ public partial class Endpoints : ServiceTypeCollectionBase<IEndpointTypeCollecti
 
             if (host is IApplicationBuilder app)
             {
-                ComposeRequestPipeline(app, loggerFactory);
+                // Why the checks are put in order before the pipeline is composed (FDW-9707): a check with no order, or two checks with one
+                // order, is a Critical refusal that stops the host here, rather than endpoints served with their checks in an order nobody chose.
+                var checks = OrderedEndpointChecks(loggerFactory?.CreateLogger(nameof(Endpoints)) ?? NullLogger.Instance);
+                if (checks.IsFailure || checks.Value is not { } preProcessors)
+                {
+                    return checks.ToNewResult<IHost>();
+                }
+
+                ComposeRequestPipeline(app, preProcessors, loggerFactory);
             }
 
             return GenericResult<IHost>.Success(host);
@@ -451,7 +464,7 @@ public partial class Endpoints : ServiceTypeCollectionBase<IEndpointTypeCollecti
         return host.ServesRealTimeHubs;
     }
 
-    private static void ComposeRequestPipeline(IApplicationBuilder app, ILoggerFactory? loggerFactory)
+    private static void ComposeRequestPipeline(IApplicationBuilder app, IReadOnlyList<IGlobalPreProcessor> checks, ILoggerFactory? loggerFactory)
     {
         var logger = loggerFactory?.CreateLogger(nameof(Endpoints)) ?? NullLogger.Instance;
 
@@ -491,17 +504,20 @@ public partial class Endpoints : ServiceTypeCollectionBase<IEndpointTypeCollecti
                 logger, 2, "UseHsts", "nothing else on this surface sends Strict-Transport-Security");
         }
 
+        // Why request logging wraps the exception handler (as Syzygos's copy does, TC-1756): inside it, it saw the exception pass and logged a
+        // request its caller cancelled as 500 at Error, though the handler answers it 499. Outside, it logs the status the caller got: 499 at
+        // Information for a cancellation, and 500 at Error for a real failure, whose exception the handler logs itself.
+        app.UseSerilogRequestLogging();
+        EndpointRegistrationLog.PipelineMiddlewareAdded(
+            logger, 3, "UseSerilogRequestLogging", "one completion line per request, outside the handlers it times and the exception handler");
+
         app.UseMiddleware<GlobalExceptionHandlerMiddleware>(ReadSupportContact(app));
         EndpointRegistrationLog.PipelineMiddlewareAdded(
-            logger, 3, "GlobalExceptionHandlerMiddleware", "the unhandled-exception half of the same envelope");
+            logger, 4, "GlobalExceptionHandlerMiddleware", "the unhandled-exception half of the same envelope");
 
         app.UseHttpsRedirection();
         EndpointRegistrationLog.PipelineMiddlewareAdded(
-            logger, 4, "UseHttpsRedirection", "before anything reads the scheme or sets a secure cookie");
-
-        app.UseSerilogRequestLogging();
-        EndpointRegistrationLog.PipelineMiddlewareAdded(
-            logger, 5, "UseSerilogRequestLogging", "one completion line per request, outside the handlers it times");
+            logger, 5, "UseHttpsRedirection", "before anything reads the scheme or sets a secure cookie");
 
         app.UseAuthentication();
         EndpointRegistrationLog.PipelineMiddlewareAdded(
@@ -533,9 +549,9 @@ public partial class Endpoints : ServiceTypeCollectionBase<IEndpointTypeCollecti
                 "resolves the org within the tenant the previous step established");
         }
 
-        app.UseRateLimiter();
+        app.UseFrameworkRateLimiter();
         EndpointRegistrationLog.PipelineMiddlewareAdded(
-            logger, 11, "UseRateLimiter", "placed after all of them so a policy can key on an identified caller");
+            logger, 11, "UseFrameworkRateLimiter", "placed after all of them so a policy can key on an identified caller; reads the policy's allowance first");
 
         // Mapped BEFORE UseFastEndpoints, and deliberately not as a FastEndpoint: if it were one it
         // would die with the thing it reports on, which is the whole failure this exists to name. A
@@ -569,13 +585,17 @@ public partial class Endpoints : ServiceTypeCollectionBase<IEndpointTypeCollecti
             EndpointRegistrationLog.EndpointConventionApplied(
                 logger, 3, "Errors", "ProblemDetails", "the error shape every FDW service surface returns");
 
-            // Why the collection attaches this and not each endpoint base: a Policies("resource:action")
+            // Why the collection attaches these and not each endpoint base: a Policies("resource:action")
             // declaration that nothing checks FAILS OPEN, so the check cannot depend on an endpoint
-            // deriving from the right base or a host remembering the call.
-            config.Endpoints.Configurator = ep => ep.PreProcessors(Order.Before, new PermissionClaimsPreProcessor());
+            // deriving from the right base or a host remembering the call. Every check of FDW's
+            // EndpointCheckTypes is attached in the order it states (FDW-9707): the permission check, then
+            // the check of a request's declared [AuthorizationTarget]s against the token's RFC 9396
+            // authorization_details, then any check a host declares as an option of the collection. A
+            // check FDW or a host adds reaches this host with no change here.
+            config.Endpoints.Configurator = AttachEndpointChecks(checks);
             EndpointRegistrationLog.EndpointConventionApplied(
-                logger, 4, "Endpoints.Configurator", nameof(PermissionClaimsPreProcessor),
-                "checks each endpoint's declared permission; without it Policies(resource:action) fails open");
+                logger, 4, "Endpoints.Configurator", string.Join(", ", checks.Select(check => check.GetType().Name)),
+                "checks each endpoint's declared permission, then its declared authorization targets, then each check the host declares; without them Policies(resource:action) fails open");
 
             EndpointRegistrationLog.PermissionPreProcessorAttached(logger);
 
@@ -610,7 +630,7 @@ public partial class Endpoints : ServiceTypeCollectionBase<IEndpointTypeCollecti
         }
 
         EndpointRegistrationLog.PipelineComposed(
-            logger, "UseAuthentication -> UseAuthorization -> UseRateLimiter -> UseFastEndpoints");
+            logger, "UseAuthentication -> UseAuthorization -> UseFrameworkRateLimiter -> UseFastEndpoints");
     }
 
     // Why private: a host no longer applies these itself. The conventions are applied to the
@@ -625,6 +645,30 @@ public partial class Endpoints : ServiceTypeCollectionBase<IEndpointTypeCollecti
     /// <summary>Gets the version prefix every FDW service surface is served under.</summary>
     /// <remarks>Read this rather than hardcoding the prefix when building a URL to a peer.</remarks>
     public static string RoutePrefix => "api/v1";
+
+    /// <summary>
+    /// The pre-processors of every check of FDW's <see cref="EndpointCheckTypes"/>, in the order each states (FDW-9707): the permission check, then
+    /// the check of the request's declared targets against the token's RFC 9396 <c>authorization_details</c>, then each check a host declares.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <returns>The pre-processors in order, or the Critical refusal of <see cref="EndpointCheckTypes.Ordered(Microsoft.Extensions.Logging.ILogger)"/> (a check with no order,
+    /// or two checks with one order).</returns>
+    public static IGenericResult<IReadOnlyList<IGlobalPreProcessor>> OrderedEndpointChecks(Microsoft.Extensions.Logging.ILogger logger)
+    {
+        var ordered = EndpointCheckTypes.Ordered(logger);
+        return ordered.IsSuccess && ordered.Value is { } checks
+            ? GenericResult<IReadOnlyList<IGlobalPreProcessor>>.Success([.. checks.Select(check => check.CreatePreProcessor())])
+            : ordered.ToNewResult<IReadOnlyList<IGlobalPreProcessor>>();
+    }
+
+    /// <summary>
+    /// The configuration that attaches the endpoint checks to one endpoint, in the order given, before the endpoint's own pre-processors. Every
+    /// endpoint this collection serves is configured with it, from <see cref="OrderedEndpointChecks(Microsoft.Extensions.Logging.ILogger)"/>.
+    /// </summary>
+    /// <param name="checks">The pre-processors, in the order they run.</param>
+    /// <returns>The endpoint configurator.</returns>
+    public static Action<EndpointDefinition> AttachEndpointChecks(IReadOnlyList<IGlobalPreProcessor> checks)
+        => endpoint => endpoint.PreProcessors(Order.Before, [.. checks]);
 
     // Why blocking: a phase body cannot await, and the page cannot be served without knowing where.
     private static ApiReferenceHostConfiguration ReadApiReference(WebApplication app)

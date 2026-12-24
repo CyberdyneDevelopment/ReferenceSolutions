@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Fdw.Configuration;
 using Fdw.Data;
 using Fdw.Results;
+using Fdw.Services.Data.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions.Logging;
 using Fdw.Conventions;
@@ -36,7 +37,7 @@ namespace FdwReferenceSecretManagers.MsSql.Configuration;
 [GenerateMapper]
 [ManagedConfiguration( ServiceCategory = "SecretManager",
     ServiceType = "MsSql")]
-public sealed partial class MsSqlSecretManagerConfiguration : ISecretManagerImplementationConfiguration
+public sealed partial class MsSqlSecretManagerConfiguration : ISecretManagerImplementationConfiguration, ISlotPlaceholderConfiguration
 {
     private ILogger _logger = NullLogger<MsSqlSecretManagerConfiguration>.Instance;
 
@@ -87,9 +88,16 @@ public sealed partial class MsSqlSecretManagerConfiguration : ISecretManagerImpl
     public string Server { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the database name.
+    /// Gets or sets the database name. May state a slot placeholder <c>${name}</c>, filled where the secret manager is built (FDW-8433).
     /// </summary>
     public string Database { get; set; } = string.Empty;
+
+    // Why explicit and [NotStored]: this declares which field may state a slot placeholder (FDW-8433); it is not a column of the row.
+    [NotStored]
+    IReadOnlyList<SlotPlaceholderField> ISlotPlaceholderConfiguration.SlotPlaceholderFields =>
+        [new SlotPlaceholderField(nameof(Database), () => Database, value => Database = value)];
+
+    ISlotPlaceholderConfiguration ISlotPlaceholderConfiguration.CopyForSlotValues() => (MsSqlSecretManagerConfiguration)MemberwiseClone();
 
     /// <summary>
     /// Gets or sets the SQL Server port.
@@ -146,9 +154,11 @@ public sealed partial class MsSqlSecretManagerConfiguration : ISecretManagerImpl
     /// Gets or sets the command timeout in seconds for SQL operations, or <see langword="null"/> when the secret manager states none (FDW-3284).
     /// </summary>
     /// <remarks>
-    /// No number is assumed here or in the column. A secret manager that states none takes the instance's setting DefaultCommandTimeoutSeconds,
-    /// and is not built when that is not set either.
+    /// No number is assumed here or in the column. A secret manager that states none takes the default its type declares
+    /// (<c>MsSqlSecretManagerType</c>'s DeclaredDefaults), which a host changes with <c>ServiceTypeDefaults.Override</c> before Register (FDW-4904). A create that leaves it out stores
+    /// nothing (<see cref="ResolvedAtUseAttribute"/>), so the default is resolved each time the secret manager is built.
     /// </remarks>
+    [ResolvedAtUse]
     public int? CommandTimeoutSeconds { get; set; }
 
     #endregion

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Fdw.Calculations.Endpoints.CalculationEntities;
 using Fdw.Results;
 using Fdw.Services.Calculations.Abstractions;
+using Fdw.Services.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceCalculations.Endpoints;
@@ -30,7 +31,9 @@ public class CreateCalculationEntityEndpoint : CreateCalculationEntityEndpointBa
         CreateCalculationEntityRequest request, CancellationToken ct)
     {
         var result = await _service.GetCalculation(request.Name, ct).ConfigureAwait(false);
-        return GenericResult<bool>.Success(result.IsSuccess);
+
+        // Missing is the answer this asks for; any other failure (a cancel, a store that is down) is passed up with its own code, so a create does not go ahead on it (FDW-7144).
+        return result.IsFailure && !FailureCategory.IsMissing(result) ? result.ToNewResult<bool>() : GenericResult<bool>.Success(result.IsSuccess);
     }
 
     /// <inheritdoc/>
@@ -59,6 +62,8 @@ public class CreateCalculationEntityEndpoint : CreateCalculationEntityEndpointBa
             return typed.ToNewResult<CalculationEntityDetailDto>();
         }
 
+        // A workspace the request states owns the calculation instead of the default one, in the unit that makes it (FDW-9475).
+        using var stated = StatedPlacement.State(request.OwningWorkspace, "Calculation");
         var result = await _service.CreateCalculation(
             request.Name,
             request.Description,

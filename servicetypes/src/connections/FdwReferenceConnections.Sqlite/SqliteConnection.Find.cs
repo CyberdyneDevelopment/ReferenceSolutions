@@ -41,7 +41,7 @@ public sealed partial class SqliteConnection
         if (string.Equals(translator.Name, "NotFound", StringComparison.Ordinal))
             return GenericResult<T>.Failure(ConnectionLogger.TranslatorNotFound(_logger, find.CommandType));
 
-        var translated = await translator.Translate(find, container, cancellationToken).ConfigureAwait(false);
+        var translated = await TranslatorOperations.Translate(translator, find, container, _logger, () => translator.Translate(find, container, _logger, cancellationToken)).ConfigureAwait(false);
         if (!translated.IsSuccess || translated.Value is not { } command)
         {
             return translated.Messages.Count > 0

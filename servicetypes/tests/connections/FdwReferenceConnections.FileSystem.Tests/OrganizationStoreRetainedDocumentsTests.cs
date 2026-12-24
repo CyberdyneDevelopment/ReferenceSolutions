@@ -33,7 +33,7 @@ public sealed class OrganizationStoreRetainedDocumentsTests : IDisposable
         }
     }
 
-    private sealed class FolderStore(FileSystemDocumentStore inner) : IDocumentStore
+    private sealed class FolderStore(FileSystemConnection inner) : IDocumentStore
     {
         public DocumentScope Scope { get; } = new(DocumentPath.Root);
 
@@ -50,7 +50,7 @@ public sealed class OrganizationStoreRetainedDocumentsTests : IDisposable
         var stores = new Mock<IDocumentStores>();
         stores.Setup(s => s.For(Finance, "Documents", It.IsAny<CancellationToken>())).ReturnsAsync(noStore
             ? GenericResult<IDocumentStore>.Failure(new GenericMessage("the organization has no document store"))
-            : GenericResult<IDocumentStore>.Success(new FolderStore(new FileSystemDocumentStore(Path.GetFullPath(_root), "LocalFs", NullLogger.Instance))));
+            : GenericResult<IDocumentStore>.Success(new FolderStore(new FileSystemConnection(new FileSystemConnectionConfiguration { Root = Path.GetFullPath(_root), Name = "LocalFs" }, logger: null, joinPolicy: TestJoinPolicy.IgnoringCase))));
         return new OrganizationStoreRetainedDocuments(stores.Object, NullLogger<OrganizationStoreRetainedDocuments>.Instance);
     }
 

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceHosts.Cors.Logging;
 
 /// <summary>Structured events for the CORS host option.</summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class CorsHostLog
 {
     /// <summary>Logs that the configuration handed to the factory was not a CORS record.</summary>

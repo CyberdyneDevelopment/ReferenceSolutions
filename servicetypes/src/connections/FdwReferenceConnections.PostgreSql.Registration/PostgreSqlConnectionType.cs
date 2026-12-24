@@ -1,5 +1,4 @@
 using Fdw.ServiceTypes;
-using Fdw.Services.Settings;
 using Fdw.Services.Connections.PostgreSql.Authentication;
 using Fdw.Services.Connections.Logging;
 using System.Linq;
@@ -11,6 +10,7 @@ using System.Threading.Tasks;
 using Fdw.Collections;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Connections.Results;
 using Fdw.Services.Connections;
 using Fdw.Services.Connections.Abstractions;
@@ -18,6 +18,7 @@ using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.Connections.PostgreSql.Discovery;
 using Fdw.Services.Connections.PostgreSql.Logging;
 using Fdw.Services.Data.Abstractions;
+using Fdw.Services.Data.DataNodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -40,6 +41,7 @@ namespace FdwReferenceConnections.PostgreSql;
 public sealed class PostgreSqlConnectionType
     : ConnectionTypeBase<IGenericConnection, IPostgreSqlConnectionFactory, PostgreSqlConnectionConfiguration>,
       ISchemaDiscovery<PostgreSqlConnection>,
+      ISingleContainerDiscovery,
       ISupportsContainerTypes,
       ISupportsFieldTypes,
       ISupportsWriteModes,
@@ -50,12 +52,12 @@ public sealed class PostgreSqlConnectionType
     private IPostgreSqlSchemaDiscoverer? _discoverer;
 
     /// <summary>
-    /// Gets the tuning defaults this type carries (FDW-3823, Mike: "the thing you select carries it"), Port 5432, SslMode Prefer, MinPoolSize 0, MaxPoolSize 100: a configuration that states its own
+    /// Gets the tuning defaults this type carries (FDW-3823, Mike: "the thing you select carries it"), Port 5432, SslMode Prefer, MinPoolSize 0, MaxPoolSize 100, CommandTimeout 30, ConnectionTimeout 15 (FDW-4904): a configuration that states its own
     /// value uses it, and a host can change one at registration with ServiceTypeDefaults.Override. What the caller chooses (where it connects,
     /// which schema, how it authenticates, whether it trusts a certificate) has no default.
     /// </summary>
     public override IReadOnlyDictionary<string, object> DeclaredDefaults
-        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(PostgreSqlConnectionConfiguration.Port), 5432), (nameof(PostgreSqlConnectionConfiguration.SslMode), "Prefer"), (nameof(PostgreSqlConnectionConfiguration.MinPoolSize), 0), (nameof(PostgreSqlConnectionConfiguration.MaxPoolSize), 100), (nameof(IDatabaseConnectionConfiguration.MaxParametersBeforeTempTable), 50));
+        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(PostgreSqlConnectionConfiguration.Port), 5432), (nameof(PostgreSqlConnectionConfiguration.SslMode), "Prefer"), (nameof(PostgreSqlConnectionConfiguration.MinPoolSize), 0), (nameof(PostgreSqlConnectionConfiguration.MaxPoolSize), 100), (nameof(IDatabaseConnectionConfiguration.MaxParametersBeforeTempTable), 50), (nameof(PostgreSqlConnectionConfiguration.CommandTimeout), 30), (nameof(PostgreSqlConnectionConfiguration.ConnectionTimeout), 15));
 
     private IReadOnlyDictionary<string, object>? _declaredDefaults;
 
@@ -135,6 +137,13 @@ public sealed class PostgreSqlConnectionType
             var maxParameters = ResolveMaxParametersBeforeTempTable(loggerFactory ?? NullLoggerFactory.Instance);
             if (maxParameters.IsFailure) return maxParameters.ToNewResult<IHostApplicationBuilder>();
 
+            // The timeouts (FDW-4904) are read once, here, where a host has had its chance to change them, and the factory takes the values.
+            var registrationLogger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<PostgreSqlConnectionType>();
+            var commandTimeout = DeclaredSeconds.Resolve(this, nameof(PostgreSqlConnectionConfiguration.CommandTimeout), registrationLogger);
+            if (commandTimeout.IsFailure) return commandTimeout.ToNewResult<IHostApplicationBuilder>();
+            var connectTimeout = DeclaredSeconds.Resolve(this, nameof(PostgreSqlConnectionConfiguration.ConnectionTimeout), registrationLogger);
+            if (connectTimeout.IsFailure) return connectTimeout.ToNewResult<IHostApplicationBuilder>();
+
             // Why: this option registers its factory WITH WHAT THAT FACTORY NEEDS, exactly as
             // HttpConnectionType registers AddHttpClient() for its own factory. PostgreSQL supports
             // password authentication, whose value is read from a named secret manager.
@@ -142,16 +151,21 @@ public sealed class PostgreSqlConnectionType
                 typeof(IPostgreSqlConnectionFactory),
                 sp => new PostgreSqlConnectionFactory(
                 sp.GetRequiredService<ILogger<PostgreSqlConnectionFactory>>(),
-                sp.GetRequiredService<ILogger<PostgreSqlConnection>>(),
-                sp.GetRequiredService<ISecretManagerProvider>(),
-                sp.GetService<Lazy<IEffectiveSettingsProvider>>())
-                { DefaultMaxParametersBeforeTempTable = maxParameters.Value },
+                sp.GetRequiredService<ILogger<PostgreSqlConnection>>())
+                {
+                    DefaultMaxParametersBeforeTempTable = maxParameters.Value,
+                    DefaultCommandTimeoutSeconds = commandTimeout.Value,
+                    DefaultConnectionTimeoutSeconds = connectTimeout.Value,
+                },
                 ServiceLifetime.Singleton));
+            // Why: the provider looks up the secret manager a stored reference names in the platform's scope, which is set on this accessor (FDW-9246).
+            builder.Services.TryAddSingleton<IAuthenticationContextAccessor, AuthenticationContextAccessor>();
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(IPostgreSqlConnectionProvider),
                 sp => new PostgreSqlConnectionProvider(
                     sp.GetRequiredService<IPostgreSqlConnectionFactory>(),
                     sp.GetRequiredService<ISecretManagerProvider>(),
+                    sp.GetRequiredService<IAuthenticationContextAccessor>(),
                     sp.GetService<ILogger<PostgreSqlConnectionProvider>>()),
                 ServiceLifetime.Singleton));
             builder.Services.AddSingleton<IPostgreSqlConnectionConfigurationProvider, PostgreSqlConnectionConfigurationProvider>(sp => new PostgreSqlConnectionConfigurationProvider(
@@ -272,33 +286,80 @@ public sealed class PostgreSqlConnectionType
         if (!discoverResult.IsSuccess || discoverResult.Value == null)
             return discoverResult.ToNewResult<IReadOnlyList<IStorageContainer>>();
 
-        var containers = new List<IStorageContainer>();
+        var specs = new List<DiscoveredContainerSpec>();
         foreach (var path in discoverResult.Value.Paths)
         {
             foreach (var discovered in path.Containers)
             {
-                var fields = new List<IField>();
-                foreach (var field in discovered.Fields)
-                    fields.Add(PostgreSqlSchemaConversion.MapToField(field));
+                var spec = PostgreSqlDiscoveredSpecs.ToSpec(logger, path.SchemaName, discovered);
+                if (spec.IsFailure || spec.Value is not { } described)
+                    return spec.ToNewResult<IReadOnlyList<IStorageContainer>>();
 
-                var schema = new ContainerSchema { Fields = fields };
-                var containerPath = new SimplePath(path.SchemaName, "PostgreSql", path.SchemaName, discovered.Name);
-                var containerType = PostgreSqlSchemaConversion.GetContainerType(discovered.ContainerType);
-
-                containers.Add(new DiscoveredStorageContainer(
-                    name: discovered.Name,
-                    containerType: containerType,
-                    format: FormatTypes.Tabular,
-                    schema: schema,
-                    path: containerPath,
-                    schemaName: path.SchemaName,
-                    primaryKeyColumns: discovered.PrimaryKeyColumns,
-                    indexes: discovered.Indexes));
+                specs.Add(described);
             }
         }
 
+        // Each container carries the keys the catalog declares on it; a foreign key whose target was not read comes back as a coded
+        // warning on the success (FDW-6309).
+        var assembled = DiscoveredContainers.AsStorageContainers(DiscoveredContainers.Assemble(
+            specs,
+            new DiscoveredKeyMessages(
+                (key, schema, table, referencedSchema, referencedTable) =>
+                    PostgreSqlSchemaDiscoveryLog.ForeignKeyTargetNotDiscovered(logger, key, schema, table, referencedSchema, referencedTable),
+                (key, schema, table, column) => PostgreSqlSchemaDiscoveryLog.KeyColumnNotFound(logger, key, schema, table, column))));
+        if (assembled.IsFailure || assembled.Value is not { } containers)
+            return assembled;
+
         PostgreSqlSchemaDiscoveryLog.ContainersRegisteredFromDiscovery(logger, containers.Count, connection.Name);
-        return GenericResult<IReadOnlyList<IStorageContainer>>.Success(containers);
+        return DiscoveredContainers.WithWarnings(assembled, discoverResult.Messages);
+    }
+
+    // ── ISingleContainerDiscovery ──────────────────────────────────────────────
+
+    /// <summary>
+    /// Reads one table or view of the PostgreSQL store from its catalog (FDW-7988): what a pipeline run uses for a table that is not a recorded container.
+    /// </summary>
+    /// <param name="connection">The open connection to read through.</param>
+    /// <param name="discoveryType">The connection's chosen option; this kind has one strategy, its catalog.</param>
+    /// <param name="pathValue">The schema the table is in.</param>
+    /// <param name="containerName">The table or view.</param>
+    /// <param name="cancellationToken">Cancellation token; a cancel is passed up as a cancel.</param>
+    /// <returns>The table with its fields and primary key; a success that holds nothing when the login sees no such table; a failure when the read failed.</returns>
+    public async Task<IGenericResult<IStorageContainer?>> DiscoverContainer(
+        IGenericConnection connection,
+        ISchemaDiscoveryType discoveryType,
+        string pathValue,
+        string containerName,
+        CancellationToken cancellationToken)
+    {
+        var logger = _logger ?? NullLogger<PostgreSqlConnectionType>.Instance;
+        if (_discoverer == null)
+            return GenericResult<IStorageContainer?>.Failure(PostgreSqlSchemaDiscoveryLog.SchemaDiscovererNotRegistered(logger));
+
+        if (connection is not PostgreSqlConnection typed)
+            return GenericResult<IStorageContainer?>.Failure(PostgreSqlSchemaDiscoveryLog.ConnectionTypeMismatch(logger));
+
+        var read = await _discoverer.DiscoverContainer(typed, pathValue, containerName, cancellationToken).ConfigureAwait(false);
+        if (read.IsFailure || read.Value is not { } discovered)
+            return read.ToNewResult<IStorageContainer?>();
+
+        var described = PostgreSqlDiscoveredSpecs.ToSpec(logger, pathValue, discovered);
+        if (described.IsFailure || described.Value is not { } table)
+            return described.ToNewResult<IStorageContainer?>();
+
+        var assembled = DiscoveredContainers.AsStorageContainers(DiscoveredContainers.Assemble(
+            [table],
+            new DiscoveredKeyMessages(
+                (key, schema, name, referencedSchema, referencedTable) =>
+                    PostgreSqlSchemaDiscoveryLog.ForeignKeyTargetNotDiscovered(logger, key, schema, name, referencedSchema, referencedTable),
+                (key, schema, name, column) => PostgreSqlSchemaDiscoveryLog.KeyColumnNotFound(logger, key, schema, name, column))));
+        if (assembled.IsFailure || assembled.Value is not { } containers)
+            return assembled.ToNewResult<IStorageContainer?>();
+
+        return containers.Count == 1
+            ? GenericResult<IStorageContainer?>.Success(containers[0])
+            : GenericResult<IStorageContainer?>.Failure(PostgreSqlSchemaDiscoveryLog.ContainerDiscoveryFailed(
+                logger, pathValue, containerName, $"the catalog read gave {containers.Count} containers for one table"));
     }
 
     /// <summary>
@@ -342,8 +403,10 @@ public sealed class PostgreSqlConnectionType
                 .Select(property => $"{property} is required for {authentication.Name} authentication"));
         }
 
+        // A name the method reads (a user name, a client id) that is not plain text is refused here, before anything is built or opened; the
+        // refusal names the property, never its value.
         return problems.Count == 0
-            ? GenericResult.Success()
+            ? authentication.ValidateNames(new System.Collections.Generic.Dictionary<string, string?>(configuration.AdditionalProperties, System.StringComparer.OrdinalIgnoreCase), logger)
             : GenericResult.Failure(ConnectionEndpointBehaviorLog.ConfigurationRejected(logger, "PostgreSql", string.Join("; ", problems)));
     }
 
@@ -352,17 +415,25 @@ public sealed class PostgreSqlConnectionType
         => ConnectionAuthentication<PostgreSqlConnectionConfiguration>.Of(nameof(PostgreSqlConnectionConfiguration.AdditionalProperties), configuration => PostgreSqlAuthenticationTypes.ByName(configuration.AuthenticationType));
 
     /// <inheritdoc/>
+    /// <remarks>Builds the kind's own provider, which reads a connection's secret from the managers it is handed (FDW-6360). At start-up those are the ones the schema declares; the factory it is given was registered without a secret-manager provider, so nothing here reads the configuration store.</remarks>
+    protected override Fdw.Results.IGenericResult<Fdw.Services.Abstractions.IImplementationServiceProvider<Fdw.Services.Connections.Abstractions.IGenericConnection, Fdw.Services.Connections.Abstractions.IConnectionImplementationConfiguration>> BuildImplementationProvider(
+        IPostgreSqlConnectionFactory factory, Fdw.Services.SecretManagers.Abstractions.ISecretManagerProvider secretManagers, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory)
+        => Fdw.Results.GenericResult<Fdw.Services.Abstractions.IImplementationServiceProvider<Fdw.Services.Connections.Abstractions.IGenericConnection, Fdw.Services.Connections.Abstractions.IConnectionImplementationConfiguration>>.Success(
+            new PostgreSqlConnectionProvider(factory, secretManagers, new AuthenticationContextAccessor(), loggerFactory?.CreateLogger<PostgreSqlConnectionProvider>()));
+
+    /// <inheritdoc/>
     /// <remarks>
     /// Asked of the authentication method the connection names, which states its own answer
     /// (<c>ConnectionAuthenticationTypeBase.UsesHostIdentity</c>). A method this kind does not know cannot be
     /// answered for, so it is refused rather than read as "no".
     /// </remarks>
-    protected override IGenericResult<bool> DecideHostIdentity(PostgreSqlConnectionConfiguration configuration)
+    protected override IGenericResult<bool> DecideHostIdentity(PostgreSqlConnectionConfiguration configuration, ILogger logger)
     {
         if (string.IsNullOrEmpty(configuration.AuthenticationType))
         {
             return GenericResult<bool>.Failure(
                 ConnectionsResultCodes.ByName("HostIdentityUndetermined"),
+                logger,
                 ResultDetails.Create("name", configuration.Name, "reason", "it names no authentication method"));
         }
 
@@ -371,23 +442,34 @@ public sealed class PostgreSqlConnectionType
         {
             return GenericResult<bool>.Failure(
                 ConnectionsResultCodes.ByName("HostIdentityUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' is not a PostgreSql authentication method"));
         }
 
-        return GenericResult<bool>.Success(authentication.UsesHostIdentity(
-            new System.Collections.Generic.Dictionary<string, string?>(configuration.AdditionalProperties, System.StringComparer.OrdinalIgnoreCase)));
+        // The method's own answer is not the whole answer: the string the connection would be opened with is built and read too, so a connection whose
+        // string signs in as the host is a host-identity connection whatever its method says. Nothing is opened here; no secret is read.
+        var values = new System.Collections.Generic.Dictionary<string, string?>(configuration.AdditionalProperties, System.StringComparer.OrdinalIgnoreCase);
+        var identity = FdwReferenceConnections.PostgreSql.PostgreSqlConnectionString.Identity(configuration, authentication, values, null, logger);
+        return identity.IsSuccess
+            ? GenericResult<bool>.Success(authentication.UsesHostIdentity(values) || FdwReferenceConnections.PostgreSql.PostgreSqlConnectionString.ActsAsHost(identity.Value!))
+            : identity.ToNewResult<bool>();
     }
+
+    /// <inheritdoc/>
+    /// <remarks>This kind calls no address that the platform administrator's list of allowed addresses governs: it opens what its configuration states (a server, a file, a path), not an http or https address.</remarks>
+    protected override IGenericResult<System.Collections.Generic.IReadOnlyList<System.Uri>> DecideAddressesCalled(PostgreSqlConnectionConfiguration configuration, ILogger logger)
+        => GenericResult<System.Collections.Generic.IReadOnlyList<System.Uri>>.Success([]);
 
     /// <inheritdoc/>
     /// <remarks>
     /// Asked of the authentication method the connection names: its credential fields, read against the connection's
     /// authentication values. Names only; a credential's value is never read here (FDW-1086).
     /// </remarks>
-    protected override IGenericResult<ConnectionCredentialSlots> DescribeCredentials(PostgreSqlConnectionConfiguration configuration)
+    protected override IGenericResult<ConnectionCredentialSlots> DescribeCredentials(PostgreSqlConnectionConfiguration configuration, ILogger logger)
     {
-        var credentials = CredentialsOf(configuration);
+        var credentials = CredentialsOf(configuration, logger);
         return credentials.IsFailure
             ? credentials.ToNewResult<ConnectionCredentialSlots>()
             : GenericResult<ConnectionCredentialSlots>.Success(
@@ -395,13 +477,30 @@ public sealed class PostgreSqlConnectionType
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A connection that names no authentication method reads no secret, so it answers <see langword="false"/> and is not asked for its
+    /// credential slots at start-up (FDW-6387); <see cref="DescribeCredentials"/> still refuses it where connections are saved and read.
+    /// A method this kind does not know is refused, as there. Otherwise the answer is whether the method has a secret credential.
+    /// </remarks>
+    protected override IGenericResult<bool> DecideReadsStoredSecret(PostgreSqlConnectionConfiguration configuration, ILogger logger)
+    {
+        if (string.IsNullOrEmpty(configuration.AuthenticationType))
+            return GenericResult<bool>.Success(false);
+
+        var credentials = CredentialsOf(configuration, logger);
+        return credentials.IsFailure
+            ? credentials.ToNewResult<bool>()
+            : GenericResult<bool>.Success(credentials.Value.Credentials.Any(credential => credential.Secret));
+    }
+
+    /// <inheritdoc/>
     /// <remarks>Refuses a field the connection's authentication method does not use rather than storing a reference nothing reads.</remarks>
     protected override IGenericResult BindCredentialReferences(
         PostgreSqlConnectionConfiguration configuration,
         string secretManagerName,
-        IReadOnlyDictionary<string, string> secretKeyByField)
+        IReadOnlyDictionary<string, string> secretKeyByField, ILogger logger)
     {
-        var credentials = CredentialsOf(configuration);
+        var credentials = CredentialsOf(configuration, logger);
         if (credentials.IsFailure)
             return credentials;
 
@@ -412,6 +511,7 @@ public sealed class PostgreSqlConnectionType
         {
             return GenericResult.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' uses no credential named {string.Join(", ", unused)}"));
@@ -424,12 +524,13 @@ public sealed class PostgreSqlConnectionType
     // The authentication method the connection names and its credentials; a connection that names none, or
     // one this kind does not know, cannot say which credentials it uses. The method travels with the credentials so a
     // caller never reads the configuration's AuthenticationType again after this has checked it.
-    private static IGenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)> CredentialsOf(PostgreSqlConnectionConfiguration configuration)
+    private static IGenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)> CredentialsOf(PostgreSqlConnectionConfiguration configuration, ILogger logger)
     {
         if (string.IsNullOrEmpty(configuration.AuthenticationType))
         {
             return GenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)>.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create("name", configuration.Name, "reason", "it names no authentication method"));
         }
 
@@ -438,6 +539,7 @@ public sealed class PostgreSqlConnectionType
         {
             return GenericResult<(string Method, IReadOnlyList<ConnectionCredentialField> Credentials)>.Failure(
                 ConnectionsResultCodes.ByName("CredentialsUndetermined"),
+                logger,
                 ResultDetails.Create(
                     "name", configuration.Name,
                     "reason", $"authentication method '{configuration.AuthenticationType}' is not a PostgreSql authentication method"));

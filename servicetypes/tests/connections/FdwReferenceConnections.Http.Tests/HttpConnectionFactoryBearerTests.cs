@@ -22,7 +22,7 @@ public sealed class HttpConnectionFactoryBearerTests
         var factory = new HttpConnectionFactory(
             NullLogger<HttpConnectionFactory>.Instance,
             new NoClients(),
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance, new AllowEveryAddress()) { DefaultTimeoutSeconds = 100 };
         var config = new HttpConnectionConfiguration
         {
             Protocol = "Rest",
@@ -57,7 +57,7 @@ public sealed class HttpConnectionFactoryBearerTests
         var factory = new HttpConnectionFactory(
             NullLogger<HttpConnectionFactory>.Instance,
             new NoClients(),
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance, new AllowEveryAddress()) { DefaultTimeoutSeconds = 100 };
         var config = new HttpConnectionConfiguration
         {
             Protocol = "Rest",
@@ -88,7 +88,7 @@ public sealed class HttpConnectionFactoryBearerTests
         var factory = new HttpConnectionFactory(
             NullLogger<HttpConnectionFactory>.Instance,
             new NoClients(),
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance, new AllowEveryAddress()) { DefaultTimeoutSeconds = 100 };
         var config = new HttpConnectionConfiguration
         {
             Protocol = "Rest",

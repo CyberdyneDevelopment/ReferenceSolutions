@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Why: the scenarios in Features/ run in this process; reqnroll.json asks for the Cucumber Messages file, as in FDW's scenario projects (FDW-8474). -->
+    <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -16,6 +18,7 @@
     <!-- Analyzer-only: emits the [ModuleInitializer] that registers the cross-assembly options into their collections at assembly load,
          as in a host. -->
     <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
   </ItemGroup>
   <PropertyGroup>
     <Include>[FdwReferenceEtl.Endpoints]*</Include>

@@ -1,7 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Fdw.Services.Authentication.Abstractions.Security;
-using Fdw.Data.DataSets.Abstractions;
 using Fdw.Services.Workspaces;
 using Fdw.Services.Workspaces.Endpoints;
 using Fdw.Services.Users;
@@ -24,9 +23,9 @@ public sealed class CreateWorkspaceNoteEndpoint : CreateWorkspaceNoteEndpointBas
         INoteConfigurationProvider notes,
         IUserConfigurationProvider users,
         IAuthenticationContextAccessor authContext,
-        IDataSetConfigurationProvider dataSets,
+        IWorkspaceSubjectLabels labels,
         IWorkspaceAccessPolicy access)
-        : base(logger, workspaces, notes, users, authContext, dataSets, access)
+        : base(logger, workspaces, notes, users, authContext, labels, access)
     {
     }
 }

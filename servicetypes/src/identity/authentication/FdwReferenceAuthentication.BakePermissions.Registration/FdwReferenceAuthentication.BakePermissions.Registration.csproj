@@ -19,6 +19,7 @@
     <PackageReference Include="Fdw.Services" />
     <PackageReference Include="Fdw.Services.Authentication" />
     <PackageReference Include="Fdw.Services.Authentication.Abstractions" />
+    <PackageReference Include="Fdw.Services.Users" />
   </ItemGroup>
 
 </Project>

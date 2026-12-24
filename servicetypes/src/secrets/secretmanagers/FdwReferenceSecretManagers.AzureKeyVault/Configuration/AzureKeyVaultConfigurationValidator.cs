@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using Fdw.Conventions;
 using System.Linq;
+using FdwReferenceSecretManagers.AzureKeyVault.Logging;
 using FluentValidation;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceSecretManagers.AzureKeyVault.Configuration;
 
@@ -23,14 +26,34 @@ public sealed class AzureKeyVaultConfigurationValidator : AbstractValidator<Azur
         "DeviceCode"
     ];
 
+    private readonly ILogger<AzureKeyVaultConfigurationValidator> _logger;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureKeyVaultConfigurationValidator"/> class.
     /// </summary>
-    public AzureKeyVaultConfigurationValidator()
+    /// <param name="logger">The logger a refused address or an undeclared host list is written to.</param>
+    public AzureKeyVaultConfigurationValidator(ILogger<AzureKeyVaultConfigurationValidator>? logger = null)
     {
+        _logger = logger ?? NullLogger<AzureKeyVaultConfigurationValidator>.Instance;
         ConfigureBasicValidation();
+        ConfigureStoredSecretValidation();
         ConfigureAuthenticationValidation();
         ConfigureOptionalSettingsValidation();
+    }
+
+    // Why every authentication method: a secret in a row is readable whether or not the method uses it (FDW-8561). Why each rule is on whether the
+    // field is empty and not on the field: FluentValidation copies a rule's value into its failure (AttemptedValue), which would carry the secret out.
+    private void ConfigureStoredSecretValidation()
+    {
+        RuleFor(x => string.IsNullOrEmpty(x.ClientSecret))
+            .Equal(true)
+            .OverridePropertyName(nameof(AzureKeyVaultConfiguration.ClientSecret))
+            .WithMessage("ClientSecret must not be stated: store the client secret in a secret manager and state ClientSecretManagerName and ClientSecretKeyName.");
+
+        RuleFor(x => string.IsNullOrEmpty(x.CertificatePassword))
+            .Equal(true)
+            .OverridePropertyName(nameof(AzureKeyVaultConfiguration.CertificatePassword))
+            .WithMessage("CertificatePassword must not be stated: a password-protected certificate file is not supported, and a secret is never stored in a row.");
     }
 
     private void ConfigureBasicValidation()
@@ -38,8 +61,7 @@ public sealed class AzureKeyVaultConfigurationValidator : AbstractValidator<Azur
         RuleFor(x => x.VaultUri)
             .NotEmpty()
             .WithMessage("VaultUri is required.")
-            .Must(BeValidVaultUri)
-            .WithMessage("VaultUri must be a valid Azure Key Vault URI (https://<vault-name>.vault.azure.net/).");
+            .Custom(CheckVaultHost);
 
         RuleFor(x => x.AuthenticationMethod)
             .NotEmpty()
@@ -71,11 +93,13 @@ public sealed class AzureKeyVaultConfigurationValidator : AbstractValidator<Azur
                 .Must(BeValidGuid)
                 .WithMessage("ClientId must be a valid GUID.");
 
-            RuleFor(x => x.ClientSecret)
+            RuleFor(x => x.ClientSecretManagerName)
                 .NotEmpty()
-                .WithMessage("ClientSecret is required for ServicePrincipal authentication.")
-                .MinimumLength(8)
-                .WithMessage("ClientSecret must be at least 8 characters long.");
+                .WithMessage("ClientSecretManagerName is required for ServicePrincipal authentication.");
+
+            RuleFor(x => x.ClientSecretKeyName)
+                .NotEmpty()
+                .WithMessage("ClientSecretKeyName is required for ServicePrincipal authentication.");
         });
     }
 
@@ -162,16 +186,30 @@ public sealed class AzureKeyVaultConfigurationValidator : AbstractValidator<Azur
         });
     }
 
-    private static bool BeValidVaultUri(string? vaultUri)
+    // Why the hosts are read here and not when the validator is built: the type declares them and a host changes them when it registers, after this
+    // validator exists (FDW-8804). When they cannot be read the save is refused with that fault's text; no host is assumed.
+    private void CheckVaultHost(string? vaultUri, ValidationContext<AzureKeyVaultConfiguration> context)
     {
-        if (string.IsNullOrWhiteSpace(vaultUri))
-            return false;
+        var suffixes = AzureKeyVaultHostSuffixes.Resolve(_logger);
+        if (suffixes.IsFailure || suffixes.Value is not { } accepted)
+        {
+            context.AddFailure(nameof(AzureKeyVaultConfiguration.VaultUri), string.Join(" ", suffixes.Messages.Select(message => message.Message)));
+            return;
+        }
 
+        if (!IsHttpsOnAcceptedHost(vaultUri, accepted))
+            context.AddFailure(
+                nameof(AzureKeyVaultConfiguration.VaultUri),
+                AzureKeyVaultHostLog.VaultUriHostRefused(_logger, string.Join(", ", accepted)).Message);
+    }
+
+    private static bool IsHttpsOnAcceptedHost(string? vaultUri, IReadOnlyList<string> suffixes)
+    {
         if (!Uri.TryCreate(vaultUri, UriKind.Absolute, out var uri))
             return false;
 
         return string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase) &&
-               uri.Host.EndsWith(".vault.azure.net", StringComparison.OrdinalIgnoreCase);
+               suffixes.Any(suffix => uri.Host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool BeValidAuthenticationMethod(string? authenticationMethod)

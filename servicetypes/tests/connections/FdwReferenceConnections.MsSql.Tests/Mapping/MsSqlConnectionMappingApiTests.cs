@@ -8,8 +8,7 @@ namespace FdwReferenceConnections.MsSql.Tests.Mapping;
 /// These tests verify the API surface without requiring an actual SqlDataReader.
 /// </summary>
 /// <remarks>
-/// Full integration tests with real SqlDataReader require database connectivity
-/// and are documented in the Integration Tests section.
+/// The behavior over a real SqlDataReader (ordinals, converters, nulls) is proved by <c>RealMsSql/RealMsSqlRowMappingTests</c> (FDW-9149).
 /// </remarks>
 public sealed class MsSqlConnectionMappingApiTests
 {
@@ -130,31 +129,6 @@ public sealed class MsSqlConnectionMappingApiTests
         // Assert
         method.ShouldNotBeNull();
         method.ReturnType.ShouldBe(typeof(RowMappingContext));
-    }
-
-    #endregion
-
-    #region Integration Test Documentation
-
-    /// <summary>
-    /// Integration tests require actual database connectivity.
-    /// The following scenarios should be tested with a real SqlDataReader:
-    ///
-    /// 1. CreateCachesConvertersOnce - Verify MsSqlConverters.All().ToDictionary() is called once
-    /// 2. CreateHandlesMissingFields - Verify ordinal = -1 for missing fields
-    /// 3. CreatePrecomputesOrdinals - Verify ordinals are cached correctly
-    /// 4. MapRowUsesPrecomputedOrdinals - Verify no GetOrdinal calls during mapping
-    /// 5. MapRowAppliesConverters - Verify converters are applied correctly
-    /// 6. MapRowHandlesNullValues - Verify DBNull handling
-    /// 7. ContextOverloadIsFaster - Benchmark comparison with legacy overload
-    /// </summary>
-    [Fact(Skip = "Documentation test - describes required integration tests")]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "DataIntegrity")]
-    public void IntegrationTestDocumentation()
-    {
-        // This test documents what integration tests are needed.
-        // Integration tests should be added when database connectivity is available.
     }
 
     #endregion

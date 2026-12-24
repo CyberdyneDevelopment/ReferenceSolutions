@@ -19,7 +19,8 @@ login may read is a schema in it, and each data set attached to a workspace is a
 
 | Setting | What it is |
 |---|---|
-| `ListenAddress`, `Port` | Where the listener binds. 1433 is SQL Server's own port. |
+| `ListenAddress` | The address the listener binds. |
+| `PortSource`, `Port` | Where the port comes from, and it is stated, never defaulted (FDW-5848). `OwnPort` binds the row's `Port` (1433 is SQL Server's own). `SlotFile` binds `ports.tds` of the file `APP_SLOT_FILE` names, so each copy of an app on A/B slots binds its own port from one row; the row then states no `Port` (0). A row without `PortSource`, one that names no source, `SlotFile` with no `APP_SLOT_FILE`, a file with no usable `ports.tds`, and `SlotFile` with a `Port` are each refused with their own message (62406-62412). |
 | `ServerName` | What `@@SERVERNAME` and `SERVERPROPERTY('ServerName')` answer. |
 | `ProductVersion`, `Edition`, `EngineEdition` | The SQL Server presented. 16.x is SQL Server 2022; engine edition 2 is Standard. |
 | `Collation`, `Language` | `SQL_Latin1_General_CP1_CI_AS` or `Latin1_General_CI_AS`; `us_english`. |

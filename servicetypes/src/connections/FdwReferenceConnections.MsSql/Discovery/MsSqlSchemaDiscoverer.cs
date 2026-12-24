@@ -256,7 +256,18 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
 
             MsSqlSchemaDiscoveryLog.SchemaDiscoveryCompleted(_logger, result.Paths.Count, result.TotalContainers, result.TotalFields);
 
-            return GenericResult<SchemaDiscoveryResult>.Success(result);
+            // A table that has a key the login could not see is said by name, not left to read as a table with none (FDW-6309).
+            var keyProperties = await MsSqlKeyVisibility.ReadProperties(sqlConnection, cancellationToken).ConfigureAwait(false);
+            var warnings = MsSqlKeyVisibility.Check(
+                [.. keyProperties.Where(properties => tableKeys.Contains((properties.Schema, properties.Table)))],
+                (schema, table) => allPrimaryKeys.ContainsKey((schema, table)),
+                (schema, table) => allForeignKeys.ContainsKey((schema, table)),
+                options.DiscoverForeignKeys,
+                _logger);
+
+            return warnings.Count == 0
+                ? GenericResult<SchemaDiscoveryResult>.Success(result)
+                : GenericResult<SchemaDiscoveryResult>.Success(result, ResultStatuses.ByName("SuccessWithWarnings"), warnings.ToArray());
         }
         catch (Exception ex)
         {
@@ -266,7 +277,7 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
     }
 
     /// <inheritdoc/>
-    public async Task<IGenericResult<DiscoveredContainer>> DiscoverContainer(
+    public async Task<IGenericResult<DiscoveredContainer?>> DiscoverContainer(
         MsSqlConnection connection,
         string schemaName,
         string objectName,
@@ -277,8 +288,7 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
             var connectResult = await connection.Connect(cancellationToken).ConfigureAwait(false);
             if (!connectResult.IsSuccess)
             {
-                return GenericResult<DiscoveredContainer>.Failure(
-                    MsSqlSchemaDiscoveryLog.ConnectionFailed(_logger, connectResult.CurrentMessage ?? "Unknown error"));
+                return connectResult.ToNewResult<DiscoveredContainer?>();
             }
 
             MsSqlSchemaDiscoveryLog.ContainerDiscoveryStarted(_logger, schemaName, objectName);
@@ -291,8 +301,9 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
             var objectType = await GetObjectType(sqlConnection, schemaName, objectName, cancellationToken).ConfigureAwait(false);
             if (objectType == null)
             {
-                return GenericResult<DiscoveredContainer>.Failure(
-                    MsSqlSchemaDiscoveryLog.ContainerNotFound(_logger, schemaName, objectName));
+                // No such table that the login can see: a success that holds nothing, never a failure a caller must tell from a read that broke (FDW-7988).
+                MsSqlSchemaDiscoveryLog.ContainerNotFound(_logger, schemaName, objectName);
+                return GenericResult<DiscoveredContainer?>.Success(null);
             }
 
             // Discover columns
@@ -319,11 +330,13 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
 
             MsSqlSchemaDiscoveryLog.ContainerDiscovered(_logger, objectType, schemaName, objectName, fields.Count);
 
-            return GenericResult<DiscoveredContainer>.Success(container);
+            return GenericResult<DiscoveredContainer?>.Success(container);
         }
         catch (Exception ex)
         {
-            return GenericResult<DiscoveredContainer>.Failure(
+            // A cancel is passed up as a cancel, never answered as a failed discovery (FDW-7988).
+            cancellationToken.ThrowIfCancellationRequested();
+            return GenericResult<DiscoveredContainer?>.Failure(
                 MsSqlSchemaDiscoveryLog.ContainerDiscoveryFailed(_logger, schemaName, objectName, ex.Message));
         }
     }

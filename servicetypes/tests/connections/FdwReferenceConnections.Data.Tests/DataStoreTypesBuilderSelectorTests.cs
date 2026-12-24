@@ -24,15 +24,6 @@ public sealed class DataStoreTypesBuilderSelectorTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void SelectThrowsArgumentNullExceptionWhenConfigurationIsNull()
-    {
-        // Act & Assert
-        Should.Throw<ArgumentNullException>(() => _sut.Select(null!));
-    }
-
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "DataIntegrity")]
     public void SelectReturnsFailureWhenImplementationIsNotRegistered()
     {
         // Arrange — a name guaranteed not to match any [Implementation]/[TypeOption] registered

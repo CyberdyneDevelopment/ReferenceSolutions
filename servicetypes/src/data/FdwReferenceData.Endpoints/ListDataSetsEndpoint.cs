@@ -20,11 +20,12 @@ public class ListDataSetsEndpoint : ListDataSetsEndpointBase
     /// </summary>
     public ListDataSetsEndpoint(
         IDataSetConfigurationProvider dataSetProvider,
+        IDataSetRecordProvider records,
         ICategoryConfigurationProvider categories,
         IDataSetStatuses statuses,
         ILogger<ListDataSetsEndpoint> logger,
         ITagService? tags = null)
-        : base(logger, dataSetProvider, categories, statuses, tags)
+        : base(logger, dataSetProvider, records, categories, statuses, tags)
     {
     }
 

@@ -140,20 +140,6 @@ public static partial class CredentialLog
     public static partial IGenericMessage HmacKeyNotConfigured(ILogger logger);
 
     /// <summary>
-    /// Logs that the store holding personal access tokens was never named by the host.
-    /// </summary>
-    /// <remarks>
-    /// These handlers are the only readers of the SecretManagers operational store, which is why the
-    /// check lives here rather than in SecretManagerTypes' Registration phase: a host that registers
-    /// secret managers without this package has no such store, and demanding one there would fail a
-    /// host that is entirely correct.
-    /// </remarks>
-    /// <param name="logger">The logger to write the event to.</param>
-    /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
-    [MessageLogging(EventId = 61004, Level = LogLevel.Error, Message = "SecretManagerTypes.OperationalConnection is not set; the host must name the store holding auth.PersonalAccessToken before credentials can be read or written")]
-    public static partial IGenericMessage OperationalConnectionNotSet(ILogger logger);
-
-    /// <summary>
     /// Logs the execution of a credential SQL query for a given operation and schema.
     /// </summary>
     /// <param name="logger">The logger to write the event to.</param>

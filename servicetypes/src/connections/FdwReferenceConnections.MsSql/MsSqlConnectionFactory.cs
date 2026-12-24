@@ -1,3 +1,4 @@
+using Fdw.Data.MsSql;
 using Fdw.Services.Connections.Sql;
 using Fdw.Services;
 using System;
@@ -12,7 +13,7 @@ using Fdw.Services.Connections.MsSql.Authentication;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.Connections.MsSql;
-using Fdw.Services.Settings;
+using Fdw.ServiceTypes;
 using FdwReferenceConnections.MsSql.Logging;
 
 namespace FdwReferenceConnections.MsSql;
@@ -36,6 +37,49 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
     /// Null when the factory was built without a connection type: the connections it builds then keep every value a parameter.
     /// </summary>
     public int? DefaultMaxParametersBeforeTempTable { get; init; }
+
+    /// <summary>
+    /// Gets the command timeout, in whole seconds, of a connection that states none: the default declared on the connection type and handed to the
+    /// factory when the type registers it (FDW-4904). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultCommandTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Gets the connect timeout, in whole seconds, of a connection that states none: the default declared on the connection type and handed to the
+    /// factory when the type registers it (FDW-4904). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultConnectionTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Gets the probe timeout, in whole seconds, of a connection that states none: the default declared on the connection type and handed to the
+    /// factory when the type registers it (FDW-4904). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultProbeTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Gets the separate session context batch's timeout, in whole seconds, of a connection that states none: the default declared on the
+    /// connection type and handed to the factory when the type registers it (FDW-4904). Null when the factory was built without its type: a
+    /// connection must then state its own.
+    /// </summary>
+    public int? DefaultSessionContextApplyTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Gets the bulk copy batch size of a connection that states none: the default declared on the connection type and handed to the factory when
+    /// the type registers it (FDW-4959). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultBulkCopyBatchSize { get; init; }
+
+    /// <summary>
+    /// Gets the bulk copy timeout, in whole seconds, of a connection that states none: the default declared on the connection type and handed to
+    /// the factory when the type registers it (FDW-4959). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultBulkCopyTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Gets whether a bulk copy of a connection that states no choice takes a table lock: the default declared on the connection type and handed
+    /// to the factory when the type registers it (FDW-4959). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public bool? DefaultBulkCopyTableLock { get; init; }
     private readonly ILogger<MsSqlConnection> _connectionLogger;
     // Why the ACCESSOR and not an IAuthenticationContext: this factory is registered Singleton (the
     // three-phase eager-resolve/cache pattern requires it), so any IAuthenticationContext captured
@@ -50,10 +94,6 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
     // Register. Null only on the provider-less constructor below, and that is a state
     // the authentication type decides whether to care about.
     private readonly ISecretManagerProvider? _secretManagerProvider;
-    // Why Lazy: the settings are read through connections, so a factory that took the provider itself would wait on the connection it is
-    // building (FDW-3284). Null in a host that registers no settings, and on the provider-less constructor, whose connection (the one that
-    // reaches PlatformConfiguration) must state its own command timeout because the settings are read through it.
-    private readonly Lazy<IEffectiveSettingsProvider>? _settings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MsSqlConnectionFactory"/> class that resolves
@@ -67,22 +107,16 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
     /// SESSION_CONTEXT injection. Optional: a host whose connection kinds declare no session
     /// contexts never registers one.
     /// </param>
-    /// <param name="settings">
-    /// The host's settings, read for the command timeout of a connection that states none (FDW-3284). Optional: a host that registers no
-    /// settings never builds a connection without a stated timeout.
-    /// </param>
     public MsSqlConnectionFactory(
         ILogger<MsSqlConnectionFactory> logger,
         ILogger<MsSqlConnection> connectionLogger,
         ISecretManagerProvider secretManagerProvider,
-        IAuthenticationContextAccessor? authenticationContextAccessor = null,
-        Lazy<IEffectiveSettingsProvider>? settings = null)
+        IAuthenticationContextAccessor? authenticationContextAccessor = null)
     {
         _logger = logger;
         _connectionLogger = connectionLogger;
         _secretManagerProvider = secretManagerProvider;
         _authenticationContextAccessor = authenticationContextAccessor;
-        _settings = settings;
     }
 
     /// <summary>
@@ -112,7 +146,6 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
         _connectionLogger = connectionLogger;
         _secretManagerProvider = null;
         _authenticationContextAccessor = authenticationContextAccessor;
-        _settings = null;
     }
 
 
@@ -137,7 +170,7 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
     public IGenericResult<SecretRequirement> RequiredSecret(IGenericConfiguration configuration)
         => Unwrap(configuration) is { } typed
             ? MsSqlAuthenticationTypes.ByName(typed.AuthenticationType)
-                .RequiredSecret(NormalizeAuthValues(typed.AdditionalProperties))
+                .RequiredSecret(NormalizeAuthValues(typed.AdditionalProperties), _logger)
             : GenericResult<SecretRequirement>.Failure(
                 MsSqlConnectionFactoryLogger.InvalidConfigurationType(
                     _logger, configuration?.GetType().Name ?? "null"));
@@ -205,17 +238,29 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
             return GenericResult<IGenericConnection>.Failure(
                 MsSqlConnectionFactoryLogger.PoolSizeNotUsable(_logger, name, configuration.MinPoolSize, configuration.MaxPoolSize));
 
-        // Never defaulted (FDW-3284): the command timeout is the connection's own, else the instance's setting DefaultCommandTimeoutSeconds, and
-        // a connection that has neither is refused, naming it and the setting.
-        var commandTimeout = InstanceCommandTimeout.Resolve(configuration.CommandTimeoutSeconds, _settings, "connection", name, _logger);
+        // No number in code (FDW-4904): the command and connect timeouts are the connection's own, else the defaults its connection type declares,
+        // which a host changes at registration. A factory built without its type has none, and a connection that states none is refused, naming it.
+        var commandTimeout = DeclaredSeconds.Effective(configuration.CommandTimeoutSeconds, DefaultCommandTimeoutSeconds, "MsSql", nameof(MsSqlConnectionConfiguration.CommandTimeoutSeconds), _logger);
         if (commandTimeout.IsFailure)
             return commandTimeout.ToNewResult<IGenericConnection>();
 
-        // Never defaulted (FDW-3580): the connect timeout is read as the command timeout is, the connection's own, else the
-        // instance's setting DefaultConnectionTimeoutSeconds, and a connection that has neither is refused.
-        var connectTimeout = InstanceConnectionTimeout.Resolve(configuration.ConnectionTimeoutSeconds, _settings, "connection", name, _logger);
+        var connectTimeout = DeclaredSeconds.Effective(configuration.ConnectionTimeoutSeconds, DefaultConnectionTimeoutSeconds, "MsSql", nameof(MsSqlConnectionConfiguration.ConnectionTimeoutSeconds), _logger);
         if (connectTimeout.IsFailure)
             return connectTimeout.ToNewResult<IGenericConnection>();
+
+        // The probe's and the separate session context batch's own bounds (FDW-4904), resolved the same way.
+        var probeTimeout = DeclaredSeconds.Effective(configuration.ProbeTimeoutSeconds, DefaultProbeTimeoutSeconds, "MsSql", nameof(MsSqlConnectionConfiguration.ProbeTimeoutSeconds), _logger);
+        if (probeTimeout.IsFailure)
+            return probeTimeout.ToNewResult<IGenericConnection>();
+
+        var applyTimeout = DeclaredSeconds.Effective(configuration.SessionContextApplyTimeoutSeconds, DefaultSessionContextApplyTimeoutSeconds, "MsSql", nameof(MsSqlConnectionConfiguration.SessionContextApplyTimeoutSeconds), _logger);
+        if (applyTimeout.IsFailure)
+            return applyTimeout.ToNewResult<IGenericConnection>();
+
+        // The bulk copy's settings (FDW-4959): the connection's own, else the type's declared defaults.
+        var bulkCopy = BulkCopySettings(configuration);
+        if (bulkCopy.IsFailure)
+            return bulkCopy.ToNewResult<IGenericConnection>();
 
         // Why: ByName returns the NotFound sentinel for an unrecognized type -- never null. An
         // unknown authentication type is a configuration defect, not "no authentication".
@@ -235,14 +280,14 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
         // provider's job, asynchronously, before it calls here. If the authentication type needs one
         // and none was resolved, building the connection string anyway would silently produce a
         // passwordless connection string rather than the one actually configured.
-        var requirement = auth.RequiredSecret(normalizedValues);
+        var requirement = auth.RequiredSecret(normalizedValues, _logger);
         if (!requirement.IsSuccess)
             return requirement.ToNewResult<IGenericConnection>();
         if (!requirement.Value.IsEmpty && string.IsNullOrEmpty(resolvedSecret))
             return GenericResult<IGenericConnection>.Failure(
                 MsSqlConnectionFactoryLogger.SecretManagerRequired(_logger, name, requirement.Value.KeyName));
 
-        var built = BuildConnectionString(configuration, auth, normalizedValues, resolvedSecret, name, connectTimeout.Value);
+        var built = BuildConnectionString(configuration, auth, normalizedValues, resolvedSecret, name, connectTimeout.Value, commandTimeout.Value);
         if (!built.IsSuccess)
             return built.ToNewResult<IGenericConnection>();
 
@@ -254,6 +299,9 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
             _authenticationContextAccessor)
         {
             TranslationSettings = TranslationSettings.Resolve(configuration.MaxParametersBeforeTempTable, declaredDefault),
+            ProbeTimeoutSeconds = probeTimeout.Value,
+            SessionContextApplyTimeoutSeconds = applyTimeout.Value,
+            BulkCopySettings = bulkCopy.Value!,
         });
     }
 
@@ -280,7 +328,8 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
         IReadOnlyDictionary<string, string?> authValues,
         string? resolvedPassword,
         string connectionName,
-        int connectTimeoutSeconds)
+        int connectTimeoutSeconds,
+        int commandTimeoutSeconds)
     {
         if (auth.IsEmpty)
         {
@@ -288,41 +337,38 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
                 MsSqlConnectionFactoryLogger.AuthenticationTypeNotSpecified(_logger, connectionName));
         }
 
-        var validation = auth.Validate(authValues);
+        var validation = auth.Validate(authValues, _logger);
         if (!validation.IsSuccess)
         {
             return validation.ToNewResult<ConnectionStringResult>();
         }
 
-        var fragmentResult = auth.BuildAuthFragment(authValues, resolvedPassword);
-        if (!fragmentResult.IsSuccess || fragmentResult.Value is null)
+        var identity = MsSqlConnectionString.Identity(configuration, auth, authValues, resolvedPassword, _logger);
+        if (!identity.IsSuccess)
         {
-            return fragmentResult.ToNewResult<ConnectionStringResult>();
+            return identity.ToNewResult<ConnectionStringResult>();
         }
 
-        var connectionString = BuildConnectionStringBuilder(configuration, fragmentResult.Value, connectTimeoutSeconds).ConnectionString;
+        var connectionString = ApplyOptions(identity.Value!, configuration, connectTimeoutSeconds, commandTimeoutSeconds).ConnectionString;
         return GenericResult<ConnectionStringResult>.Success(new ConnectionStringResult(connectionString));
     }
 
     /// <summary>
-    /// Builds the full connection string as named <see cref="SqlConnectionStringBuilder"/> properties.
+    /// Sets the connection's options on the builder that already carries its server, database and authentication.
     /// </summary>
     /// <remarks>
-    /// The auth fragment (e.g. "User Id=x;Password=y;") is parsed into the builder via its
-    /// constructor — SqlConnectionStringBuilder recognizes those keys as strongly-typed properties
-    /// (UserID/Password) — then every other option is set by name. No raw key=value string appends.
+    /// Every value is a typed <see cref="SqlConnectionStringBuilder"/> property, which quotes it. No connection string is made by text.
     /// </remarks>
-    private static SqlConnectionStringBuilder BuildConnectionStringBuilder(MsSqlConnectionConfiguration configuration, string authFragment, int connectTimeoutSeconds)
+    private static SqlConnectionStringBuilder ApplyOptions(SqlConnectionStringBuilder builder, MsSqlConnectionConfiguration configuration, int connectTimeoutSeconds, int commandTimeoutSeconds)
     {
-        var builder = new SqlConnectionStringBuilder(authFragment)
-        {
-            DataSource = BuildServerPart(configuration),
-            ConnectTimeout = connectTimeoutSeconds,
-            Encrypt = configuration.Encrypt,
-            TrustServerCertificate = configuration.TrustServerCertificate,
-            Pooling = configuration.EnableConnectionPooling,
-            MultipleActiveResultSets = configuration.EnableMultipleActiveResultSets,
-        };
+        builder.ConnectTimeout = connectTimeoutSeconds;
+        // Every command opened on this connection takes the connection's command timeout unless it sets its own (FDW-4904): the schema
+        // discoverer's, DataVault's and the record statements' commands set none, and so no longer take the driver's own 30 seconds.
+        builder.CommandTimeout = commandTimeoutSeconds;
+        builder.Encrypt = configuration.Encrypt;
+        builder.TrustServerCertificate = configuration.TrustServerCertificate;
+        builder.Pooling = configuration.EnableConnectionPooling;
+        builder.MultipleActiveResultSets = configuration.EnableMultipleActiveResultSets;
 
         // Pool sizes apply to a pooled connection only: one that does not pool states none, and SqlConnectionStringBuilder refuses a
         // MaxPoolSize of 0 even with pooling off.
@@ -331,12 +377,6 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
             builder.MinPoolSize = configuration.MinPoolSize;
             builder.MaxPoolSize = configuration.MaxPoolSize;
         }
-
-        if (!string.IsNullOrEmpty(configuration.Database))
-            builder.InitialCatalog = configuration.Database;
-
-        if (!string.IsNullOrEmpty(configuration.ApplicationName))
-            builder.ApplicationName = configuration.ApplicationName;
 
         return builder;
     }
@@ -347,15 +387,18 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
         => !configuration.EnableConnectionPooling
            || (configuration.MaxPoolSize >= 1 && configuration.MinPoolSize >= 0 && configuration.MinPoolSize <= configuration.MaxPoolSize);
 
-    // Why: named instances and non-default ports are both expressed as part of the DataSource value
-    // itself (SqlConnectionStringBuilder has no separate Port/InstanceName property).
-    private static string BuildServerPart(MsSqlConnectionConfiguration configuration)
+    // A bulk copy's batch size, timeout and table lock: each the connection's own, else the default its type declared.
+    private IGenericResult<MsSqlBulkCopySettings> BulkCopySettings(MsSqlConnectionConfiguration configuration)
     {
-        if (!string.IsNullOrEmpty(configuration.InstanceName))
-            return $"{configuration.Server}\\{configuration.InstanceName}";
-        if (configuration.Port != 1433 && configuration.Port > 0)
-            return $"{configuration.Server},{configuration.Port}";
-        return configuration.Server;
+        var batchSize = DeclaredSetting.EffectiveCount(configuration.BulkCopyBatchSize, DefaultBulkCopyBatchSize, "MsSql", nameof(MsSqlConnectionConfiguration.BulkCopyBatchSize), _logger);
+        if (batchSize.IsFailure)
+            return batchSize.ToNewResult<MsSqlBulkCopySettings>();
+        var timeout = DeclaredSeconds.Effective(configuration.BulkCopyTimeoutSeconds, DefaultBulkCopyTimeoutSeconds, "MsSql", nameof(MsSqlConnectionConfiguration.BulkCopyTimeoutSeconds), _logger);
+        if (timeout.IsFailure)
+            return timeout.ToNewResult<MsSqlBulkCopySettings>();
+        var tableLock = DeclaredSetting.EffectiveFlag(configuration.BulkCopyTableLock, DefaultBulkCopyTableLock, "MsSql", nameof(MsSqlConnectionConfiguration.BulkCopyTableLock), _logger);
+        return tableLock.IsFailure
+            ? tableLock.ToNewResult<MsSqlBulkCopySettings>()
+            : GenericResult<MsSqlBulkCopySettings>.Success(new MsSqlBulkCopySettings(batchSize.Value, timeout.Value, tableLock.Value));
     }
-
 }

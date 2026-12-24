@@ -1,5 +1,6 @@
 using Fdw.Services.Connections.MsSql.Authentication;
 using System.Linq;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.MsSql.Tests;
 
@@ -44,7 +45,7 @@ public class MsSqlAuthenticationMethodsTests
     {
         var configuration = new MsSqlConnectionConfiguration { Port = 1433, Encrypt = true, EnableConnectionPooling = true, MaxPoolSize = 100, Server = "localhost", DefaultSchema = "dbo", Name = "Warehouse", AuthenticationType = "SqlAuth" };
 
-        var slots = new MsSqlConnectionType().CredentialSlots(configuration);
+        var slots = new MsSqlConnectionType().CredentialSlots(configuration, NullLogger.Instance);
 
         slots.IsSuccess.ShouldBeTrue();
         slots.Value!.Credentials.ShouldHaveSingleItem().Label.ShouldBe("Password");

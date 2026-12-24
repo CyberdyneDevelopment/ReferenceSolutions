@@ -32,6 +32,7 @@
     <PackageReference Include="Fdw.Messages" />
     <PackageReference Include="Fdw.Results" />
     <PackageReference Include="Fdw.Results.Abstractions" />
+    <PackageReference Include="Fdw.Schema.Ddl.MsSql" />
     <PackageReference Include="Fdw.Services" />
     <PackageReference Include="Fdw.Services.Authentication.Abstractions" />
     <PackageReference Include="Fdw.Services.Connections" />

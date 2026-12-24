@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Fdw.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Notifications.Abstractions;
+using Fdw.Services.Outbound;
 using Fdw.Services.Notifications.Logging;
 using FdwReferenceNotifications.Teams.Logging;
 using Fdw.Services.Notifications.Results;
@@ -25,7 +26,11 @@ namespace FdwReferenceNotifications.Teams;
 public sealed class TeamsNotificationService : INotificationService
 {
     private readonly TeamsNotificationConfiguration _configuration;
+    /// <summary>The name of the HTTP client a Teams message is posted with; its handler calls only addresses the platform administrator allows (FDW-9245).</summary>
+    public const string ClientName = "TeamsNotifications";
+
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IOutboundAddressPolicy _outboundAddresses;
     private readonly ILogger<TeamsNotificationService> _logger;
 
     /// <summary>
@@ -34,11 +39,14 @@ public sealed class TeamsNotificationService : INotificationService
     /// <param name="logger">The logger instance.</param>
     /// <param name="httpClientFactory">The HTTP client factory.</param>
     /// <param name="configuration">The Teams target this service posts to.</param>
+    /// <param name="outboundAddresses">The platform administrator's list of the addresses the host may call (FDW-9245).</param>
     public TeamsNotificationService(
         ILogger<TeamsNotificationService> logger,
         IHttpClientFactory httpClientFactory,
-        TeamsNotificationConfiguration configuration)
+        TeamsNotificationConfiguration configuration,
+        IOutboundAddressPolicy outboundAddresses)
     {
+        _outboundAddresses = outboundAddresses ?? throw new ArgumentNullException(nameof(outboundAddresses));
         // Why the configuration is handed in rather than watched through IOptionsMonitor: this
         // service is built per configured Teams target by the factory, the way every other channel
         // is. A monitor would bind one appsettings block for the whole process and make a second
@@ -73,14 +81,12 @@ public sealed class TeamsNotificationService : INotificationService
     {
         if (request.Recipients.Count == 0 && string.IsNullOrEmpty(Configuration.DefaultWebhookUrl))
         {
-            NotificationLogger.NoRecipients(_logger);
-            return GenericResult.Failure(NotificationResultCodes.ByName("NoWebhookUrl"));
+            return GenericResult.Failure(NotificationResultCodes.ByName("NoWebhookUrl"), _logger);
         }
 
         if (string.IsNullOrWhiteSpace(request.Message))
         {
-            NotificationLogger.EmptyMessage(_logger);
-            return GenericResult.Failure(NotificationResultCodes.ByName("EmptyMessage"));
+            return GenericResult.Failure(NotificationResultCodes.ByName("EmptyMessage"), _logger);
         }
 
         // Validate webhook URLs
@@ -90,9 +96,9 @@ public sealed class TeamsNotificationService : INotificationService
                 (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
                  !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
             {
-                NotificationLogger.ValidationFailed(_logger, $"Invalid webhook URL: {recipient}");
                 return GenericResult.Failure(
                     NotificationResultCodes.ByName("InvalidWebhookUrl"),
+                    _logger,
                     ResultDetails.Create().With("WebhookUrl", recipient));
             }
         }
@@ -113,9 +119,22 @@ public sealed class TeamsNotificationService : INotificationService
                 ? request.Recipients
                 : new[] { Configuration.DefaultWebhookUrl! };
 
+            // Every address the message is posted to is one the platform administrator allows; a channel stored before the check, and a recipient a
+            // send names, are refused here with the coded failure and nothing is posted. The client's handler asks again where the host connects (FDW-9245).
+            foreach (var webhookUrl in webhookUrls)
+            {
+                var reachable = Uri.TryCreate(webhookUrl, UriKind.Absolute, out var target)
+                    ? await _outboundAddresses.Check(target, cancellationToken).ConfigureAwait(false)
+                    : GenericResult.Failure(NotificationResultCodes.ByName("InvalidWebhookUrl"), _logger, ResultDetails.Create().With("WebhookUrl", webhookUrl));
+                if (reachable.IsFailure)
+                {
+                    return reachable.ToNewResult<INotificationResult>();
+                }
+            }
+
             string? lastError = null;
 
-            using var httpClient = _httpClientFactory.CreateClient("TeamsNotifications");
+            using var httpClient = _httpClientFactory.CreateClient(ClientName);
             httpClient.Timeout = TimeSpan.FromSeconds(Configuration.TimeoutSeconds);
 
             foreach (var webhookUrl in webhookUrls)
@@ -227,10 +246,11 @@ public sealed class TeamsNotificationService : INotificationService
     {
         if (command is INotificationRequest request)
         {
-            return Task.FromResult(GenericResult<T>.Failure(NotificationResultCodes.ByName("UseSendMethod")));
+            return Task.FromResult(GenericResult<T>.Failure(NotificationResultCodes.ByName("UseSendMethod"), _logger));
         }
         return Task.FromResult(GenericResult<T>.Failure(
             NotificationResultCodes.ByName("UnsupportedCommand"),
+            _logger,
             ResultDetails.Create().With("CommandType", command?.GetType().Name ?? LogPlaceholders.NullName)));
     }
 
@@ -239,10 +259,11 @@ public sealed class TeamsNotificationService : INotificationService
     {
         if (command is INotificationRequest request)
         {
-            return Task.FromResult(GenericResult.Failure(NotificationResultCodes.ByName("UseSendMethod")));
+            return Task.FromResult(GenericResult.Failure(NotificationResultCodes.ByName("UseSendMethod"), _logger));
         }
         return Task.FromResult(GenericResult.Failure(
             NotificationResultCodes.ByName("UnsupportedCommand"),
+            _logger,
             ResultDetails.Create().With("CommandType", command?.GetType().Name ?? LogPlaceholders.NullName)));
     }
 

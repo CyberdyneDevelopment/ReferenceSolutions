@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceHosts.ResponseBuffering.Logging;
 
 /// <summary>Structured events for the response-buffering host option.</summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class ResponseBufferingHostLog
 {
     /// <summary>Logs that the configuration handed to the factory was not a response-buffering record.</summary>
@@ -12,7 +13,8 @@ public static partial class ResponseBufferingHostLog
     /// <param name="actualType">The type actually supplied.</param>
     /// <returns>The structured message for the event.</returns>
     [MessageLogging(EventId = 62001, Level = LogLevel.Error,
-        Message = "The response-buffering host factory was given a '{actualType}', not a ResponseBufferingHostConfiguration")]
+        Message = "The response-buffering host factory was given a '{actualType}', not a ResponseBufferingHostConfiguration",
+        TypeCode = new[] { 'B', 'U', 'F', 'F', 'E', 'R', 'I', 'N', 'G', 'H', 'O', 'S', 'T' })]
     public static partial IGenericMessage ConfigurationNotResponseBuffering(ILogger logger, string actualType);
 
     /// <summary>Logs that a command was sent to a service that executes nothing.</summary>

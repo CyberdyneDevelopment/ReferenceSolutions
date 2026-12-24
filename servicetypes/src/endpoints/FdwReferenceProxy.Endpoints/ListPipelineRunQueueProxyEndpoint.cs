@@ -1,6 +1,6 @@
-using System.Net.Http;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -12,10 +12,10 @@ namespace FdwReferenceProxy.Endpoints;
 public sealed class ListPipelineRunQueueProxyEndpoint : EtlRelayEndpointBase
 {
     /// <summary>Initializes a new instance of the <see cref="ListPipelineRunQueueProxyEndpoint"/> class.</summary>
-    /// <param name="factory">The HTTP client factory that holds the ETL server's named client.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger.</param>
-    public ListPipelineRunQueueProxyEndpoint(IHttpClientFactory factory, ILogger<ListPipelineRunQueueProxyEndpoint> logger)
-        : base(factory, logger, new EtlRelay(
+    public ListPipelineRunQueueProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<ListPipelineRunQueueProxyEndpoint> logger)
+        : base(jobClients, logger, new EtlRelay(
             Http.GET, "/etl/queue", "pipelines:read", "etl/queue",
             "List the pipeline run queue (proxy)",
             "Forwards to the ETL server, which runs pipelines. Answers the runs in flight and the runs waiting, in the order they will start, each waiting run with the reason it cannot start now.",

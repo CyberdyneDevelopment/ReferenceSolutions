@@ -15,15 +15,15 @@ namespace FdwReferenceCredentials.Sql.Logging;
 public static partial class AgentKeyLog
 {
     /// <summary>Logged at Information level when an agent key is created.</summary>
-    [MessageLogging(EventId = 11000, Level = LogLevel.Information, Message = "Agent key '{label}' created for user '{userId}' (key '{keyId}')")]
+    [MessageLogging(EventId = 11000, Level = LogLevel.Information, Message = "Agent key '{label}' created for user '{userId}' (key '{keyId}')", TypeCode = new[] { 'S', 'Q', 'L', 'A', 'G', 'E', 'N', 'T', 'K', 'E', 'Y' })]
     public static partial IGenericMessage KeyCreated(ILogger logger, Guid userId, Guid keyId, string label);
 
     /// <summary>Logged at Information level when an agent key is deleted.</summary>
-    [MessageLogging(EventId = 11001, Level = LogLevel.Information, Message = "Agent key '{keyId}' deleted for user '{userId}'")]
+    [MessageLogging(EventId = 11001, Level = LogLevel.Information, Message = "Agent key '{keyId}' deleted for user '{userId}'", TypeCode = new[] { 'S', 'Q', 'L', 'A', 'G', 'E', 'N', 'T', 'K', 'E', 'Y' })]
     public static partial IGenericMessage KeyDeleted(ILogger logger, Guid userId, Guid keyId);
 
     /// <summary>Logged at Warning level when an agent key is not found for the caller.</summary>
-    [MessageLogging(EventId = 31000, Level = LogLevel.Warning, Message = "Agent key '{keyId}' not found for user '{userId}'")]
+    [MessageLogging(EventId = 31000, Level = LogLevel.Warning, Message = "Agent key '{keyId}' not found for user '{userId}'", TypeCode = new[] { 'S', 'Q', 'L', 'A', 'G', 'E', 'N', 'T', 'K', 'E', 'Y' })]
     public static partial IGenericMessage KeyNotFound(ILogger logger, Guid userId, Guid keyId);
 
     /// <summary>Logged at Error level when a database error occurs during an agent key operation.</summary>
@@ -50,7 +50,7 @@ public static partial class AgentKeyLog
     /// <param name="logger">The logger.</param>
     /// <returns>The message.</returns>
     /// <remarks>No parameter: the only input is the raw key, which is a credential.</remarks>
-    [MessageLogging(EventId = 21000, Level = LogLevel.Trace, Message = "Validating an agent key")]
+    [MessageLogging(EventId = 21000, Level = LogLevel.Trace, Message = "Validating an agent key", TypeCode = new[] { 'S', 'Q', 'L', 'A', 'G', 'E', 'N', 'T', 'K', 'E', 'Y' })]
     public static partial IGenericMessage ValidatingKey(ILogger logger);
 
     /// <summary>Logs a key whose hash matched nothing.</summary>
@@ -79,7 +79,7 @@ public static partial class AgentKeyLog
     /// <param name="keyId">The key's id.</param>
     /// <param name="userId">The owner.</param>
     /// <returns>The message.</returns>
-    [MessageLogging(EventId = 11002, Level = LogLevel.Information, Message = "Agent key '{keyId}' validated for user {userId}")]
+    [MessageLogging(EventId = 11002, Level = LogLevel.Information, Message = "Agent key '{keyId}' validated for user {userId}", TypeCode = new[] { 'S', 'Q', 'L', 'A', 'G', 'E', 'N', 'T', 'K', 'E', 'Y' })]
     public static partial IGenericMessage KeyValidated(ILogger logger, Guid keyId, Guid userId);
 
     /// <summary>Logs a failure to record the key's last use.</summary>
@@ -87,6 +87,6 @@ public static partial class AgentKeyLog
     /// <param name="keyId">The key's id.</param>
     /// <returns>The message.</returns>
     /// <remarks>Deliberately not fatal: a valid key is still valid if the touch fails.</remarks>
-    [MessageLogging(EventId = 21001, Level = LogLevel.Debug, Message = "Agent key '{keyId}' validated but its last-used timestamp was not recorded")]
+    [MessageLogging(EventId = 21001, Level = LogLevel.Debug, Message = "Agent key '{keyId}' validated but its last-used timestamp was not recorded", TypeCode = new[] { 'S', 'Q', 'L', 'A', 'G', 'E', 'N', 'T', 'K', 'E', 'Y' })]
     public static partial IGenericMessage LastUsedNotRecorded(ILogger logger, Guid keyId);
 }

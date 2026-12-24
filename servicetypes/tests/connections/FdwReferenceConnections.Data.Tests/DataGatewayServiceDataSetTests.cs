@@ -54,6 +54,13 @@ public sealed class DataGatewayServiceDataSetTests
             .Setup(p => p.Get(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string store, string _, string _, CancellationToken _) =>
                 GenericResult<IDataContainer>.Success(BuildContainer(ConnectionIdFor(store))));
+
+        // Why the joined overload too (FDW-4991): a Compound read resolves the containers it joins with its primary, as the gateway does
+        // for any command that joins (FDW-4328), so the translator finds the join target in the store.
+        _dataStoreProviderMock
+            .Setup(p => p.Get(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string store, string _, string _, IReadOnlyCollection<string> _, CancellationToken _) =>
+                GenericResult<IDataContainer>.Success(BuildContainer(ConnectionIdFor(store))));
     }
 
     /// <summary>
@@ -87,14 +94,26 @@ public sealed class DataGatewayServiceDataSetTests
         return containerMock.Object;
     }
 
+    // A read as a data gateway makes it: with the policy that says whether a join in memory ignores case (FDW-8053), here one whose server does.
     private DataSetExecutionContext BuildContext(IDataSetImplementationConfiguration config)
+        => BuildContext(config, IgnoringCase());
+
+    private DataSetExecutionContext BuildContext(IDataSetImplementationConfiguration config, IInMemoryJoinPolicy? joinPolicy)
         => new(
             config,
             _connectionProviderMock.Object,
             _dataStoreProviderMock.Object,
             new PredicatePushdownAnalyzer(NullLogger<PredicatePushdownAnalyzer>.Instance),
             TestFieldTransformations.NoAttachments(),
-            NullLogger.Instance);
+            NullLogger.Instance,
+            joinPolicy: joinPolicy);
+
+    private static IInMemoryJoinPolicy IgnoringCase()
+    {
+        var policy = new Mock<IInMemoryJoinPolicy>();
+        policy.Setup(p => p.IgnoresCase(It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<bool>.Success(true));
+        return policy.Object;
+    }
 
     // ===================================================================================
     // Simple strategy
@@ -271,7 +290,7 @@ public sealed class DataGatewayServiceDataSetTests
         [
             CreateSourceConfig("S1", "conn1", containerName: "T1", dataStoreName: "StoreA"),
             CreateSourceConfig("S2", "conn2", containerName: "T2", dataStoreName: "StoreB"),
-        ]);
+        ], sourceCombination: "Union");
 
         var result = await new CompoundDataSetType().Execute<string>(BuildContext(dataset), CreateCommand().Object, TestContext.Current.CancellationToken);
 
@@ -288,7 +307,7 @@ public sealed class DataGatewayServiceDataSetTests
         [
             CreateSourceConfig("S1", "conn1", containerName: "T1", dataStoreName: "StoreA"),
             CreateSourceConfig("S2", "conn1", containerName: "T2", dataStoreName: "StoreA"),
-        ]);
+        ], sourceCombination: "Union");
         SetupExecuteConnection("StoreA", "compound-result");
 
         var result = await new CompoundDataSetType().Execute<string>(BuildContext(dataset), CreateCommand().Object, TestContext.Current.CancellationToken);
@@ -307,13 +326,15 @@ public sealed class DataGatewayServiceDataSetTests
         // Arrange: two sources in the same store with a join configuration.
         var joins = new List<DataSetJoinConfiguration>
         {
-            new() { LeftSourceName = "Customers", RightSourceName = "Orders", LeftFieldName = "Id", RightFieldName = "CustomerId", JoinType = "Inner" },
+            new() { LeftSourceName = "Customers", RightSourceName = "Orders", Columns = [new DataSetJoinColumnConfiguration { LeftFieldName = "Id", RightFieldName = "CustomerId" }], JoinType = "Inner" },
         };
-        var dataset = CreateCompoundConfig("JoinedCompound",
-        [
-            CreateSourceConfig("Customers", "conn1", containerName: "Customers", dataStoreName: "StoreA"),
-            CreateSourceConfig("Orders", "conn1", containerName: "Orders", dataStoreName: "StoreA"),
-        ], joins: joins);
+        // Why the mappings: a Compound join compares columns its sources map; one left unmapped is refused, never sent under its
+        // logical name (FDW-5022).
+        var customers = CreateSourceConfig("Customers", "conn1", containerName: "Customers", dataStoreName: "StoreA");
+        customers.Mappings = [new DataSetFieldMappingConfiguration { Id = Guid.CreateVersion7(), Name = "Id", LogicalFieldName = "Id", PhysicalFieldName = "Id" }];
+        var orders = CreateSourceConfig("Orders", "conn1", containerName: "Orders", dataStoreName: "StoreA");
+        orders.Mappings = [new DataSetFieldMappingConfiguration { Id = Guid.CreateVersion7(), Name = "CustomerId", LogicalFieldName = "CustomerId", PhysicalFieldName = "CustomerId" }];
+        var dataset = CreateCompoundConfig("JoinedCompound", [customers, orders], joins: joins, sourceCombination: "Join");
 
         IDataCommand? capturedCommand = null;
         var connectionMock = new Mock<IDataConnection>();
@@ -409,13 +430,17 @@ public sealed class DataGatewayServiceDataSetTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public async Task FederatedConcatenatesRecordsWithNoJoins()
+    public async Task FederatedStacksTheRecordsOfAStatedUnion()
     {
-        var dataset = CreateFederatedConfig("NoJoinFed",
-        [
+        var sources = new List<DataSetSourceConfiguration>
+        {
             CreateSourceConfig("Source1", "conn1", httpEndpoint: "/api/t1", dataStoreName: "RS1"),
             CreateSourceConfig("Source2", "conn2", httpEndpoint: "/api/t2", dataStoreName: "RS2"),
-        ], federationStrategy: "Sequential");
+        };
+        foreach (var source in sources)
+            source.Mappings = [new DataSetFieldMappingConfiguration { Id = Guid.CreateVersion7(), Name = "Name", LogicalFieldName = "Name", PhysicalFieldName = "Name" }];
+        var dataset = CreateFederatedConfig(
+            "UnionFed", sources, federationStrategy: "Sequential", fields: [new DataSetFieldConfiguration { Name = "Name" }], sourceCombination: "Union");
 
         var (schema1, rows1) = BuildRecords(["Name"], ["Alice"]);
         var (schema2, rows2) = BuildRecords(["Name"], ["Bob"]);
@@ -424,7 +449,7 @@ public sealed class DataGatewayServiceDataSetTests
 
         var result = await new FederatedDataSetType().Execute<IEnumerable<DataRecord>>(BuildContext(dataset), CreateCommand().Object, TestContext.Current.CancellationToken);
 
-        // Why: with no join graph the federated result is the concatenation of every source's records.
+        // Why: a stated union stacks every source's records (FDW-6946); several sources that state neither a join nor a union are refused.
         result.IsSuccess.ShouldBeTrue();
         result.Value!.Count().ShouldBe(2);
     }
@@ -436,13 +461,13 @@ public sealed class DataGatewayServiceDataSetTests
     {
         var joins = new List<DataSetJoinConfiguration>
         {
-            new() { LeftSourceName = "Customers", RightSourceName = "Orders", LeftFieldName = "Id", RightFieldName = "CustomerId", JoinType = "Inner" },
+            new() { LeftSourceName = "Customers", RightSourceName = "Orders", Columns = [new DataSetJoinColumnConfiguration { LeftFieldName = "Id", RightFieldName = "CustomerId" }], JoinType = "Inner" },
         };
         var dataset = CreateFederatedConfig("InnerJoinDS",
         [
             CreateSourceConfig("Customers", "conn1", httpEndpoint: "/api/customers", dataStoreName: "CustStore"),
             CreateSourceConfig("Orders", "conn2", httpEndpoint: "/api/orders", dataStoreName: "OrdStore"),
-        ], federationStrategy: "Sequential", joins: joins);
+        ], federationStrategy: "Sequential", joins: joins, sourceCombination: "Join");
 
         var (custSchema, customers) = BuildRecords(["Id", "Name"], [1, "Alice"], [2, "Bob"], [3, "Charlie"]);
         var (ordSchema, orders) = BuildRecords(["CustomerId", "Amount"], [1, 100m], [2, 200m]);
@@ -466,13 +491,13 @@ public sealed class DataGatewayServiceDataSetTests
     {
         var joins = new List<DataSetJoinConfiguration>
         {
-            new() { LeftSourceName = "Customers", RightSourceName = "Orders", LeftFieldName = "Id", RightFieldName = "CustomerId", JoinType = "Left" },
+            new() { LeftSourceName = "Customers", RightSourceName = "Orders", Columns = [new DataSetJoinColumnConfiguration { LeftFieldName = "Id", RightFieldName = "CustomerId" }], JoinType = "Left" },
         };
         var dataset = CreateFederatedConfig("LeftJoinDS",
         [
             CreateSourceConfig("Customers", "conn1", httpEndpoint: "/api/customers", dataStoreName: "CustStore2"),
             CreateSourceConfig("Orders", "conn2", httpEndpoint: "/api/orders", dataStoreName: "OrdStore2"),
-        ], federationStrategy: "Sequential", joins: joins);
+        ], federationStrategy: "Sequential", joins: joins, sourceCombination: "Join");
 
         var (custSchema, customers) = BuildRecords(["Id", "Name"], [1, "Alice"], [2, "Bob"]);
         var (ordSchema, orders) = BuildRecords(["CustomerId", "Amount"], [1, 100m]);
@@ -486,6 +511,34 @@ public sealed class DataGatewayServiceDataSetTests
         result.Value!.Count().ShouldBe(2);
     }
 
+    // No answer is assumed for a read that carries no policy (FDW-8053): two keys that differ only in case are neither matched nor left apart.
+    [Fact]
+    [Trait("Priority", "P1")]
+    [Trait("Category", "DataSets.FDW8053")]
+    public async Task FederatedJoinReadWithoutAJoinPolicyIsRefusedByItsCode()
+    {
+        var joins = new List<DataSetJoinConfiguration>
+        {
+            new() { LeftSourceName = "Customers", RightSourceName = "Orders", Columns = [new DataSetJoinColumnConfiguration { LeftFieldName = "Code", RightFieldName = "CustomerCode" }], JoinType = "Inner" },
+        };
+        var dataset = CreateFederatedConfig("NoPolicyDS",
+        [
+            CreateSourceConfig("Customers", "conn1", httpEndpoint: "/api/customers", dataStoreName: "NoPolicyCustomers"),
+            CreateSourceConfig("Orders", "conn2", httpEndpoint: "/api/orders", dataStoreName: "NoPolicyOrders"),
+        ], federationStrategy: "Sequential", joins: joins, sourceCombination: "Join");
+
+        var (custSchema, customers) = BuildRecords(["Code"], ["north"]);
+        var (ordSchema, orders) = BuildRecords(["CustomerCode"], ["NORTH"]);
+        SetupRecordConnection("NoPolicyCustomers", custSchema, customers);
+        SetupRecordConnection("NoPolicyOrders", ordSchema, orders);
+
+        var result = await new FederatedDataSetType().Execute<IEnumerable<DataRecord>>(
+            BuildContext(dataset, joinPolicy: null), CreateCommand().Object, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.Messages.Select(message => message.Code).ShouldContain("DATA-91990");
+    }
+
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
@@ -493,13 +546,13 @@ public sealed class DataGatewayServiceDataSetTests
     {
         var joins = new List<DataSetJoinConfiguration>
         {
-            new() { LeftSourceName = "NonExistent", RightSourceName = "Orders", LeftFieldName = "Id", RightFieldName = "CustomerId", JoinType = "Inner" },
+            new() { LeftSourceName = "NonExistent", RightSourceName = "Orders", Columns = [new DataSetJoinColumnConfiguration { LeftFieldName = "Id", RightFieldName = "CustomerId" }], JoinType = "Inner" },
         };
         var dataset = CreateFederatedConfig("BadJoin",
         [
             CreateSourceConfig("Customers", "conn1", httpEndpoint: "/api/customers", dataStoreName: "BS1"),
             CreateSourceConfig("Orders", "conn2", httpEndpoint: "/api/orders", dataStoreName: "BS2"),
-        ], federationStrategy: "Sequential", joins: joins);
+        ], federationStrategy: "Sequential", joins: joins, sourceCombination: "Join");
 
         var (custSchema, customers) = BuildRecords(["Id"], [1]);
         var (ordSchema, orders) = BuildRecords(["CustomerId"], [1]);
@@ -521,7 +574,7 @@ public sealed class DataGatewayServiceDataSetTests
         [
             CreateSourceConfig("S1", "conn1", httpEndpoint: "/a", dataStoreName: "F1"),
             CreateSourceConfig("S2", "missing", httpEndpoint: "/b", dataStoreName: "F2"),
-        ], federationStrategy: "Sequential");
+        ], federationStrategy: "Sequential", sourceCombination: "Union");
 
         var (schema1, rows1) = BuildRecords(["Name"], ["Alice"]);
         SetupRecordConnection("F1", schema1, rows1);
@@ -562,7 +615,8 @@ public sealed class DataGatewayServiceDataSetTests
         string name,
         IList<DataSetSourceConfiguration> sources,
         IList<DataSetJoinConfiguration>? joins = null,
-        IList<DataSetFieldConfiguration>? fields = null)
+        IList<DataSetFieldConfiguration>? fields = null,
+        string? sourceCombination = null)
     {
         return new CompoundDataSetConfiguration
         {
@@ -570,6 +624,7 @@ public sealed class DataGatewayServiceDataSetTests
             Sources = sources,
             Fields = fields ?? new List<DataSetFieldConfiguration>(),
             Joins = joins ?? new List<DataSetJoinConfiguration>(),
+            SourceCombination = sourceCombination,
         };
     }
 
@@ -578,7 +633,8 @@ public sealed class DataGatewayServiceDataSetTests
         IList<DataSetSourceConfiguration> sources,
         string? federationStrategy = null,
         IList<DataSetJoinConfiguration>? joins = null,
-        IList<DataSetFieldConfiguration>? fields = null)
+        IList<DataSetFieldConfiguration>? fields = null,
+        string? sourceCombination = null)
     {
         return new FederatedDataSetConfiguration
         {
@@ -586,6 +642,7 @@ public sealed class DataGatewayServiceDataSetTests
             Sources = sources,
             Fields = fields ?? new List<DataSetFieldConfiguration>(),
             Joins = joins ?? new List<DataSetJoinConfiguration>(),
+            SourceCombination = sourceCombination,
             FederationStrategy = federationStrategy ?? string.Empty,
         };
     }

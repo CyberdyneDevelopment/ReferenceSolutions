@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text;
+using Fdw.Messages;
+using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 using FdwReferenceProxy.Endpoints;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,8 +17,6 @@ namespace FdwReferenceSchedules.Endpoints.Tests;
 /// </summary>
 public sealed class EtlGetForwarderTests
 {
-    private const string PipelineJobClient = "PipelineJobClient";
-
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         public HttpRequestMessage? Seen { get; private set; }
@@ -24,17 +25,6 @@ public sealed class EtlGetForwarderTests
         {
             Seen = request;
             return Task.FromResult(respond(request));
-        }
-    }
-
-    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public string? AskedFor { get; private set; }
-
-        public HttpClient CreateClient(string name)
-        {
-            AskedFor = name;
-            return new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri("http://etl.test/api/v1/") };
         }
     }
 
@@ -61,13 +51,13 @@ public sealed class EtlGetForwarderTests
     public async Task TheQueryStringReachesTheEtlHostAsTheCallerSentIt()
     {
         var handler = new Handler(_ => Json(HttpStatusCode.OK, "{}"));
-        var factory = new Factory(handler);
+        var clients = new StatedJobClients(handler);
         var context = Context("?q=brew&match=startsWith&id=a&id=b,c&skip=10&take=5&total=true");
 
-        var relayed = await EtlGetForwarder.Forward(context, factory, NullLogger.Instance, "pipelines/lookup", TestContext.Current.CancellationToken);
+        var relayed = await EtlGetForwarder.Forward(context, clients, NullLogger.Instance, "pipelines/lookup", FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo, TestContext.Current.CancellationToken);
 
-        relayed.ShouldBeTrue();
-        factory.AskedFor.ShouldBe(PipelineJobClient);
+        relayed.IsSuccess.ShouldBeTrue();
+        clients.DefaultAsked.ShouldBe(1);
         handler.Seen.ShouldNotBeNull();
         handler.Seen.Method.ShouldBe(HttpMethod.Get);
         handler.Seen.RequestUri.ShouldNotBeNull();
@@ -81,7 +71,7 @@ public sealed class EtlGetForwarderTests
     {
         var handler = new Handler(_ => Json(HttpStatusCode.OK, "{}"));
 
-        await EtlGetForwarder.Forward(Context(string.Empty), new Factory(handler), NullLogger.Instance, "pipelines/lookup", TestContext.Current.CancellationToken);
+        await EtlGetForwarder.Forward(Context(string.Empty), new StatedJobClients(handler), NullLogger.Instance, "pipelines/lookup", FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo, TestContext.Current.CancellationToken);
 
         handler.Seen.ShouldNotBeNull();
         handler.Seen.RequestUri.ShouldNotBeNull();
@@ -97,9 +87,9 @@ public sealed class EtlGetForwarderTests
         var handler = new Handler(_ => Json(HttpStatusCode.BadRequest, refusal, "application/problem+json"));
         var context = Context("?id=oops");
 
-        var relayed = await EtlGetForwarder.Forward(context, new Factory(handler), NullLogger.Instance, "pipelines/lookup", TestContext.Current.CancellationToken);
+        var relayed = await EtlGetForwarder.Forward(context, new StatedJobClients(handler), NullLogger.Instance, "pipelines/lookup", FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo, TestContext.Current.CancellationToken);
 
-        relayed.ShouldBeTrue();
+        relayed.IsSuccess.ShouldBeTrue();
         context.Response.StatusCode.ShouldBe(400);
         context.Response.ContentType.ShouldNotBeNull();
         context.Response.ContentType.ShouldStartWith("application/problem+json");
@@ -115,7 +105,7 @@ public sealed class EtlGetForwarderTests
         var handler = new Handler(_ => Json(HttpStatusCode.OK, page));
         var context = Context("?q=ingest&total=true");
 
-        await EtlGetForwarder.Forward(context, new Factory(handler), NullLogger.Instance, "pipelines/lookup", TestContext.Current.CancellationToken);
+        await EtlGetForwarder.Forward(context, new StatedJobClients(handler), NullLogger.Instance, "pipelines/lookup", FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo, TestContext.Current.CancellationToken);
 
         context.Response.StatusCode.ShouldBe(200);
         Written(context).ShouldBe(page);
@@ -129,10 +119,28 @@ public sealed class EtlGetForwarderTests
         var handler = new Handler(_ => throw new HttpRequestException("connection refused"));
         var context = Context("?q=x");
 
-        var relayed = await EtlGetForwarder.Forward(context, new Factory(handler), NullLogger.Instance, "pipelines/lookup", TestContext.Current.CancellationToken);
+        var relayed = await EtlGetForwarder.Forward(context, new StatedJobClients(handler), NullLogger.Instance, "pipelines/lookup", FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo, TestContext.Current.CancellationToken);
 
-        relayed.ShouldBeFalse();
+        relayed.IsFailure.ShouldBeTrue();
+        relayed.Messages.ShouldHaveSingleItem().Code.ShouldBe(FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo(NullLogger.Instance).Code);
         context.Response.HasStarted.ShouldBeFalse();
+        Written(context).ShouldBeEmpty();
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Api")]
+    public async Task AConnectionThatCannotBeUsedIsTheRelaysFailureAndNothingIsSentOrWritten()
+    {
+        var clients = new Mock<IPipelineJobClientProvider>();
+        clients.Setup(provider => provider.GetDefaultHttpClient(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GenericResult<HttpClient>.Failure(new GenericMessage("This host has no PipelineJobDispatch row")));
+        var context = Context("?q=x");
+
+        var relayed = await EtlGetForwarder.Forward(context, clients.Object, NullLogger.Instance, "pipelines/lookup", FdwReferenceProxyAnswerLog.LookupPipelinesProxyFailedToProxyRequestTo, TestContext.Current.CancellationToken);
+
+        relayed.IsFailure.ShouldBeTrue();
+        relayed.CurrentMessage.ShouldNotBeNull().ShouldContain("PipelineJobDispatch");
         Written(context).ShouldBeEmpty();
     }
 }

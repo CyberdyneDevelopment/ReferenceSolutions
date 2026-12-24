@@ -16,8 +16,9 @@ public class GetDataSetEndpoint : GetDataSetEndpointBase
     /// <summary>
     /// Initializes a new instance of the <see cref="GetDataSetEndpoint"/> class.
     /// </summary>
-    public GetDataSetEndpoint(IDataSetResolver resolver, ICategoryConfigurationProvider categories, ILogger<GetDataSetEndpoint> logger)
-        : base(logger, resolver, categories)
+    public GetDataSetEndpoint(
+        IDataSetResolver resolver, ICategoryConfigurationProvider categories, ILogger<GetDataSetEndpoint> logger, IVariationChainAccess chainAccess)
+        : base(logger, resolver, categories, chainAccess)
     {
     }
 

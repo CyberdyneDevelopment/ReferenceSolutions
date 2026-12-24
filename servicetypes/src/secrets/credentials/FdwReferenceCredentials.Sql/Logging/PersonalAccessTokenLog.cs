@@ -13,7 +13,7 @@ namespace FdwReferenceCredentials.Sql.Logging;
 public static partial class PersonalAccessTokenLog
 {
     /// <summary>Logged at Information level when a personal access token is created.</summary>
-    [MessageLogging(EventId = 11008, Level = LogLevel.Information, Message = "Personal access token created for user '{userId}' (token '{tokenId}')")]
+    [MessageLogging(EventId = 11008, Level = LogLevel.Information, Message = "Personal access token created for user '{userId}' (token '{tokenId}')", TypeCode = new[] { 'S', 'Q', 'L', 'P', 'A', 'T' })]
     public static partial IGenericMessage TokenCreated(ILogger logger, Guid userId, Guid tokenId);
 
     /// <summary>Logged at Warning level when the per-user active token limit is reached.</summary>
@@ -21,7 +21,7 @@ public static partial class PersonalAccessTokenLog
     public static partial IGenericMessage TokenLimitReached(ILogger logger, Guid userId, int maxTokens);
 
     /// <summary>Logged at Information level when a personal access token is revoked.</summary>
-    [MessageLogging(EventId = 11009, Level = LogLevel.Information, Message = "Personal access token '{tokenId}' revoked for user '{userId}'")]
+    [MessageLogging(EventId = 11009, Level = LogLevel.Information, Message = "Personal access token '{tokenId}' revoked for user '{userId}'", TypeCode = new[] { 'S', 'Q', 'L', 'P', 'A', 'T' })]
     public static partial IGenericMessage TokenRevoked(ILogger logger, Guid userId, Guid tokenId);
 
     /// <summary>Logged at Warning level when a personal access token validation fails.</summary>
@@ -33,7 +33,7 @@ public static partial class PersonalAccessTokenLog
     public static partial IGenericMessage DatabaseError(ILogger logger, Exception ex, string operation);
 
     /// <summary>Logged at Warning level when a token is not found for the caller.</summary>
-    [MessageLogging(EventId = 31002, Level = LogLevel.Warning, Message = "Personal access token '{tokenId}' not found for user '{userId}'")]
+    [MessageLogging(EventId = 31002, Level = LogLevel.Warning, Message = "Personal access token '{tokenId}' not found for user '{userId}'", TypeCode = new[] { 'S', 'Q', 'L', 'P', 'A', 'T' })]
     public static partial IGenericMessage TokenNotFound(ILogger logger, Guid userId, Guid tokenId);
 
     /// <summary>Logged at Error level when the vault name is not configured.</summary>

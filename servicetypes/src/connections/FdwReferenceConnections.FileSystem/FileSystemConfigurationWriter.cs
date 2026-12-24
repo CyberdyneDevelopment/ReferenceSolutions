@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
+using Fdw.Commands.Data.Abstractions.Logging;
 using Fdw.Commands.Data.SoftDeletes;
 using Fdw.Data.Abstractions;
 using Fdw.Data.Abstractions.Mappers.PocoMappers;
@@ -158,7 +159,12 @@ internal sealed class FileSystemConfigurationWriter
                 FileSystemConfigurationWriteLog.PocoMapperNotFound(_logger, _connectionName, command.Record.GetType().Name));
 
         var parameters = new Dictionary<string, object?>(mapper.MapToParameters(command.Record), StringComparer.OrdinalIgnoreCase);
-        var setColumns = UpdatableColumns(container, parameters);
+        // An update that states its fields writes only those (FDW-8698); one it states that the container does not have is refused.
+        var stated = StatedColumns(command, container, parameters, UpdatableColumns(container, parameters));
+        if (!stated.IsSuccess)
+            return stated.ToNewResult<int>();
+
+        var setColumns = stated.Value!;
         if (setColumns.Count == 0)
             return GenericResult<int>.Failure(
                 FileSystemConfigurationWriteLog.NoUpdatableColumns(
@@ -168,6 +174,10 @@ internal sealed class FileSystemConfigurationWriter
             .ReadExistingOrEmpty(container, command.RelativePath, cancellationToken).ConfigureAwait(false);
         if (!rowsResult.IsSuccess)
             return rowsResult.ToNewResult<int>();
+
+        var comparable = Comparable(command.Filter, rowsResult.Value!);
+        if (!comparable.IsSuccess)
+            return comparable.ToNewResult<int>();
 
         var rows = rowsResult.Value!.Select(CopyRow).ToList();
         var modified = new List<IReadOnlyDictionary<string, object?>>();
@@ -250,6 +260,10 @@ internal sealed class FileSystemConfigurationWriter
         if (!rowsResult.IsSuccess)
             return rowsResult.ToNewResult<int>();
 
+        var comparable = Comparable(command.Filter, rowsResult.Value!);
+        if (!comparable.IsSuccess)
+            return comparable.ToNewResult<int>();
+
         var kept = rowsResult.Value!
             .Where(row => command.Filter?.Root is { } selector && !RecordRowMatcher.Matches(row, null, null, selector))
             .Select(CopyRow)
@@ -284,6 +298,10 @@ internal sealed class FileSystemConfigurationWriter
         if (!rowsResult.IsSuccess)
             return rowsResult.ToNewResult<int>();
 
+        var comparable = Comparable(command.Filter, rowsResult.Value!);
+        if (!comparable.IsSuccess)
+            return comparable.ToNewResult<int>();
+
         var rows = rowsResult.Value!.Select(CopyRow).ToList();
         var flagged = FlagRows(rows, soft, command.Filter);
         if (flagged > 0)
@@ -297,6 +315,10 @@ internal sealed class FileSystemConfigurationWriter
         return GenericResult<int>.Success(flagged);
     }
 
+    // A filter that would compare a date with a time zone offset and one without is refused before a row is matched; the matcher throws on such a pair (FDW-10387).
+    private IGenericResult Comparable(IFilterExpression? filter, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows)
+        => RecordOffsetValidator.ValidateFilter(filter?.Root, _ => rows, _logger);
+
     // Why: the same checks the SQL kinds make. The options must be consistent and every column they name must be one
     // the container declares, so a typo fails by name instead of adding a column to the file.
     private static string? SoftDeleteProblem(SoftDeleteOptions soft, IDataContainer container)
@@ -304,6 +326,11 @@ internal sealed class FileSystemConfigurationWriter
         var problem = soft.FirstProblem();
         if (problem is not null)
             return problem.Message;
+
+        // Why a stage is refused (FDW-4956): a file connection lists no KeyStage capability, and a staged key set is swept in the database that holds the
+        // stage. Without this, a sweep with no source set would select every row of the file.
+        if (soft.AbsentFromStage is not null)
+            return "a file connection cannot sweep against a staged key set; the KeyStage capability belongs to the SQL kinds";
 
         var names = new List<string> { soft.DeletedFlagColumn };
         if (soft.DeletedAtColumn is not null)
@@ -452,6 +479,40 @@ internal sealed class FileSystemConfigurationWriter
     // Why: the SET column list for an Update — every declared field the record supplies a value for,
     // excluding the physical PK and the version flags (mirrors MsSqlUpdateTranslator's exclusions; the
     // version flags are excluded by name here because FileSystem field metadata carries no IsSystemProvided).
+    // The columns an update writes: every one it may set and its record carries, or, when it states its fields, those of them it states. A stated column the
+    // file keeps itself (the physical key, the version flags) is not written, as it never was; a stated name the container does not have, or one its record
+    // does not carry, is refused, as FDW's UpdateScope refuses them. The file's reads return every column, so an update that states nothing blanks nothing.
+    private IGenericResult<List<string>> StatedColumns(
+        FileSystemUpdateCommand command, IDataContainer container, Dictionary<string, object?> parameters, List<string> updatable)
+    {
+        if (command.Selection is not null)
+            return SelectedColumns(command, container, parameters, updatable);
+
+        if (command.Sets is not { } sets)
+            return GenericResult<List<string>>.Success(updatable);
+
+        var unknown = sets.FirstOrDefault(name => !container.Nodes.Any(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase)));
+        if (unknown is not null)
+            return GenericResult<List<string>>.Failure(UpdateScopeLog.Refused(_logger, container.Name, $"it states '{unknown}', which is not a field of the container"));
+
+        var uncarried = sets.FirstOrDefault(name => !parameters.ContainsKey(name));
+        return uncarried is not null
+            ? GenericResult<List<string>>.Failure(UpdateScopeLog.Refused(_logger, container.Name, $"it states '{uncarried}', and its record does not carry it"))
+            : GenericResult<List<string>>.Success([.. updatable.Where(column => sets.Contains(column, StringComparer.OrdinalIgnoreCase))]);
+    }
+
+    // FDW-8719: an update that selects its fields by column list, datum type list or all, with its null handling, is judged by FDW's UpdateScope as every
+    // other connection's is, over the fields this file may set; a refusal is UpdateScopeLog.Refused with the scope's own problem.
+    private IGenericResult<List<string>> SelectedColumns(
+        FileSystemUpdateCommand command, IDataContainer container, Dictionary<string, object?> parameters, List<string> updatable)
+    {
+        var fields = container.Schema.Fields;
+        var choice = UpdateScope.OfStated(command.Sets, command.Selection, parameters, fields, [.. fields.Where(field => updatable.Contains(field.Name, StringComparer.OrdinalIgnoreCase))]);
+        return choice.Problem is { } problem
+            ? GenericResult<List<string>>.Failure(UpdateScopeLog.Refused(_logger, container.Name, problem))
+            : GenericResult<List<string>>.Success([.. choice.Fields.Select(field => field.Name)]);
+    }
+
     private static List<string> UpdatableColumns(IDataContainer container, Dictionary<string, object?> parameters)
     {
         var physicalKeyColumn = PhysicalKeyColumn(container);

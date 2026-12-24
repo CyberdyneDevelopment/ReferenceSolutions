@@ -53,6 +53,9 @@ public sealed class SqlCredentialServiceType
         displayName: "SQL Credential Service",
         description: "SQL credential service backed by a credential vault, with PAT and agent key services", defaultContainerName: "SqlCredentialServiceConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<CredentialStoreConfigurationProvider>();
+
         // Why: dataStoreName/pathName flow from the collection pass so location strings are
         // never hardcoded in the provider construction.
         Registration((builder, loggerFactory) =>

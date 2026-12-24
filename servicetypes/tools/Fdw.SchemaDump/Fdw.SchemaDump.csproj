@@ -20,7 +20,13 @@
          configurationSchema.json wants. A hand-rolled reader would produce a second, divergent
          idea of what a schema is. -->
     <PackageReference Include="Fdw.Data.DataStores.SqlServer" />
+    <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\connections\FdwReferenceConnections.MsSql\FdwReferenceConnections.MsSql.csproj" />
+    <ProjectReference Include="..\..\src\connections\FdwReferenceConnections.MsSql.Registration\FdwReferenceConnections.MsSql.Registration.csproj" />
   </ItemGroup>
 
 </Project>

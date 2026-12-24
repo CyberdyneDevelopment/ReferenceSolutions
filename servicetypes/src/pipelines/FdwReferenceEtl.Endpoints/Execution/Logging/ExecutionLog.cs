@@ -11,6 +11,7 @@ namespace FdwReferenceEtl.Endpoints.Execution.Logging;
 /// EventId range: 8400-8499
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class ExecutionLog
 {
     // ═══════════════════════════════════════════════════════════════════════════
@@ -145,16 +146,21 @@ public static partial class ExecutionLog
     [MessageLogging(EventId = 8451, Level = LogLevel.Error, Message = "Execution '{executionId}' was decided but could not be put back to waiting: {message}")]
     public static partial IGenericMessage ExecutionReturnToWaitingFailed(ILogger logger, Guid executionId, string? message);
 
-    [MessageLogging(EventId = 20001, Level = LogLevel.Warning, Message = "Execution '{executionId}' is a '{itemType}' run; only a project run or a pipeline run waits for approval", ClientMessage = "Execution '{executionId}' is a '{itemType}' run; only a project run or a pipeline run waits for approval")]
-    public static partial IGenericMessage ExecutionNotAProjectRun(ILogger logger, Guid executionId, string itemType);
+    /// <summary>Refuses a held run whose execution item type no trigger records a run as (FDW-9533): no trigger can release it, so it does not wait for approval.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="executionId">The run.</param>
+    /// <param name="itemType">The execution item type the run is recorded as.</param>
+    /// <returns>The message.</returns>
+    [MessageLogging(EventId = 20002, Level = LogLevel.Warning, Message = "Execution '{executionId}' is a '{itemType}' run; no trigger records a run of that type, so none can release it, and only a run a trigger started waits for approval", ClientMessage = "Execution '{executionId}' is a '{itemType}' run, which no trigger starts, so it does not wait for approval", TypeCode = new[] { 'E', 'X', 'E', 'C', 'U', 'T', 'I', 'O', 'N' })]
+    public static partial IGenericMessage ExecutionTypeHasNoTrigger(ILogger logger, Guid executionId, string itemType);
 
-    [MessageLogging(EventId = 90001, Level = LogLevel.Error, Message = "Execution '{executionId}' cannot be released: its record has no {missing}", ClientMessage = "Execution '{executionId}' cannot be released: its record has no {missing}")]
+    [MessageLogging(EventId = 90001, Level = LogLevel.Error, Message = "Execution '{executionId}' cannot be released: its record has no {missing}", ClientMessage = "Execution '{executionId}' cannot be released: its record has no {missing}", TypeCode = new[] { 'E', 'X', 'E', 'C', 'U', 'T', 'I', 'O', 'N' })]
     public static partial IGenericMessage ProjectRunIncomplete(ILogger logger, Guid executionId, string missing);
 
     [MessageLogging(EventId = 80001, Level = LogLevel.Warning, Message = "Execution '{executionId}' cannot be released: the project queue is full for project '{projectName}'", ClientMessage = "Execution '{executionId}' cannot be released: the project queue is full for project '{projectName}'")]
     public static partial IGenericMessage ProjectQueueFullOnRelease(ILogger logger, Guid executionId, string projectName);
 
-    [MessageLogging(EventId = 90002, Level = LogLevel.Warning, Message = "Execution '{executionId}' cannot be released: the request kept for it is gone (the host restarted); start the pipeline again, or deny this run", ClientMessage = "Execution '{executionId}' cannot be released: the request kept for it is gone (the host restarted); start the pipeline again, or deny this run")]
+    [MessageLogging(EventId = 90002, Level = LogLevel.Warning, Message = "Execution '{executionId}' cannot be released: the request kept for it is gone (the host restarted); start the pipeline again, or deny this run", ClientMessage = "Execution '{executionId}' cannot be released: the request kept for it is gone (the host restarted); start the pipeline again, or deny this run", TypeCode = new[] { 'E', 'X', 'E', 'C', 'U', 'T', 'I', 'O', 'N' })]
     public static partial IGenericMessage PipelineRunHoldLost(ILogger logger, Guid executionId);
 
     [MessageLogging(EventId = 80002, Level = LogLevel.Warning, Message = "Execution '{executionId}' cannot be released: the queue did not take the run of pipeline '{pipelineName}': {reason}", ClientMessage = "Execution '{executionId}' cannot be released: the queue did not take the run of pipeline '{pipelineName}'")]

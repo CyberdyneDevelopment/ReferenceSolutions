@@ -1,6 +1,8 @@
+using Fdw.Commands.Data.Updates;
 using System.Runtime.CompilerServices;
 using Fdw.Commands.Data;
 using Fdw.Commands.Data.Abstractions;
+using Fdw.Commands.Data.Abstractions.Timeouts;
 using Fdw.Data;
 using Fdw.Data.Abstractions;
 using Fdw.Data.MsSql;
@@ -22,6 +24,9 @@ public sealed class MsSqlBulkRouteTests
     private const int MaxSerialInsert = 1000;
     private const int CommandTimeoutSeconds = 45;
 
+    // The connection's bulk copy settings (FDW-4959), each unlike the type's defaults so a test sees they are the ones used.
+    private static readonly MsSqlBulkCopySettings Settings = new(500, 120, TableLock: true);
+
     // A container of the given number of insertable columns, the first named Name.
     private static IDataContainer Container(int columns = 1)
     {
@@ -40,23 +45,31 @@ public sealed class MsSqlBulkRouteTests
         var schema = new Mock<IContainerSchema>();
         schema.Setup(s => s.Fields).Returns(fields);
 
+        return Stating(new DatabasePath("", "dbo", "Customers"), schema.Object, "Table", "Query", "Insert", "Update", "Delete");
+    }
+
+    // A container whose type states the given operations, as a built one does: the operation rule (FDW-6682) judges every command against them.
+    private static IDataContainer Stating(IPath path, IContainerSchema schema, string type, params string[] operations)
+    {
+        var containerType = new Mock<IContainerType>();
+        containerType.Setup(t => t.Name).Returns(type);
         var container = new Mock<IDataContainer>();
         container.Setup(c => c.Name).Returns("Customers");
-        container.Setup(c => c.Path).Returns(new DatabasePath("", "dbo", "Customers"));
-        container.Setup(c => c.Schema).Returns(schema.Object);
+        container.Setup(c => c.Path).Returns(path);
+        container.Setup(c => c.Schema).Returns(schema);
+        container.Setup(c => c.ContainerType).Returns(containerType.Object);
+        container.Setup(c => c.SupportedOperations).Returns(operations);
         return container.Object;
     }
 
+    // A container whose path is not a database path, which is what the test below means to reach. It states its type and the Insert it is given, as a built
+    // container does: the operation rule (FDW-6682) judges the command first, so a stub that states neither is refused there, not at the path (FDW-7371).
     private static IDataContainer ContainerWithoutADatabasePath()
     {
         var schema = new Mock<IContainerSchema>();
         schema.Setup(s => s.Fields).Returns([]);
 
-        var container = new Mock<IDataContainer>();
-        container.Setup(c => c.Name).Returns("Customers");
-        container.Setup(c => c.Path).Returns(new Mock<IPath>().Object);
-        container.Setup(c => c.Schema).Returns(schema.Object);
-        return container.Object;
+        return Stating(new Mock<IPath>().Object, schema.Object, "Table", "Insert");
     }
 
     private static InsertCommand<IDictionary<string, object?>> Insert(int rows) => new(
@@ -72,10 +85,13 @@ public sealed class MsSqlBulkRouteTests
 
         public SqlTransaction? Transaction { get; private set; }
 
-        public Task<int> Write(MsSqlBulkCopyPlan plan, SqlConnection connection, SqlTransaction? transaction, CancellationToken cancellationToken)
+        public MsSqlBulkCopySettings? Settings { get; private set; }
+
+        public Task<int> Write(MsSqlBulkCopyPlan plan, MsSqlBulkCopySettings settings, SqlConnection connection, SqlTransaction? transaction, CancellationToken cancellationToken)
         {
             Calls++;
             Plan = plan;
+            Settings = settings;
             Connection = connection;
             Transaction = transaction;
             return Task.FromResult(plan.Rows.Rows.Count);
@@ -90,6 +106,7 @@ public sealed class MsSqlBulkRouteTests
         => new(connection, transaction, NullLogger.Instance, "Main", MaxSerialInsert, CommandTimeoutSeconds, writer.Write)
         {
             TranslationSettings = new TranslationSettings(2100),
+            BulkCopySettings = Settings,
         };
 
     [Theory]
@@ -149,6 +166,19 @@ public sealed class MsSqlBulkRouteTests
         result.IsSuccess.ShouldBeTrue();
         result.Value.ShouldBe(141);
         writer.Calls.ShouldBe(1);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task AUnitOfWorkCopiesWithTheConnectionsBulkCopySettings()
+    {
+        var writer = new RecordingWriter();
+        var unit = UnitOfWork(new SqlConnection(), NeverUsedTransaction(), writer);
+
+        await unit.Execute<int>(Insert(MaxSerialInsert + 1), Container(), TestContext.Current.CancellationToken);
+
+        writer.Settings.ShouldBe(Settings);
     }
 
     [Fact]
@@ -222,6 +252,24 @@ public sealed class MsSqlBulkRouteTests
         command.CommandTimeout.ShouldBe(CommandTimeoutSeconds);
     }
 
+    [Theory]
+    [InlineData(1500, 2)]
+    [InlineData(600000, 600)]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task ACommandWithItsOwnTimeoutKeepsItInAUnitOfWorkOverTheConnections(int milliseconds, int seconds)
+    {
+        var unit = UnitOfWork(new SqlConnection(), NeverUsedTransaction(), new RecordingWriter());
+        var metadata = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        CommandTimeoutPolicy.Set(metadata, TimeSpan.FromMilliseconds(milliseconds), "step 'Nightly'");
+        using var command = new SqlCommand("UPDATE t SET x = 1");
+
+        unit.Limit(new DeleteCommand { AllRows = true, Metadata = metadata }, command);
+        await unit.ExecuteNative<int>(command, Container(), TestContext.Current.CancellationToken);
+
+        command.CommandTimeout.ShouldBe(seconds);
+    }
+
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
@@ -229,9 +277,10 @@ public sealed class MsSqlBulkRouteTests
     {
         var unit = new MsSqlDataConnectionTransaction(
             new SqlConnection(), NeverUsedTransaction(), NullLogger.Instance, "Main", MaxSerialInsert, CommandTimeoutSeconds,
-            (_, _, _, _) => throw new InvalidOperationException("the copy failed"))
+            (_, _, _, _, _) => throw new InvalidOperationException("the copy failed"))
         {
             TranslationSettings = new TranslationSettings(2100),
+            BulkCopySettings = Settings,
         };
 
         var result = await unit.Execute<int>(Insert(MaxSerialInsert + 1), Container(), TestContext.Current.CancellationToken);
@@ -244,7 +293,7 @@ public sealed class MsSqlBulkRouteTests
     [Trait("Category", "DataIntegrity")]
     public void AConnectionThatDoesNotStateMaxSerialInsertIsRefusedNamingIt()
     {
-        var factory = new MsSqlConnectionFactory(NullLogger<MsSqlConnectionFactory>.Instance, NullLogger<MsSqlConnection>.Instance) { DefaultMaxParametersBeforeTempTable = 50 };
+        var factory = new MsSqlConnectionFactory(NullLogger<MsSqlConnectionFactory>.Instance, NullLogger<MsSqlConnection>.Instance) { DefaultMaxParametersBeforeTempTable = 50, DefaultProbeTimeoutSeconds = 5, DefaultSessionContextApplyTimeoutSeconds = 5, DefaultBulkCopyBatchSize = 1000, DefaultBulkCopyTimeoutSeconds = 300, DefaultBulkCopyTableLock = false };
         var configuration = new MsSqlConnectionConfiguration
         {
             Port = 1433,
@@ -263,5 +312,47 @@ public sealed class MsSqlBulkRouteTests
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull().ShouldContain("Main");
         result.CurrentMessage.ShouldContain("MaxSerialInsert");
+    }
+
+    private static BulkUpdateCommand<Dictionary<string, object?>> BulkUpdate(int rows)
+        => new([.. Enumerable.Range(1, rows).Select(i => new Dictionary<string, object?> { ["Name"] = $"n{i}", ["Other"] = i })], new BulkUpdateOptions(["Name"], ["Other"]));
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public void ASetBasedWriteAboveTheSerialLimitIsStagedByBulkCopy()
+    {
+        MsSqlBulkRoute.TakesStaged(BulkUpdate(MaxSerialInsert + 1), Container(), MaxSerialInsert, 2100).ShouldBeTrue();
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public void ASetBasedWriteUpToTheSerialLimitIsSentInline()
+    {
+        MsSqlBulkRoute.TakesStaged(BulkUpdate(MaxSerialInsert), Container(), MaxSerialInsert, 2100).ShouldBeFalse();
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public void AnInsertIsNeverStagedItTakesTheInsertBulkRoute()
+    {
+        MsSqlBulkRoute.TakesStaged(Insert(MaxSerialInsert + 1), Container(), MaxSerialInsert, 2100).ShouldBeFalse();
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataGateway")]
+    public void ABulkCopyIntoAContainerWhoseTypeDoesNotStateInsertIsRefusedBeforeAnythingIsPlanned()
+    {
+        var schema = new Mock<IContainerSchema>();
+        schema.Setup(s => s.Fields).Returns([]);
+        var view = Stating(new DatabasePath("", "authz", "UserPermissionGrant"), schema.Object, "View", "Query");
+
+        var planned = MsSqlBulkRoute.Plan(Insert(5), view, NullLogger.Instance, "Sql", MaxSerialInsert, 2000, inTransaction: false);
+
+        planned.IsFailure.ShouldBeTrue();
+        planned.Messages.Select(message => message.Code).ShouldContain("DATA-61148");
     }
 }

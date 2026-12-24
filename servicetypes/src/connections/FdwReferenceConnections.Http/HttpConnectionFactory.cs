@@ -1,4 +1,5 @@
 using Fdw.Services;
+using Fdw.Services.Outbound;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -14,6 +15,7 @@ using Fdw.Services.Connections.Http.Security;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.Connections.Http;
 using FdwReferenceConnections.Http.Logging;
+using Fdw.ServiceTypes;
 
 namespace FdwReferenceConnections.Http;
 
@@ -39,11 +41,25 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
     private readonly ILogger<HttpConnectionFactory> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILoggerFactory _loggerFactory;
+    // Why: every address a connection calls is one a caller stated, so the platform administrator's list decides which the host may call (FDW-9221).
+    private readonly IOutboundAddressPolicy _outboundAddresses;
+
+    /// <summary>
+    /// The name of the HTTP client every connection's client is made from: a client of this name has the handler that calls only addresses the
+    /// platform administrator allows (FDW-9221), which the connection type registers under it.
+    /// </summary>
+    public const string ClientName = "Fdw.Outbound.HttpConnection";
     // Why: the factory owns secret resolution and takes the provider by constructor, exactly as it
     // takes IHttpClientFactory — HttpConnectionType registers both in its own Registration phase body.
     // Null only on the provider-less constructor below, which cannot serve a secret-bearing security
     // configuration and says so.
     private readonly ISecretManagerProvider? _secretManagerProvider;
+
+    /// <summary>
+    /// Gets the request timeout, in whole seconds, of a connection that states none: the default declared on the connection type and handed to the
+    /// factory when the type registers it (FDW-4904). Null when the factory was built without its type: a connection must then state its own.
+    /// </summary>
+    public int? DefaultTimeoutSeconds { get; init; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HttpConnectionFactory"/> class that resolves
@@ -53,16 +69,19 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
     /// <param name="httpClientFactory">The HTTP client factory for creating clients.</param>
     /// <param name="loggerFactory">The logger factory for protocol contexts and connection instances.</param>
     /// <param name="secretManagerProvider">The secret-manager provider, resolved by name per connection.</param>
+    /// <param name="outboundAddresses">The platform administrator's list of the addresses the host may call.</param>
     public HttpConnectionFactory(
         ILogger<HttpConnectionFactory> logger,
         IHttpClientFactory httpClientFactory,
         ILoggerFactory loggerFactory,
-        ISecretManagerProvider secretManagerProvider)
+        ISecretManagerProvider secretManagerProvider,
+        IOutboundAddressPolicy outboundAddresses)
     {
         _logger = logger;
         _httpClientFactory = httpClientFactory;
         _loggerFactory = loggerFactory;
         _secretManagerProvider = secretManagerProvider;
+        _outboundAddresses = outboundAddresses;
     }
 
     /// <summary>
@@ -72,15 +91,18 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
     /// <param name="logger">The logger for factory operations.</param>
     /// <param name="httpClientFactory">The HTTP client factory for creating clients.</param>
     /// <param name="loggerFactory">The logger factory for protocol contexts and connection instances.</param>
+    /// <param name="outboundAddresses">The platform administrator's list of the addresses the host may call.</param>
     public HttpConnectionFactory(
         ILogger<HttpConnectionFactory> logger,
         IHttpClientFactory httpClientFactory,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        IOutboundAddressPolicy outboundAddresses)
     {
         _logger = logger;
         _httpClientFactory = httpClientFactory;
         _loggerFactory = loggerFactory;
         _secretManagerProvider = null;
+        _outboundAddresses = outboundAddresses;
     }
 
 
@@ -186,6 +208,7 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
         if (securityType == null || string.IsNullOrEmpty(securityType.Name))
             return GenericResult<(HttpAuthenticationConfiguration?, string?, string?, string?)>.Failure(
                 HttpResultCodes.ByName("UnknownSecurityType"),
+                _logger,
                 ResultDetails.Create().With("SecurityType", configuration.AuthenticationType));
 
         // Cheap fast path: RequiresSecret is a constructor-set fact about the security TYPE, so a
@@ -229,11 +252,17 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
         string? password,
         string? apiKey)
     {
+        // No number in code (FDW-4904): the request timeout is the connection's own, else the default its connection type declares, which a host
+        // changes at registration. A factory built without its type has none, and a connection that states none is refused, naming it.
+        var timeout = DeclaredSeconds.Effective(configuration.TimeoutSeconds, DefaultTimeoutSeconds, "Http", nameof(HttpConnectionConfiguration.TimeoutSeconds), _logger);
+        if (timeout.IsFailure)
+            return timeout.ToNewResult<IGenericConnection>();
+
         var context = new HttpProtocolContext(configuration, _loggerFactory, certificate, password, apiKey);
 
         var httpClient = configuration.UseMtls && certificate is not null
-            ? CreateMtlsHttpClient(configuration, protocol, certificate)
-            : CreateHttpClient(configuration, connectionName, protocol);
+            ? CreateMtlsHttpClient(configuration, protocol, certificate, timeout.Value)
+            : CreateHttpClient(configuration, connectionName, protocol, timeout.Value);
 
         if (configuration.UseMtls && certificate is not null)
         {
@@ -263,17 +292,17 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
         HttpConnectionConfiguration configuration,
         string connectionName,
         IHttpClientFactory httpClientFactory,
-        IHttpProtocol protocol)
+        IHttpProtocol protocol,
+        int timeoutSeconds)
     {
-        // Why: IHttpClientFactory.CreateClient uses the name as the named-options key. The name is the
-        // record's stamped Name; a record read outside a domain provider carries none, so its
-        // ConnectionId keys the client instead.
-        var clientName = connectionName.Length > 0 ? connectionName : configuration.Id.ToString();
-        var client = httpClientFactory.CreateClient(clientName);
+        // Why one name: the client's handler is the one that calls only addresses the platform administrator allows (FDW-9221), and
+        // the connection type registers it under this name for every connection.
+        var client = httpClientFactory.CreateClient(ClientName);
 
         // Configure client from configuration
-        client.BaseAddress = BuildBaseAddress(configuration.BaseUrl);
-        ApplyTimeout(client, configuration);
+        var baseAddress = BuildBaseAddress(configuration.BaseUrl);
+        client.BaseAddress = baseAddress;
+        client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
 
         // Add default headers - use protocol's content type if not specified in config
         client.DefaultRequestHeaders.Clear();
@@ -281,21 +310,11 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
         client.DefaultRequestHeaders.Add("Accept", contentType);
         client.DefaultRequestHeaders.Add("User-Agent", "Fdw-HTTP-Client/1.0");
         ApplyConfiguredHeaders(client, configuration);
+        BindToConnection(client, baseAddress);
 
-        if (configuration.TimeoutSeconds is { } seconds)
-            HttpConnectionFactoryLogger.ConfiguringHttpClient(_logger, connectionName, configuration.BaseUrl, seconds);
-        else
-            HttpConnectionFactoryLogger.ConfiguringHttpClientWithPlatformTimeout(_logger, connectionName, configuration.BaseUrl);
+        HttpConnectionFactoryLogger.ConfiguringHttpClient(_logger, connectionName, configuration.BaseUrl, timeoutSeconds);
 
         return client;
-    }
-
-    // Why only a stated timeout: no number is invented for a connection that states none; HttpClient keeps the
-    // platform's own timeout (FDW-3580).
-    private static void ApplyTimeout(HttpClient client, HttpConnectionConfiguration configuration)
-    {
-        if (configuration.TimeoutSeconds is { } seconds)
-            client.Timeout = TimeSpan.FromSeconds(seconds);
     }
 
     // Why configured headers are applied LAST, replacing rather than adding: the two set above are what
@@ -319,6 +338,15 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
         }
     }
 
+    // Why the client states its own address (FDW-9244): a data store path, a data set source address or a next link that is an absolute
+    // address replaces the base address, and the headers above (a credential among them) would go to that host. The handler refuses a request
+    // whose scheme, host or port are not the address stated here. It is set after the configured headers, so no configured header replaces it.
+    private static void BindToConnection(HttpClient client, Uri baseAddress)
+    {
+        _ = client.DefaultRequestHeaders.Remove(OutboundAddressHandlers.BoundAddressHeader);
+        client.DefaultRequestHeaders.Add(OutboundAddressHandlers.BoundAddressHeader, baseAddress.GetLeftPart(UriPartial.Authority));
+    }
+
     // Why the trailing slash is forced: HttpClient resolves a relative request path against
     // BaseAddress by RFC 3986, which REPLACES the base's last segment when the base does not end in
     // '/'. A base of ".../api/v1" with the path "teams" therefore requests ".../api/teams" — the
@@ -331,27 +359,28 @@ public sealed class HttpConnectionFactory : ServiceFactoryBase<IGenericConnectio
     /// <summary>
     /// Creates an HTTP client configured for HTTP requests using the injected factory.
     /// </summary>
-    private HttpClient CreateHttpClient(HttpConnectionConfiguration configuration, string connectionName, IHttpProtocol protocol)
-        => CreateHttpClient(configuration, connectionName, _httpClientFactory, protocol);
+    private HttpClient CreateHttpClient(HttpConnectionConfiguration configuration, string connectionName, IHttpProtocol protocol, int timeoutSeconds)
+        => CreateHttpClient(configuration, connectionName, _httpClientFactory, protocol, timeoutSeconds);
 
     /// <summary>
     /// Creates an HTTP client with a client certificate attached for mutual TLS.
     /// </summary>
-    private static HttpClient CreateMtlsHttpClient(
+    private HttpClient CreateMtlsHttpClient(
         HttpConnectionConfiguration configuration,
         IHttpProtocol protocol,
-        X509Certificate2 clientCertificate)
+        X509Certificate2 clientCertificate,
+        int timeoutSeconds)
     {
-        var handler = new HttpClientHandler();
-        handler.ClientCertificates.Add(clientCertificate);
-        var client = new HttpClient(handler);
-        client.BaseAddress = BuildBaseAddress(configuration.BaseUrl);
-        ApplyTimeout(client, configuration);
+        var client = new HttpClient(OutboundAddressHandlers.Create(_outboundAddresses, clientCertificate), disposeHandler: true);
+        var baseAddress = BuildBaseAddress(configuration.BaseUrl);
+        client.BaseAddress = baseAddress;
+        client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
         client.DefaultRequestHeaders.Clear();
         var contentType = configuration.ContentType ?? protocol.DefaultContentType;
         client.DefaultRequestHeaders.Add("Accept", contentType);
         client.DefaultRequestHeaders.Add("User-Agent", "Fdw-HTTP-Client/1.0");
         ApplyConfiguredHeaders(client, configuration);
+        BindToConnection(client, baseAddress);
         return client;
     }
 

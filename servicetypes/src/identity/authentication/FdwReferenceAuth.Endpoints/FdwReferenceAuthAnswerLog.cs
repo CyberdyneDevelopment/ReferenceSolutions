@@ -17,9 +17,10 @@ public static partial class FdwReferenceAuthAnswerLog
     [MessageLogging(EventId = 90001, Level = LogLevel.Error, Message = "The assignments read answered a success and no value", ClientMessage = "The assignments could not be read")]
     public static partial IGenericMessage GetMeAssignmentsReturnedNothing(ILogger logger);
 
-    /// <summary>Logs that The role read answered a success and no value.</summary>
-    [MessageLogging(EventId = 90002, Level = LogLevel.Error, Message = "The role read answered a success and no value", ClientMessage = "The role could not be read")]
-    public static partial IGenericMessage GetMeRoleReturnedNothing(ILogger logger);
+    /// <summary>Logs an assignment of the caller's that names a role with no current row: the role was deleted and the assignment left behind (FDW-5222).</summary>
+    /// <remarks>A conflict in the stored data, answered 409, not a fault of this service: an administrator removes the assignment.</remarks>
+    [MessageLogging(EventId = 40002, Level = LogLevel.Warning, Message = "An assignment of the caller names role '{roleId}', which no longer exists", ClientMessage = "One of your role assignments names a role that no longer exists. An administrator must remove the assignment.")]
+    public static partial IGenericMessage GetMeAssignedRoleMissing(ILogger logger, string roleId);
 
     /// <summary>Logs that The memberships read answered a success and no value.</summary>
     [MessageLogging(EventId = 90003, Level = LogLevel.Error, Message = "The memberships read answered a success and no value", ClientMessage = "The memberships could not be read")]

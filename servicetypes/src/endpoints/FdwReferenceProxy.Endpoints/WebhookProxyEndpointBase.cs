@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
 using Fdw.Web.RestEndpoints.ErrorMapping;
-using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -14,15 +14,15 @@ namespace FdwReferenceProxy.Endpoints;
 /// </summary>
 public abstract class WebhookProxyEndpointBase : EndpointWithoutRequest
 {
-    private readonly IHttpClientFactory _factory;
+    private readonly IPipelineJobClientProvider _jobClients;
     private readonly ILogger _logger;
 
     /// <summary>Initializes a new instance of the <see cref="WebhookProxyEndpointBase"/> class.</summary>
-    /// <param name="factory">Supplies the named client that reaches the ETL server.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger.</param>
-    protected WebhookProxyEndpointBase(IHttpClientFactory factory, ILogger logger)
+    protected WebhookProxyEndpointBase(IPipelineJobClientProvider jobClients, ILogger logger)
     {
-        _factory = factory;
+        _jobClients = jobClients;
         _logger = logger;
     }
 
@@ -52,12 +52,10 @@ public abstract class WebhookProxyEndpointBase : EndpointWithoutRequest
     /// <inheritdoc />
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var relayed = await EtlForwarder.Forward(HttpContext, _factory, _logger, Method, TargetPath(), ct).ConfigureAwait(false);
-        if (relayed)
+        var relayed = await EtlForwarder.Forward(HttpContext, _jobClients, _logger, Method, TargetPath(), FdwReferenceProxyAnswerLog.WebhookProxyFailedToProxyRequestTo, ct).ConfigureAwait(false);
+        if (!relayed.IsSuccess)
         {
-            return;
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(relayed, HttpContext)).ConfigureAwait(false);
         }
-
-        await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceProxyAnswerLog.WebhookProxyFailedToProxyRequestTo(_logger)), HttpContext)).ConfigureAwait(false);
     }
 }

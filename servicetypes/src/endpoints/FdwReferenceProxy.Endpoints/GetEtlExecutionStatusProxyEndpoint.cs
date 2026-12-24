@@ -1,28 +1,27 @@
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
 using FdwReferenceProxy.Endpoints.Logging;
 using Fdw.Web.RestEndpoints.ErrorMapping;
-using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
 /// <summary>Proxies an ETL execution status read to the ETL server.</summary>
 public sealed class GetEtlExecutionStatusProxyEndpoint : Endpoint<EtlExecutionProxyRequest>
 {
-    private readonly IHttpClientFactory _factory;
+    private readonly IPipelineJobClientProvider _jobClients;
     private readonly ILogger<GetEtlExecutionStatusProxyEndpoint> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="GetEtlExecutionStatusProxyEndpoint"/> class.</summary>
-    /// <param name="factory">The HTTP client factory.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger.</param>
     public GetEtlExecutionStatusProxyEndpoint(
-        IHttpClientFactory factory,
+        IPipelineJobClientProvider jobClients,
         ILogger<GetEtlExecutionStatusProxyEndpoint> logger)
     {
-        _factory = factory;
+        _jobClients = jobClients;
         _logger = logger;
     }
 
@@ -44,24 +43,18 @@ public sealed class GetEtlExecutionStatusProxyEndpoint : Endpoint<EtlExecutionPr
     {
         ProxyLog.ProxyRequest(_logger, "GET", "Etl", $"executions/{req.Id}");
 
-        var client = _factory.CreateClient(EtlOrchestrationProxy.ClientName);
-        HttpResponseMessage response;
-        try
+        var reached = await _jobClients.GetDefaultHttpClient(ct).ConfigureAwait(false);
+        if (!reached.IsSuccess || reached.Value is not { } client)
         {
-            response = await client
-                .GetAsync($"executions/{req.Id}", ct)
-                .ConfigureAwait(false);
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(reached, HttpContext)).ConfigureAwait(false);
+            return;
         }
-        catch (HttpRequestException ex)
+
+        var sent = await EtlUpstreamCall.Send(
+            () => client.GetAsync($"executions/{req.Id}", ct), _logger, ProxyLog.GetEtlExecutionStatusProxyFailedToProxyRequestTo, ct).ConfigureAwait(false);
+        if (!sent.IsSuccess || sent.Value is not { } response)
         {
-            // Every other proxy endpoint routes through a typed client that catches this itself
-            // and returns a failed IGenericResult; this one and its two raw-HttpClient siblings
-            // talk to EtlOrchestrationProxy.ClientName directly because the ETL server exposes no
-            // typed-client method for these routes, which left a connection failure unhandled --
-            // it surfaced as a raw 500 instead of the 502 every other proxy endpoint returns when
-            // its downstream host is unreachable.
-            ProxyLog.ProxyFailed(_logger, "Etl", ex.Message);
-            await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(ProxyLog.GetEtlExecutionStatusProxyFailedToProxyRequestTo(_logger)), HttpContext)).ConfigureAwait(false);
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(sent, HttpContext)).ConfigureAwait(false);
             return;
         }
 

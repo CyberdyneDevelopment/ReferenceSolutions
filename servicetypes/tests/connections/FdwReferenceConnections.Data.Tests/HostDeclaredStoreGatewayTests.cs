@@ -48,7 +48,7 @@ public sealed class HostDeclaredStoreGatewayTests
         _configurationGateways.Setup(p => p.Get("PlatformConfiguration"))
             .Returns(GenericResult<IConfigurationGateway>.Success(_platformGateway.Object));
         _platformGateway
-            .Setup(g => g.Execute<IEnumerable<Dictionary<string, object?>>>(It.IsAny<IDataCommand>(), It.IsAny<DataStoreTarget>(), It.IsAny<CancellationToken>()))
+            .Setup(g => g.Execute<IEnumerable<Dictionary<string, object?>>>(It.IsAny<IDataCommand>(), It.IsAny<DataStoreTarget>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IEnumerable<Dictionary<string, object?>>>.Success([]));
     }
 
@@ -81,7 +81,8 @@ public sealed class HostDeclaredStoreGatewayTests
             authenticationContextAccessor: Caller(system),
             configurationGateways: _configurationGateways.Object);
 
-    private static IDataCommand Query() => new Mock<IQueryCommand>().Object;
+    // A real query: its joins and unions are the empty lists their declarations promise, as the gateway reads them (a loose mock answers null).
+    private static IDataCommand Query() => new QueryCommand<Dictionary<string, object?>>();
 
     private static IResultCode Refused => DataServiceResultCodes.ByName("HostDeclaredStoreRefused");
 
@@ -114,7 +115,7 @@ public sealed class HostDeclaredStoreGatewayTests
 
         result.IsSuccess.ShouldBeTrue();
         _platformGateway.Verify(g => g.Execute<IEnumerable<Dictionary<string, object?>>>(
-            It.IsAny<IDataCommand>(), target, It.IsAny<CancellationToken>()), Times.Once);
+            It.IsAny<IDataCommand>(), target, false, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

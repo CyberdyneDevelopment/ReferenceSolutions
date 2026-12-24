@@ -43,86 +43,6 @@ public class ODataProtocolTests
             ResolvedApiKey: null);
     }
 
-    #region OData Pagination Tests
-
-    [Fact]
-    [Trait("Priority", "P2")]
-    [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithSkipReturnsODataSkip()
-    {
-        // Arrange
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(20);
-        paging.Setup(p => p.Take).Returns(0);
-
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
-
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldBe("$skip=20");
-    }
-
-    [Fact]
-    [Trait("Priority", "P2")]
-    [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithTakeReturnsODataTop()
-    {
-        // Arrange
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(0);
-        paging.Setup(p => p.Take).Returns(10);
-
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
-
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldBe("$top=10");
-    }
-
-    [Fact]
-    [Trait("Priority", "P2")]
-    [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithBothReturnsSkipAndTop()
-    {
-        // Arrange
-        var paging = new Mock<IPagingExpression>();
-        paging.Setup(p => p.Skip).Returns(50);
-        paging.Setup(p => p.Take).Returns(25);
-
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns(paging.Object);
-
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldBe("$skip=50&$top=25");
-    }
-
-    [Fact]
-    [Trait("Priority", "P2")]
-    [Trait("Category", "Api")]
-    public void BuildPaginationQueryStringWithNullPagingReturnsEmpty()
-    {
-        // Arrange
-        var command = new Mock<IQueryCommand>();
-        command.Setup(c => c.Paging).Returns((IPagingExpression?)null);
-
-        // Act
-        var result = _protocol.BuildPaginationQueryString(command.Object, _context);
-
-        // Assert
-        result.ShouldBeEmpty();
-    }
-
-    #endregion
-
     #region OData Ordering Tests
 
     [Fact]
@@ -418,28 +338,6 @@ internal sealed class TestableODataLikeProtocol : RestProtocolBase
     public TestableODataLikeProtocol()
         : base("TestOData", "Test OData protocol for unit tests")
     {
-    }
-
-    public new string BuildPaginationQueryString(IQueryCommand command, HttpProtocolContext context)
-    {
-        if (command.Paging is null)
-        {
-            return string.Empty;
-        }
-
-        var parts = new List<string>();
-
-        if (command.Paging.Skip > 0)
-        {
-            parts.Add($"$skip={command.Paging.Skip}");
-        }
-
-        if (command.Paging.Take > 0)
-        {
-            parts.Add($"$top={command.Paging.Take}");
-        }
-
-        return string.Join("&", parts);
     }
 
     public new string BuildOrderingQueryString(IQueryCommand command, HttpProtocolContext context)

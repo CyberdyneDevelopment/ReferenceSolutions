@@ -1,11 +1,13 @@
 using FdwReferenceData.FileSystem;
 using System.Collections.Generic;
 using Fdw.Data.Abstractions;
+using Fdw.Data.Files.Containers;
 using Fdw.Results;
 using Fdw.Services.Connections;
 using Fdw.Services.Data.Builders;
 using Fdw.Services.Data.DataNodes;
 using Fdw.Services.Data.Logging;
+using FdwReferenceConnections.FileSystem.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceConnections.FileSystem;
@@ -65,6 +67,11 @@ public sealed class FileSystemDataStoreBuilder : DataStoreBuilderBase
         {
             foreach (var containerCfg in pathCfg.Containers)
             {
+                // The one rule the store's save asks (FDW-6428, FDW-6387): a container states a registered type, and the FileSystem data store type holds it (File only).
+                var held = DataContainerTypeRule.Check(containerCfg, new FileSystemDataStoreType(), Logger);
+                if (held.IsFailure)
+                    return held;
+
                 var format = ContainerComposition.ResolveFormat(containerCfg, _defaultResponseFormat);
                 if (ReferenceEquals(format, FormatTypes.NotFound) || string.IsNullOrEmpty(format.CanonicalFileExtension))
                     return GenericResult.Failure(
@@ -74,6 +81,10 @@ public sealed class FileSystemDataStoreBuilder : DataStoreBuilderBase
 
         return GenericResult.Success();
     }
+
+    // ValidateConfiguration has refused a container with no TypeId, so the type is the one the configuration states.
+    private static IContainerType ContainerTypeOf(DataContainerConfiguration containerCfg)
+        => ContainerTypes.ByName(containerCfg.TypeId!);
 
     /// <summary>Builds a file-addressed <see cref="DataContainer"/> — the container's own name plus
     /// its resolved format's canonical file extension, appended to the owning DataPath's folder.</summary>
@@ -90,9 +101,7 @@ public sealed class FileSystemDataStoreBuilder : DataStoreBuilderBase
         IReadOnlyList<IContainerKey> keys,
         IGenericResult<IReadOnlyList<ReferencingKeyBinding>> referencingKeys)
     {
-        var containerType = string.IsNullOrEmpty(containerCfg.TypeId)
-            ? ContainerTypes.ByName("Endpoint")
-            : ContainerTypes.ByName(containerCfg.TypeId);
+        var containerType = ContainerTypeOf(containerCfg);
 
         var format = ContainerComposition.ResolveFormat(containerCfg, _defaultResponseFormat);
 
@@ -112,7 +121,7 @@ public sealed class FileSystemDataStoreBuilder : DataStoreBuilderBase
             containerType,
             format,
             new FileSystemContainerPath($"{parent.Name}/{containerCfg.Name}{format.CanonicalFileExtension}"),
-            ["Query"],
+            [.. containerType.SupportedOperations],
             ContainerComposition.BuildMetadata(containerCfg, format),
             Logger);
     }

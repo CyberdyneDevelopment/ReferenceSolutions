@@ -20,6 +20,7 @@
     <PackageReference Include="Fdw.Data" />
     <PackageReference Include="Fdw.Data.Abstractions" />
     <PackageReference Include="Fdw.Data.DataContainers.Abstractions" />
+    <PackageReference Include="Fdw.Data.DataNodes" />
     <PackageReference Include="Fdw.Data.DataSets" />
     <PackageReference Include="Fdw.Data.Files" />
     <PackageReference Include="Fdw.Data.PostgreSql" />
@@ -28,6 +29,7 @@
     <PackageReference Include="Fdw.Results" />
     <PackageReference Include="Fdw.Results.Abstractions" />
     <PackageReference Include="Fdw.Services" />
+    <PackageReference Include="Fdw.Services.Authentication.Abstractions" />
     <PackageReference Include="Fdw.Services.Connections" />
     <PackageReference Include="Fdw.Services.Connections.Abstractions" />
     <PackageReference Include="Fdw.Services.Connections.Endpoints" />

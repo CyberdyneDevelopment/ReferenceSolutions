@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Fdw.Collections.Attributes;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions.Authentication;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceAuthentication.OidcRedirect.Authentication.Types;
 
@@ -22,7 +23,7 @@ public sealed class NoneConfiguration : OidcClientAuthenticationConfiguration
     }
 
     /// <inheritdoc/>
-    public override IGenericResult Validate(IReadOnlyDictionary<string, string?> values) => GenericResult.Success();
+    public override IGenericResult Validate(IReadOnlyDictionary<string, string?> values, ILogger logger) => GenericResult.Success();
 
     /// <inheritdoc />
     /// <remarks>Carries no stored credential.</remarks>

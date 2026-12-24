@@ -7,6 +7,7 @@ namespace FdwReferenceAuthentication.ForeignToken;
 /// <summary>
 /// What reading a foreign authority reports.
 /// </summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class ForeignAuthorityLog
 {
     /// <summary>Logs an authority that was read and will be trusted.</summary>
@@ -16,14 +17,16 @@ public static partial class ForeignAuthorityLog
     /// <param name="audiences">How many audiences it accepts.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62001, Level = LogLevel.Information,
-        Message = "Foreign authority '{name}' read: tokens from '{issuer}' may be exchanged for {audiences} audience(s)")]
+        Message = "Foreign authority '{name}' read: tokens from '{issuer}' may be exchanged for {audiences} audience(s)",
+        TypeCode = new[] { 'F', 'O', 'R', 'E', 'I', 'G', 'N', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage Read(ILogger logger, string name, string issuer, int audiences);
 
     /// <summary>Logs that no authority is declared.</summary>
     /// <param name="logger">The logger.</param>
     /// <returns>The structured message.</returns>
     [MessageLogging(EventId = 62002, Level = LogLevel.Error,
-        Message = "A flow names a ForeignToken step but no foreign authority is declared, so there is no issuer to trust and nothing a presented token could be checked against")]
+        Message = "A flow names a ForeignToken step but no foreign authority is declared, so there is no issuer to trust and nothing a presented token could be checked against",
+        TypeCode = new[] { 'F', 'O', 'R', 'E', 'I', 'G', 'N', 'A', 'U', 'T', 'H', 'O', 'R', 'I', 'T', 'Y' })]
     public static partial IGenericMessage NoneDeclared(ILogger logger);
 
     /// <summary>Logs more than one declared authority.</summary>

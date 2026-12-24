@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Fdw.Services.Authentication.Abstractions" />
+    <PackageReference Include="Fdw.Services.Etl" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
@@ -26,6 +27,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.MsSql.Registration\FdwReferenceConnections.MsSql.Registration.csproj" />
+    <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.Sqlite\FdwReferenceConnections.Sqlite.csproj" />
+    <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.PostgreSql\FdwReferenceConnections.PostgreSql.csproj" />
   </ItemGroup>
   <PropertyGroup>
     <!-- Temporarily disable coverage due to symbol mismatch issues -->

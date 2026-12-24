@@ -247,4 +247,57 @@ public static partial class FileSystemConnectionLog
     /// <summary>Logs that a command was run on a unit of work that had already ended.</summary>
     [MessageLogging(EventId = 9579, Level = LogLevel.Error, Message = "A command was run on a unit of work on '{connectionName}' that had already been committed or rolled back")]
     public static partial IGenericMessage UnitOfWorkNoLongerActive(ILogger logger, string connectionName);
+
+    /// <summary>A record source was asked for with a command that is not a read of a file (FDW-4911).</summary>
+    /// <param name="logger">The logger used to emit the log event.</param>
+    /// <param name="connectionName">The name of the FileSystem connection.</param>
+    /// <param name="commandType">The command it was asked with.</param>
+    /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
+    [MessageLogging(EventId = 21004, Level = LogLevel.Error, Message = "FileSystem connection '{connectionName}': a record source reads a file, and '{commandType}' is not a read")]
+    public static partial IGenericMessage RecordSourceNeedsRead(ILogger logger, string connectionName, string commandType);
+
+    /// <summary>A file was read once, whole, as a record source (FDW-4911).</summary>
+    /// <param name="logger">The logger used to emit the log event.</param>
+    /// <param name="connectionName">The name of the FileSystem connection.</param>
+    /// <param name="container">The container read.</param>
+    /// <param name="rows">How many rows it holds.</param>
+    /// <param name="fields">How many fields its rows carry.</param>
+    /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
+    [MessageLogging(EventId = 11014, Level = LogLevel.Debug, Message = "FileSystem connection '{connectionName}': read '{container}' once as a record source of {rows} rows over {fields} fields")]
+    public static partial IGenericMessage RecordSourceOpened(ILogger logger, string connectionName, string container, int rows, int fields);
+
+    /// <summary>A file is opened as a stream for reading as it is parsed (FDW-4967).</summary>
+    /// <param name="logger">The logger used to emit the log event.</param>
+    /// <param name="connectionName">The name of the FileSystem connection.</param>
+    /// <param name="relativePath">The file, relative to the connection root.</param>
+    /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
+    [MessageLogging(EventId = 11015, Level = LogLevel.Debug, Message = "FileSystem connection '{connectionName}': opening '{relativePath}' as a stream")]
+    public static partial IGenericMessage OpeningReadStream(ILogger logger, string connectionName, string relativePath);
+
+    /// <summary>A file is read whole for a record source, and why: its format or the query needs the whole file (FDW-4967).</summary>
+    /// <param name="logger">The logger used to emit the log event.</param>
+    /// <param name="connectionName">The name of the FileSystem connection.</param>
+    /// <param name="container">The container read.</param>
+    /// <param name="reason">Why it cannot be read as a stream.</param>
+    /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
+    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "FileSystem connection '{connectionName}': reading '{container}' whole, not as a stream: {reason}")]
+    public static partial IGenericMessage ReadingFileWhole(ILogger logger, string connectionName, string container, string reason);
+
+    /// <summary>A file read as a stream gave a row carrying a field that neither its first row nor its container declares (FDW-4967, FDW-4971).</summary>
+    /// <param name="logger">The logger used to emit the log event.</param>
+    /// <param name="connectionName">The name of the FileSystem connection.</param>
+    /// <param name="container">The container read.</param>
+    /// <param name="row">The row's number, from 1.</param>
+    /// <param name="field">The field outside the first row's and the container's.</param>
+    /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
+    [MessageLogging(EventId = 21005, Level = LogLevel.Error, Message = "FileSystem connection '{connectionName}': row {row} of '{container}' carries field '{field}', which neither the first row nor the container declares; a stream of a file keeps the fields it began with")]
+    public static partial IGenericMessage StreamedFileFieldsChanged(ILogger logger, string connectionName, string container, long row, string field);
+
+    /// <summary>A stream of a file was asked for its rows a second time (FDW-4967).</summary>
+    /// <param name="logger">The logger used to emit the log event.</param>
+    /// <param name="connectionName">The name of the FileSystem connection.</param>
+    /// <param name="container">The container read.</param>
+    /// <returns>The structured <see cref="IGenericMessage"/> for the event.</returns>
+    [MessageLogging(EventId = 21006, Level = LogLevel.Error, Message = "FileSystem connection '{connectionName}': the stream of '{container}' was already read; open it again to read it again")]
+    public static partial IGenericMessage StreamAlreadyRead(ILogger logger, string connectionName, string container);
 }

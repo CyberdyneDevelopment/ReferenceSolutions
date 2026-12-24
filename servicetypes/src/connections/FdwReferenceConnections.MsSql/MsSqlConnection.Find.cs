@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
+using Fdw.Services.Connections;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Connections.Abstractions.Logging;
 using FdwReferenceConnections.MsSql.Logging;
@@ -26,7 +27,7 @@ public sealed partial class MsSqlConnection
         if (string.Equals(translator.Name, "NotFound", StringComparison.Ordinal))
             return GenericResult<T>.Failure(ConnectionLogger.TranslatorNotFound(Logger, find.CommandType));
 
-        var translated = await translator.Translate(find, container, cancellationToken).ConfigureAwait(false);
+        var translated = await TranslatorOperations.Translate(translator, find, container, Logger, () => translator.Translate(find, container, Logger, cancellationToken)).ConfigureAwait(false);
         if (!translated.IsSuccess || translated.Value is not { } sqlCommand)
         {
             return translated.Messages.Count > 0

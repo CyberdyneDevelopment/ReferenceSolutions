@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using FdwReference.Tests;
 
 namespace FdwReferenceWorkspaces.Endpoints.Tests;
 
@@ -29,6 +30,7 @@ namespace FdwReferenceWorkspaces.Endpoints.Tests;
 /// the only stand-ins; the variation provider answers the two queries the endpoint makes, the variation by owner and name
 /// and the views built on it by parent.
 /// </remarks>
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class DeleteDataSetVariationEndpointTests : IAsyncLifetime
 {
     private const string WorkspaceName = "Sales";
@@ -82,7 +84,7 @@ public sealed class DeleteDataSetVariationEndpointTests : IAsyncLifetime
         _app = builder.Build();
         _app.UseAuthentication();
         _app.UseAuthorization();
-        _app.UseFastEndpoints(c => c.Endpoints.RoutePrefix = "api/v1");
+        FastEndpointsTestHost.Serve(_app, routePrefix: "api/v1", configurator: null);
         await _app.StartAsync(TestContext.Current.CancellationToken);
         _client = _app.GetTestClient();
     }

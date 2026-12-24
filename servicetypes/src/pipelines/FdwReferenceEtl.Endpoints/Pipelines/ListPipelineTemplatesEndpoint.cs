@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Services.Pipelines;
 using Fdw.Services.Pipelines.Endpoints;
+using Fdw.Services.Tags;
 
 namespace FdwReferencePipelines.Endpoints;
 
@@ -14,8 +15,9 @@ public class ListPipelineTemplatesEndpoint : ListPipelineTemplatesEndpointBase
     /// <inheritdoc />
     public ListPipelineTemplatesEndpoint(
         PipelineServiceConfigurationProvider configProvider,
-        ILogger<ListPipelineTemplatesEndpoint> logger)
-        : base(logger, configProvider)
+        ILogger<ListPipelineTemplatesEndpoint> logger,
+        ITagService? tags = null)
+        : base(logger, configProvider, tags)
     {
     }
 

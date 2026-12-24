@@ -222,7 +222,7 @@ public sealed class CredentialVault : MsSqlDataVaultBase, ICredentialVault, IPat
     // ====================================================================================
 
     /// <inheritdoc />
-    public async Task<IGenericResult<Guid>> Create(Guid userId, string rawToken, string prefix, string label, DateTime? expiresAt, int maxActiveTokens, CancellationToken cancellationToken = default)
+    public async Task<IGenericResult<Guid>> Create(Guid userId, string rawToken, string prefix, string label, DateTime? expiresAt, int maxActiveTokens, bool statesAuthorizationDetails, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(rawToken))
             return GenericResult<Guid>.Failure(PersonalAccessTokenLog.ValidationFailed(Logger));
@@ -238,14 +238,17 @@ public sealed class CredentialVault : MsSqlDataVaultBase, ICredentialVault, IPat
         if (count.Value >= maxActiveTokens)
             return GenericResult<Guid>.Failure(PersonalAccessTokenLog.TokenLimitReached(Logger, userId, maxActiveTokens));
 
+        // Why StatesAuthorizationDetails is written on every token (FDW-9649): the column is NOT NULL with no default, and the handler refuses a
+        // token that states details when none are stored, so a token whose details failed to store never carries its owner's whole grant.
         var tokenId = Guid.NewGuid();
         var insert = await NonQuery(
-            "INSERT auth.PersonalAccessToken (Id, UserId, Name, Prefix, TokenHash, ExpiresAt, IsRevoked) " +
-            "VALUES (@id, @u, @n, @p, @h, @e, 0)",
+            "INSERT auth.PersonalAccessToken (Id, UserId, Name, Prefix, TokenHash, ExpiresAt, IsRevoked, StatesAuthorizationDetails) " +
+            "VALUES (@id, @u, @n, @p, @h, @e, 0, @d)",
             cancellationToken,
             ("@id", tokenId), ("@u", userId), ("@n", label), ("@p", prefix),
             ("@h", PepperSecret(rawToken)),
-            ("@e", expiresAt.HasValue ? new DateTimeOffset(expiresAt.Value, TimeSpan.Zero) : (object?)null)).ConfigureAwait(false);
+            ("@e", expiresAt.HasValue ? new DateTimeOffset(expiresAt.Value, TimeSpan.Zero) : (object?)null),
+            ("@d", statesAuthorizationDetails)).ConfigureAwait(false);
         if (!insert.IsSuccess)
             return insert.ToNewResult<Guid>();
 
@@ -263,12 +266,13 @@ public sealed class CredentialVault : MsSqlDataVaultBase, ICredentialVault, IPat
             return GenericResult<PersonalAccessTokenValidationResult>.Failure(PersonalAccessTokenLog.ValidationFailed(Logger));
 
         var rows = await QueryRows(
-            "SELECT Id, UserId, IsRevoked, ExpiresAt FROM auth.PersonalAccessToken WHERE TokenHash=@h",
+            "SELECT Id, UserId, IsRevoked, ExpiresAt, StatesAuthorizationDetails FROM auth.PersonalAccessToken WHERE TokenHash=@h",
             r => new TokenRow(
                 (Guid)r["Id"]!,
                 (Guid)r["UserId"]!,
                 (bool)r["IsRevoked"]!,
-                r["ExpiresAt"] as DateTimeOffset?),
+                r["ExpiresAt"] as DateTimeOffset?,
+                (bool)r["StatesAuthorizationDetails"]!),
             cancellationToken, ("@h", PepperSecret(rawToken))).ConfigureAwait(false);
         if (!rows.IsSuccess)
             return rows.ToNewResult<PersonalAccessTokenValidationResult>();
@@ -290,6 +294,9 @@ public sealed class CredentialVault : MsSqlDataVaultBase, ICredentialVault, IPat
             IsValid = true,
             UserId = row.UserId,
             TokenId = row.Id,
+            // Answered as stored (FDW-9649): the handler refuses a token that states details and has none stored, rather than carrying its
+            // owner's whole grant. Dropping it here would re-open that.
+            StatesAuthorizationDetails = row.StatesAuthorizationDetails,
         });
     }
 
@@ -346,19 +353,22 @@ public sealed class CredentialVault : MsSqlDataVaultBase, ICredentialVault, IPat
     // ====================================================================================
 
     /// <inheritdoc />
-    public async Task<IGenericResult<Guid>> Create(Guid userId, string userName, string rawKey, string prefix, string label, DateTime? expiresAt, CancellationToken cancellationToken = default)
+    public async Task<IGenericResult<Guid>> Create(Guid userId, string userName, string rawKey, string prefix, string label, DateTime? expiresAt, bool statesAuthorizationDetails, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(rawKey))
             return GenericResult<Guid>.Failure(AgentKeyLog.VaultNameMissing(Logger));
 
+        // Why StatesAuthorizationDetails is written on every key (FDW-9649): the column is NOT NULL with no default, and the handler refuses a
+        // key that states details when none are stored, so a key whose details failed to store never carries its owner's whole grant.
         var keyId = Guid.NewGuid();
         var insert = await NonQuery(
-            "INSERT auth.AgentKey (KeyId, UserId, UserName, Label, Prefix, KeyHash, IsActive, ExpiresAt) " +
-            "VALUES (@k, @u, @un, @l, @p, @h, 1, @e)",
+            "INSERT auth.AgentKey (KeyId, UserId, UserName, Label, Prefix, KeyHash, IsActive, ExpiresAt, StatesAuthorizationDetails) " +
+            "VALUES (@k, @u, @un, @l, @p, @h, 1, @e, @d)",
             cancellationToken,
             ("@k", keyId), ("@u", userId.ToString()), ("@un", userName), ("@l", label), ("@p", prefix),
             ("@h", PepperSecret(rawKey)),
-            ("@e", expiresAt.HasValue ? new DateTimeOffset(expiresAt.Value, TimeSpan.Zero) : (object?)null)).ConfigureAwait(false);
+            ("@e", expiresAt.HasValue ? new DateTimeOffset(expiresAt.Value, TimeSpan.Zero) : (object?)null),
+            ("@d", statesAuthorizationDetails)).ConfigureAwait(false);
         if (!insert.IsSuccess)
             return insert.ToNewResult<Guid>();
 
@@ -385,14 +395,15 @@ public sealed class CredentialVault : MsSqlDataVaultBase, ICredentialVault, IPat
             return GenericResult<AgentKeyValidationResult>.Failure(AgentKeyLog.ValidationFailed(Logger));
 
         var rows = await QueryRows(
-            "SELECT AgentKeyId, KeyId, Label, UserId, IsActive, ExpiresAt FROM auth.AgentKey WHERE KeyHash=@h",
+            "SELECT AgentKeyId, KeyId, Label, UserId, IsActive, ExpiresAt, StatesAuthorizationDetails FROM auth.AgentKey WHERE KeyHash=@h",
             r => new AgentKeyRow(
                 (int)r["AgentKeyId"]!,
                 (Guid)r["KeyId"]!,
                 (string)r["Label"]!,
                 (string)r["UserId"]!,
                 (bool)r["IsActive"]!,
-                r["ExpiresAt"] as DateTimeOffset?),
+                r["ExpiresAt"] as DateTimeOffset?,
+                (bool)r["StatesAuthorizationDetails"]!),
             cancellationToken, ("@h", PepperSecret(rawKey))).ConfigureAwait(false);
         if (!rows.IsSuccess)
             return rows.ToNewResult<AgentKeyValidationResult>();
@@ -447,6 +458,9 @@ public sealed class CredentialVault : MsSqlDataVaultBase, ICredentialVault, IPat
             KeyId = row.KeyId,
             AgentKeyId = row.AgentKeyId,
             Label = row.Label,
+            // Answered as stored (FDW-9649): the handler refuses a key that states details and has none stored, rather than carrying its
+            // owner's whole grant. Dropping it here would re-open that.
+            StatesAuthorizationDetails = row.StatesAuthorizationDetails,
         });
     }
 
@@ -557,10 +571,10 @@ public sealed class CredentialVault : MsSqlDataVaultBase, ICredentialVault, IPat
         => Convert.ToBase64String(Pepper(Encoding.UTF8.GetBytes(rawSecret)));
 
     // Why: minimal projection for PAT validation — carries only non-secret identity/status fields.
-    private sealed record TokenRow(Guid Id, Guid UserId, bool IsRevoked, DateTimeOffset? ExpiresAt);
+    private sealed record TokenRow(Guid Id, Guid UserId, bool IsRevoked, DateTimeOffset? ExpiresAt, bool StatesAuthorizationDetails);
 
     // Why: minimal projection for a used password link — who it was for, never its hash.
     private sealed record PasswordLinkRow(Guid Id, Guid UserId);
 
-    private sealed record AgentKeyRow(int AgentKeyId, Guid KeyId, string Label, string UserId, bool IsActive, DateTimeOffset? ExpiresAt);
+    private sealed record AgentKeyRow(int AgentKeyId, Guid KeyId, string Label, string UserId, bool IsActive, DateTimeOffset? ExpiresAt, bool StatesAuthorizationDetails);
 }

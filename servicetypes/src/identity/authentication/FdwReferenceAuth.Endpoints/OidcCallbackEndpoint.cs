@@ -11,6 +11,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using FdwReferenceAuth.Endpoints.Logging;
+using Fdw.Results;
+using Fdw.Web.RestEndpoints.ErrorMapping;
 
 namespace FdwReferenceAuth.Endpoints;
 
@@ -94,11 +96,20 @@ public sealed class OidcCallbackEndpoint : EndpointWithoutRequest<PasswordLoginR
 
         // Checked again, not trusted from the cookie: the allow-list may have changed while the
         // caller was away, and a redirect off it would carry a sign-in code to a stranger.
+        // Each refusal answers its own coded failure (FDW-6945), as the start does (FDW-6941): a flow that cannot be
+        // run answers FlowSelectionStatus's one rule (FDW-910), and a return URL the flow no longer allows is the
+        // start's own refusal, 107220 (403). Both were a bare 400 that did not say which.
         var flow = await _flows.Get(flowName, ct).ConfigureAwait(false);
-        if (flow.IsFailure || flow.Value is not { } allowedFlow || !allowedFlow.AllowsReturnUrl(returnUrl))
+        if (flow.IsFailure || flow.Value is not { } allowedFlow)
         {
-            AuthenticationLog.ReturnUrlNotAllowed(_logger, flowName);
-            await Send.ResponseAsync(new PasswordLoginResponse(), StatusCodes.Status400BadRequest, ct)
+            await Send.ResultAsync(FlowSelectionStatus.Answer(flow, HttpContext)).ConfigureAwait(false);
+            return;
+        }
+
+        if (!allowedFlow.AllowsReturnUrl(returnUrl))
+        {
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(
+                GenericResult.Failure(AuthenticationLog.ReturnUrlRefused(_logger, flowName, returnUrl)), HttpContext))
                 .ConfigureAwait(false);
             return;
         }
@@ -123,10 +134,7 @@ public sealed class OidcCallbackEndpoint : EndpointWithoutRequest<PasswordLoginR
         {
             // The runner and its steps already logged why; this records which flow's sign-in it was.
             AuthenticationLog.CallbackSignInFailed(_logger, flowName);
-            await (FlowRunStatus.IsIssuanceFault(result)
-                    ? ReturnWith(returnUrl, "server_error", "Signed in, but this server could not create the session.")
-                    : ReturnWith(returnUrl, "access_denied", "The identity provider sign-in could not be completed."))
-                .ConfigureAwait(false);
+            await CallbackFailure(result, returnUrl).ConfigureAwait(false);
             return;
         }
 
@@ -144,6 +152,15 @@ public sealed class OidcCallbackEndpoint : EndpointWithoutRequest<PasswordLoginR
         await Send.RedirectAsync(Append(returnUrl, "auth_code", code.Value), isPermanent: false, allowRemoteRedirects: true)
             .ConfigureAwait(false);
     }
+
+    // Which error the page is sent back with: the host's own fault when the session could not be created (FDW-918), a sign-in the page
+    // starts again when the caller's sign-ins were ended while it was being issued (FDW-8503), and a refusal otherwise.
+    private Task<FastEndpoints.Void> CallbackFailure(IGenericResult result, string returnUrl)
+        => FlowRunStatus.IsIssuanceFault(result)
+            ? ReturnWith(returnUrl, "server_error", "Signed in, but this server could not create the session.")
+            : FlowRunStatus.IsOvertaken(result)
+                ? ReturnWith(returnUrl, "login_required", "Your access changed while you were signing in. Sign in again.")
+                : ReturnWith(returnUrl, "access_denied", "The identity provider sign-in could not be completed.");
 
     private Task<FastEndpoints.Void> ReturnWith(string returnUrl, string error, string description)
         => Send.RedirectAsync(

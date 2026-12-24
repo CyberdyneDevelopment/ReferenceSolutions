@@ -1,4 +1,5 @@
 using Fdw.Services.Pipelines.Clients.Abstractions;
+using Fdw.Services.Scheduling.Clients.Abstractions;
 using System.Collections.Generic;
 using System;
 
@@ -48,4 +49,10 @@ public sealed class ProxyUpdateScheduleRequest
     /// replaces them.
     /// </summary>
     public IList<string>? RunRoles { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the person states to have the schedule's runs act as them (FDW-6144): what the runs may do while they are away and until when. Sent to the scheduler as it
+    /// is; the scheduler judges it. Null leaves the schedule's run grant as it is; the request's own Remove ends it.
+    /// </summary>
+    public ScheduleRunAsRequest? RunAs { get; set; }
 }

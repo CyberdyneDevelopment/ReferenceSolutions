@@ -9,6 +9,7 @@ using Fdw.Documents.Abstractions.Commands;
 using Fdw.Documents.Abstractions.Logging;
 using Fdw.Documents.Abstractions.Results;
 using Fdw.Results;
+using FdwReferenceConnections.FileSystem.Handlers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -31,6 +32,9 @@ internal sealed class FileSystemDocumentStore
     private readonly string _connectionName;
     private readonly ILogger _logger;
 
+    /// <summary>Gets the logger a refusal of this store writes its line to.</summary>
+    internal ILogger Log => _logger;
+
     internal FileSystemDocumentStore(string root, string connectionName, ILogger? logger)
     {
         // Why the root is made absolute and loses a trailing separator: a path is inside the root when it starts with the root and one separator,
@@ -40,36 +44,30 @@ internal sealed class FileSystemDocumentStore
         _logger = logger ?? NullLogger.Instance;
     }
 
-    internal async Task<IGenericResult<T>> Execute<T>(IDocumentCommand<T> command, CancellationToken cancellationToken)
+    internal static async Task<IGenericResult<T>> Execute<T>(IDocumentCommand<T> command, FileSystemConnection connection, ILogger logger, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (command.FirstProblem() is { } problem)
         {
-            return GenericResult<T>.Failure(DocumentResultCodes.ByName("DocumentPathInvalid"), ResultDetails.Create("Path", string.Empty, "Reason", problem));
+            return GenericResult<T>.Failure(DocumentResultCodes.ByName("DocumentPathInvalid"), logger, ResultDetails.Create("Path", string.Empty, "Reason", problem));
         }
 
-        object result = command switch
-        {
-            UploadCommand upload => await Upload(upload, cancellationToken).ConfigureAwait(false),
-            DownloadCommand download => Download(download),
-            GetInfoCommand getInfo => GetInfo(getInfo.Path),
-            ListCommand list => List(list),
-            DeleteCommand delete => Delete(delete.Path),
-            CopyCommand copy => Transfer(copy.Source, copy.Destination, copy.CreateOnly, move: false),
-            MoveCommand move => Transfer(move.Source, move.Destination, move.CreateOnly, move: true),
-            CreateReadLinkCommand => GenericResult<DocumentReadLink>.Failure(
-                DocumentResultCodes.ByName("DocumentReadLinksNotSupported"), ResultDetails.Create("Connection", _connectionName)),
-            _ => GenericResult<T>.Failure(
-                DocumentResultCodes.ByName("DocumentStorageRefused"),
-                ResultDetails.Create("Path", string.Empty, "Reason", $"the file system connection does not answer '{command.GetType().Name}'")),
-        };
+        var handler = FileSystemDocumentHandlers.ByName(command.CommandType);
+        if (ReferenceEquals(handler, FileSystemDocumentHandlers.NotFound))
+            return NotAnswered<T>($"the file system connection does not answer '{command.CommandType}'", logger);
 
-        return result is IGenericResult<T> typed
+        return await handler.Invoke(command, connection, cancellationToken).ConfigureAwait(false) is IGenericResult<T> typed
             ? typed
-            : GenericResult<T>.Failure(
-                DocumentResultCodes.ByName("DocumentStorageRefused"),
-                ResultDetails.Create("Path", string.Empty, "Reason", $"the answer to '{command.GetType().Name}' is not the result type the command asks for"));
+            : NotAnswered<T>($"the answer to '{command.CommandType}' is not the result type the command asks for", logger);
     }
+
+    // The refusal of a command this store does not carry out, coded DocumentStorageRefused.
+    internal static IGenericResult<T> NotAnswered<T>(string reason, ILogger logger) =>
+        GenericResult<T>.Failure(DocumentResultCodes.ByName("DocumentStorageRefused"), logger, ResultDetails.Create("Path", string.Empty, "Reason", reason));
+
+    // Creating a read link is a capability the file system does not have.
+    internal IGenericResult<DocumentReadLink> ReadLinksNotSupported() =>
+        GenericResult<DocumentReadLink>.Failure(DocumentResultCodes.ByName("DocumentReadLinksNotSupported"), _logger, ResultDetails.Create("Connection", _connectionName));
 
     // The file a document path names. The path was parsed by DocumentPath, which refuses ".." and "."; the full path is checked against the
     // root again so a path can never leave it.
@@ -78,10 +76,10 @@ internal sealed class FileSystemDocumentStore
         var full = Path.GetFullPath(Path.Combine(_root, path.Value.Replace('/', Path.DirectorySeparatorChar)));
         return full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || string.Equals(full, _root, StringComparison.Ordinal)
             ? GenericResult<string>.Success(full)
-            : GenericResult<string>.Failure(DocumentResultCodes.ByName("DocumentOutsideScope"), ResultDetails.Create("Path", path.Value, "Scope", _root));
+            : GenericResult<string>.Failure(DocumentResultCodes.ByName("DocumentOutsideScope"), _logger, ResultDetails.Create("Path", path.Value, "Scope", _root));
     }
 
-    private async Task<IGenericResult<DocumentInfo>> Upload(UploadCommand upload, CancellationToken cancellationToken)
+    internal async Task<IGenericResult<DocumentInfo>> Upload(UploadCommand upload, CancellationToken cancellationToken)
     {
         if (upload.Metadata.Count > 0)
         {
@@ -96,7 +94,7 @@ internal sealed class FileSystemDocumentStore
 
         if (upload.CreateOnly && File.Exists(file))
         {
-            return GenericResult<DocumentInfo>.Failure(DocumentResultCodes.ByName("DocumentAlreadyExists"), ResultDetails.Create("Path", upload.Path.Value));
+            return GenericResult<DocumentInfo>.Failure(DocumentResultCodes.ByName("DocumentAlreadyExists"), _logger, ResultDetails.Create("Path", upload.Path.Value));
         }
 
         try
@@ -118,7 +116,7 @@ internal sealed class FileSystemDocumentStore
         return GetInfo(upload.Path);
     }
 
-    private IGenericResult<DocumentContent> Download(DownloadCommand download)
+    internal IGenericResult<DocumentContent> Download(DownloadCommand download)
     {
         var info = GetInfo(download.Path);
         if (info.IsFailure || info.Value is not { } found)
@@ -157,7 +155,7 @@ internal sealed class FileSystemDocumentStore
         }
     }
 
-    private IGenericResult<DocumentInfo> GetInfo(DocumentPath path)
+    internal IGenericResult<DocumentInfo> GetInfo(DocumentPath path)
     {
         var physical = Physical(path);
         if (physical.IsFailure || physical.Value is not { } file)
@@ -168,14 +166,14 @@ internal sealed class FileSystemDocumentStore
         var info = new FileInfo(file);
         return info.Exists
             ? GenericResult<DocumentInfo>.Success(InfoOf(path, info))
-            : GenericResult<DocumentInfo>.Failure(DocumentResultCodes.ByName("DocumentNotFound"), ResultDetails.Create("Path", path.Value));
+            : GenericResult<DocumentInfo>.Failure(DocumentResultCodes.ByName("DocumentNotFound"), _logger, ResultDetails.Create("Path", path.Value));
     }
 
     private static DocumentInfo InfoOf(DocumentPath path, FileInfo file)
         => new(path, file.Length, null, new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero), null, null, new Dictionary<string, string>(StringComparer.Ordinal));
 
     // One page of the documents below a folder, in path order. The continuation is the last path of the page; the next page starts after it.
-    private IGenericResult<DocumentPage> List(ListCommand list)
+    internal IGenericResult<DocumentPage> List(ListCommand list)
     {
         if (!Directory.Exists(_root))
         {
@@ -196,7 +194,7 @@ internal sealed class FileSystemDocumentStore
         var found = new List<DocumentInfo>();
         foreach (var file in Directory.EnumerateFiles(directory, "*", list.Recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly))
         {
-            var relative = DocumentPath.Parse(Path.GetRelativePath(_root, file).Replace(Path.DirectorySeparatorChar, '/'));
+            var relative = DocumentPath.Parse(Path.GetRelativePath(_root, file).Replace(Path.DirectorySeparatorChar, '/'), _logger);
             if (relative.IsFailure)
             {
                 return relative.ToNewResult<DocumentPage>();
@@ -215,7 +213,7 @@ internal sealed class FileSystemDocumentStore
     }
 
     // Deleting what is not there is not an error: the answer says whether a document was removed.
-    private IGenericResult<bool> Delete(DocumentPath path)
+    internal IGenericResult<bool> Delete(DocumentPath path)
     {
         var physical = Physical(path);
         if (physical.IsFailure || physical.Value is not { } file)
@@ -239,7 +237,7 @@ internal sealed class FileSystemDocumentStore
         }
     }
 
-    private IGenericResult<DocumentInfo> Transfer(DocumentPath source, DocumentPath destination, bool createOnly, bool move)
+    internal IGenericResult<DocumentInfo> Transfer(DocumentPath source, DocumentPath destination, bool createOnly, bool move)
     {
         var from = Physical(source);
         var to = Physical(destination);
@@ -255,12 +253,12 @@ internal sealed class FileSystemDocumentStore
 
         if (!File.Exists(sourceFile))
         {
-            return GenericResult<DocumentInfo>.Failure(DocumentResultCodes.ByName("DocumentNotFound"), ResultDetails.Create("Path", source.Value));
+            return GenericResult<DocumentInfo>.Failure(DocumentResultCodes.ByName("DocumentNotFound"), _logger, ResultDetails.Create("Path", source.Value));
         }
 
         if (createOnly && File.Exists(destinationFile))
         {
-            return GenericResult<DocumentInfo>.Failure(DocumentResultCodes.ByName("DocumentAlreadyExists"), ResultDetails.Create("Path", destination.Value));
+            return GenericResult<DocumentInfo>.Failure(DocumentResultCodes.ByName("DocumentAlreadyExists"), _logger, ResultDetails.Create("Path", destination.Value));
         }
 
         try
@@ -287,10 +285,9 @@ internal sealed class FileSystemDocumentStore
     {
         if (alreadyExists)
         {
-            return GenericResult<T>.Failure(DocumentResultCodes.ByName("DocumentAlreadyExists"), ResultDetails.Create("Path", path.Value));
+            return GenericResult<T>.Failure(DocumentResultCodes.ByName("DocumentAlreadyExists"), _logger, ResultDetails.Create("Path", path.Value));
         }
 
-        DocumentLog.StorageRefused(_logger, path.Value, reason);
-        return GenericResult<T>.Failure(DocumentResultCodes.ByName("DocumentStorageRefused"), ResultDetails.Create("Path", path.Value, "Reason", reason));
+        return GenericResult<T>.Failure(DocumentResultCodes.ByName("DocumentStorageRefused"), _logger, ResultDetails.Create("Path", path.Value, "Reason", reason));
     }
 }

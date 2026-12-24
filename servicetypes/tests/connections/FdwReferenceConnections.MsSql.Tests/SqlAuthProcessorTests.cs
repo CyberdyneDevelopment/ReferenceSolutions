@@ -1,5 +1,8 @@
+using Fdw.Results;
 using Fdw.Services.Connections.MsSql.Authentication;
 using Fdw.Services.Connections.MsSql.Authentication.Types;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.MsSql.Tests;
 
@@ -16,6 +19,15 @@ public class SqlAuthProcessorTests
         return dict;
     }
 
+    private static (IGenericResult Result, SqlConnectionStringBuilder Builder) Apply(IReadOnlyDictionary<string, string?> values, string? password)
+    {
+        var builder = new SqlConnectionStringBuilder();
+        return (new SqlAuthConfiguration().ApplyAuthentication(builder, values, password, NullLogger.Instance), builder);
+    }
+
+    private static string Everything(IGenericResult result)
+        => string.Join("|", result.Messages.Select(message => message.Message));
+
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
@@ -30,39 +42,80 @@ public class SqlAuthProcessorTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentAppendsUserIdAndPassword()
+    public void ApplyAuthenticationSetsUserIdAndPassword()
     {
-        var auth = new SqlAuthConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("Username", "testuser"), ("SecretKeyName", "db-password")), "test-password-123");
+        var (result, builder) = Apply(Kvp(("Username", "testuser"), ("SecretKeyName", "db-password")), "test-password-123");
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("User Id=testuser;");
-        result.Value!.ShouldContain("Password=test-password-123;");
+        builder.UserID.ShouldBe("testuser");
+        builder.Password.ShouldBe("test-password-123");
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentAppendsUserIdWithoutPasswordWhenPasswordNotResolved()
+    public void ApplyAuthenticationSetsUserIdWithoutPasswordWhenPasswordNotResolved()
     {
-        var auth = new SqlAuthConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(("Username", "testuser"), ("SecretKeyName", "db-password")), null);
+        var (result, builder) = Apply(Kvp(("Username", "testuser"), ("SecretKeyName", "db-password")), null);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("User Id=testuser;");
-        result.Value!.ShouldNotContain("Password");
+        builder.UserID.ShouldBe("testuser");
+        builder.ConnectionString.ShouldNotContain("Password", Case.Insensitive);
     }
 
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentFailsWhenValidationFails()
+    [Theory]
+    [InlineData("login;Integrated Security=True")]
+    [InlineData("login;Authentication=Active Directory Default")]
+    [InlineData("login=other")]
+    [InlineData("login\"quoted")]
+    [InlineData("login'quoted")]
+    [InlineData("login\nnext")]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public void ANameThatCarriesASecondSettingIsRefusedAndNothingIsSet(string name)
     {
-        var auth = new SqlAuthConfiguration();
-        var result = auth.BuildAuthFragment(Kvp(), null);
+        var (result, builder) = Apply(Kvp(("Username", name), ("SecretKeyName", "db-password")), "test-password-123");
 
         result.IsSuccess.ShouldBeFalse();
-        result.CurrentMessage.ShouldNotBeNullOrEmpty();
+        result.Code.ShouldBeSameAs(Fdw.Services.Connections.MsSql.Results.MsSqlResultCodes.ByName("AuthenticationValidationFailed"));
+        builder.ConnectionString.ShouldBeEmpty();
+        Everything(result).ShouldNotContain(name);
+    }
+
+    [Theory]
+    [InlineData("login;Integrated Security=True")]
+    [InlineData("login=other")]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public void ValidateAndValidateNamesRefuseANameThatCarriesASecondSettingWithoutRepeatingIt(string name)
+    {
+        var auth = new SqlAuthConfiguration();
+        var values = Kvp(("Username", name), ("SecretKeyName", "db-password"));
+
+        var validation = auth.Validate(values, NullLogger.Instance);
+        var names = auth.ValidateNames(values, NullLogger.Instance);
+
+        validation.IsSuccess.ShouldBeFalse();
+        names.IsSuccess.ShouldBeFalse();
+        Everything(validation).ShouldNotContain(name);
+        Everything(names).ShouldNotContain(name);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public void APasswordThatCarriesSyntaxIsQuotedAndParsesBackAsOneValue()
+    {
+        const string password = "pa;ss=word\"it's";
+        var (result, builder) = Apply(Kvp(("Username", "testuser"), ("SecretKeyName", "db-password")), password);
+
+        result.IsSuccess.ShouldBeTrue();
+        var parsed = new SqlConnectionStringBuilder(builder.ConnectionString);
+        parsed.Password.ShouldBe(password);
+        parsed.UserID.ShouldBe("testuser");
+        parsed.IntegratedSecurity.ShouldBeFalse();
+        parsed.Authentication.ShouldBe(SqlAuthenticationMethod.NotSpecified);
+        new System.Data.Common.DbConnectionStringBuilder { ConnectionString = builder.ConnectionString }.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -71,7 +124,7 @@ public class SqlAuthProcessorTests
     public void ValidateFailsWhenUsernameIsMissing()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp(("SecretKeyName", "db-password")));
+        var result = auth.Validate(Kvp(("SecretKeyName", "db-password")), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage!.ShouldContain("Username is required");
@@ -83,7 +136,7 @@ public class SqlAuthProcessorTests
     public void ValidateFailsWhenSecretKeyNameIsMissing()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp(("Username", "testuser")));
+        var result = auth.Validate(Kvp(("Username", "testuser")), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull();
@@ -96,7 +149,7 @@ public class SqlAuthProcessorTests
     public void ValidateSucceedsWhenAllRequiredPropertiesPresent()
     {
         var auth = new SqlAuthConfiguration();
-        var result = auth.Validate(Kvp(("Username", "testuser"), ("SecretKeyName", "db-password")));
+        var result = auth.Validate(Kvp(("Username", "testuser"), ("SecretKeyName", "db-password")), NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
     }

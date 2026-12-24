@@ -1,3 +1,4 @@
+using Fdw.Data.MsSql;
 using System.Data;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Connections.Sql;
@@ -27,6 +28,9 @@ public sealed class MsSqlConnectionSessionContextPlacementTests
             authenticationContextAccessor: new StubAuthenticationContextAccessor(context))
         {
             TranslationSettings = new TranslationSettings(50),
+            ProbeTimeoutSeconds = 5,
+            SessionContextApplyTimeoutSeconds = 5,
+            BulkCopySettings = new MsSqlBulkCopySettings(1000, 300, TableLock: false),
         };
 
     private sealed class StubAuthenticationContextAccessor(IAuthenticationContext? current) : IAuthenticationContextAccessor

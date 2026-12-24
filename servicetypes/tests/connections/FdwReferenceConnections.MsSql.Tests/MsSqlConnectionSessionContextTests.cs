@@ -1,3 +1,4 @@
+using Fdw.Data.MsSql;
 using Fdw.Services.Connections.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Security;
@@ -27,6 +28,9 @@ public sealed class MsSqlConnectionSessionContextTests
             authenticationContextAccessor: new StubAuthenticationContextAccessor(authContext))
         {
             TranslationSettings = new TranslationSettings(50),
+            ProbeTimeoutSeconds = 5,
+            SessionContextApplyTimeoutSeconds = 5,
+            BulkCopySettings = new MsSqlBulkCopySettings(1000, 300, TableLock: false),
         };
 
     // Why a stub rather than the real AuthenticationContextAccessor: that type backs Current with a
@@ -170,6 +174,9 @@ public sealed class MsSqlConnectionSessionContextTests
             authenticationContextAccessor: null)
         {
             TranslationSettings = new TranslationSettings(50),
+            ProbeTimeoutSeconds = 5,
+            SessionContextApplyTimeoutSeconds = 5,
+            BulkCopySettings = new MsSqlBulkCopySettings(1000, 300, TableLock: false),
         };
 
         // Act
@@ -200,6 +207,9 @@ public sealed class MsSqlConnectionSessionContextTests
             authenticationContextAccessor: accessor)
         {
             TranslationSettings = new TranslationSettings(50),
+            ProbeTimeoutSeconds = 5,
+            SessionContextApplyTimeoutSeconds = 5,
+            BulkCopySettings = new MsSqlBulkCopySettings(1000, 300, TableLock: false),
         };
 
         connection.BuildSessionContextPlan().UserId.ShouldBe(
@@ -236,6 +246,9 @@ public sealed class MsSqlConnectionSessionContextTests
             authenticationContextAccessor: accessor)
         {
             TranslationSettings = new TranslationSettings(50),
+            ProbeTimeoutSeconds = 5,
+            SessionContextApplyTimeoutSeconds = 5,
+            BulkCopySettings = new MsSqlBulkCopySettings(1000, 300, TableLock: false),
         };
 
         // Act + Assert: elevated inside the scope.

@@ -48,6 +48,10 @@ namespace FdwReferenceSecretManagers.EnvironmentVariable.Registration;
 public sealed class EnvironmentVariableSecretManagerType
     : SecretManagerTypeBase<ISecretManager, IEnvironmentVariableSecretManagerFactory, EnvironmentVariableConfiguration>
 {
+    /// <inheritdoc/>
+    /// <remarks>It reads environment variables and nothing else; its factory needs only a logger factory.</remarks>
+    public override bool BuildableFromDeclarationAlone => true;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="EnvironmentVariableSecretManagerType"/> class.
     /// </summary>

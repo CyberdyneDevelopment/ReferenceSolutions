@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Fdw.Services.Apps" />
     <PackageReference Include="Fdw.Services.Authentication.Abstractions" />
     <PackageReference Include="Fdw.Services.Etl.JobTriggerSources" />
     <PackageReference Include="Fdw.Services.Pipelines" />

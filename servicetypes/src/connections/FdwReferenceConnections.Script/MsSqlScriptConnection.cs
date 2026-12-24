@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
+using Fdw.Data.RowSources.Abstractions;
+using Fdw.Messages;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Connections.MsSql.Logging;
@@ -38,6 +40,7 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection
             command,
             read => ReadScript(read, cancellationToken),
             run => RunScript(run, cancellationToken),
+            stream => StreamScript(stream, cancellationToken),
             _connection.ScriptLogger);
 
     // The statement a script is: its text with its values as parameters. Internal so the tests can check what is sent.
@@ -84,6 +87,80 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection
         {
             MsSqlConnectionLogger.ExecutionException(logger, text, ex.Message);
             return GenericResult<IReadOnlyList<IDictionary<string, object?>>>.Failure(MsSqlConnectionLogger.SqlExecutionFailedWithMessage(logger, ex, text));
+        }
+    }
+
+    // Streams the rows (FDW-4903): opened as a read is, on a pooled connection with the configured command timeout and the
+    // caller's session context, then the connection, the statement and the reader belong to the record source, which releases
+    // them when the rows are read, the read fails or the caller stops.
+    private async Task<IGenericResult<IRecordSource<DataRecord>>> StreamScript(IScriptStreamCommand command, CancellationToken cancellationToken)
+    {
+        var statement = ScriptStatement(command);
+        var text = command.Text;
+        var logger = _connection.ScriptLogger;
+        var placement = MsSqlConnection.SessionContextPlacement.Separate;
+        SqlConnection? sqlConnection = null;
+        SqlDataReader? reader = null;
+        try
+        {
+            sqlConnection = _connection.CreatePooledConnection();
+            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            _connection.Attach(statement, sqlConnection);
+
+            var placed = await _connection.PlaceSessionContext(sqlConnection, statement, cancellationToken).ConfigureAwait(false);
+            if (!placed.IsSuccess || placed.Value is not { } placedContext)
+            {
+                await Release(null, statement, sqlConnection).ConfigureAwait(false);
+                return placed.ToNewResult<IRecordSource<DataRecord>>();
+            }
+
+            placement = placedContext;
+            MsSqlConnectionLogger.ExecutingSqlCommand(logger, text, statement.Parameters.Count);
+
+            reader = await statement.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            placement.Applied(sqlConnection);
+            return ScriptedRows.Open(reader, [reader, statement, sqlConnection], command.Take, ex => ReadFailed(statement, placedContext, ex, text), logger);
+        }
+        catch (SqlException ex)
+        {
+            await Release(reader, statement, sqlConnection).ConfigureAwait(false);
+            MsSqlConnectionLogger.SqlExecutionError(logger, text, ex.Message, ex.Number);
+            return GenericResult<IRecordSource<DataRecord>>.Failure(_connection.FailureMessages(statement, placement, ex, text));
+        }
+        catch (Exception ex)
+        {
+            await Release(reader, statement, sqlConnection).ConfigureAwait(false);
+            MsSqlConnectionLogger.ExecutionException(logger, text, ex.Message);
+            return GenericResult<IRecordSource<DataRecord>>.Failure(MsSqlConnectionLogger.SqlExecutionFailedWithMessage(logger, ex, text));
+        }
+    }
+
+    // What a failure of the server while the rows are read is: the same messages a failed read has, timeout included.
+    private IEnumerable<IGenericMessage> ReadFailed(SqlCommand statement, MsSqlConnection.SessionContextPlacement placement, Exception exception, string text)
+    {
+        var logger = _connection.ScriptLogger;
+        if (exception is SqlException sql)
+        {
+            MsSqlConnectionLogger.SqlExecutionError(logger, text, sql.Message, sql.Number);
+            return _connection.FailureMessages(statement, placement, sql, text);
+        }
+
+        MsSqlConnectionLogger.ExecutionException(logger, text, exception.Message);
+        return [MsSqlConnectionLogger.SqlExecutionFailedWithMessage(logger, exception, text)];
+    }
+
+    // Releases what a stream that did not open holds: the reader, the statement, then the connection.
+    private static async Task Release(SqlDataReader? reader, SqlCommand statement, SqlConnection? sqlConnection)
+    {
+        if (reader is not null)
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+        }
+
+        await statement.DisposeAsync().ConfigureAwait(false);
+        if (sqlConnection is not null)
+        {
+            await sqlConnection.DisposeAsync().ConfigureAwait(false);
         }
     }
 

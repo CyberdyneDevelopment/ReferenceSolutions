@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure;
 using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Security.KeyVault.Certificates;
 using Azure.Security.KeyVault.Secrets;
 using FdwReferenceSecretManagers.AzureKeyVault.CredentialTypes;
@@ -58,7 +59,31 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
         _id = configuration.Id.ToString();
         _name = secretManagerName;
 
-        InitializeClient();
+        InitializeClient(CreateCredential, transport: null);
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AzureKeyVaultSecretManager"/> class with the credential it signs in with (FDW-8561).
+    /// </summary>
+    /// <param name="logger">The logger for diagnostic messages.</param>
+    /// <param name="configuration">The Azure Key Vault configuration.</param>
+    /// <param name="secretManagerName">The name of the secret manager.</param>
+    /// <param name="credential">The credential the manager signs in with.</param>
+    /// <param name="transport">The HTTP transport the vault clients use, or null for the Azure SDK's own.</param>
+    public AzureKeyVaultSecretManager(
+        ILogger<AzureKeyVaultSecretManager> logger,
+        AzureKeyVaultConfiguration configuration,
+        string secretManagerName,
+        TokenCredential credential,
+        HttpPipelineTransport? transport)
+    {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        ArgumentNullException.ThrowIfNull(credential);
+        _id = configuration.Id.ToString();
+        _name = secretManagerName;
+
+        InitializeClient(() => credential, transport);
     }
 
     /// <inheritdoc/>
@@ -124,7 +149,7 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
             }
 
             // Validate
-            var validationResult = handler.Validate(managementCommand);
+            var validationResult = handler.Validate(managementCommand, _logger);
             if (!validationResult.IsSuccess)
             {
                 return validationResult.ToNewResult<TResult>();
@@ -153,13 +178,13 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
         {
             return GenericResult<TResult>.Failure(
                 AzureKeyVaultLogger.OperationFailed(_logger, managementCommand.CommandType,
-                    managementCommand.SecretKey ?? LogPlaceholders.NoSecretKey, ex.Message));
+                    managementCommand.SecretKey ?? LogPlaceholders.NoSecretKey, ExceptionText.Of(ex)));
         }
         catch (Exception ex)
         {
             return GenericResult<TResult>.Failure(
                 AzureKeyVaultLogger.OperationFailed(_logger, managementCommand.CommandType,
-                    managementCommand.SecretKey ?? LogPlaceholders.NoSecretKey, ex.Message));
+                    managementCommand.SecretKey ?? LogPlaceholders.NoSecretKey, ExceptionText.Of(ex)));
         }
     }
 
@@ -185,35 +210,37 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
 
         AzureKeyVaultLogger.ExecutingBatch(_logger, commands.Count);
 
-        var errors = new List<IGenericMessage>();
-        var successCount = 0;
+        IGenericResult? firstFailure = null;
+        var failedCount = 0;
 
         foreach (var command in commands)
         {
             try
             {
                 var result = await ExecuteCommandInternal(command, cancellationToken).ConfigureAwait(false);
-                if (result.IsSuccess)
+                if (!result.IsSuccess)
                 {
-                    successCount++;
-                }
-                else
-                {
-                    errors.AddRange(result.Messages);
+                    failedCount++;
+                    if (firstFailure is null)
+                    {
+                        firstFailure = result;
+                    }
                 }
             }
             catch (Exception ex)
             {
                 return GenericResult.Failure(
-                    AzureKeyVaultLogger.OperationFailed(_logger, command.CommandType, command.SecretKey ?? LogPlaceholders.NoSecretKey, ex.Message));
+                    AzureKeyVaultLogger.OperationFailed(_logger, command.CommandType, command.SecretKey ?? LogPlaceholders.NoSecretKey, ExceptionText.Of(ex)));
             }
         }
 
-        if (errors.Count > 0)
+        // Why Caused: the first failed command's own failure, with its code and messages, passes up under the batch's message, so what the command showed
+        // (its credential error, hidden or not) is not lost to a count (FDW-8561).
+        if (firstFailure is not null)
         {
-            return GenericResult.Failure(
-                AzureKeyVaultLogger.BatchExecutionFailed(_logger,
-                    $"{errors.Count} of {commands.Count} commands failed"));
+            return GenericResult.Caused(
+                firstFailure,
+                AzureKeyVaultLogger.BatchExecutionFailed(_logger, $"{failedCount} of {commands.Count} commands failed"));
         }
 
         return GenericResult.Success();
@@ -243,7 +270,7 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
         }
 
         // Delegate validation to handler
-        return handler.Validate(managementCommand);
+        return handler.Validate(managementCommand, _logger);
     }
 
     /// <inheritdoc/>
@@ -293,8 +320,13 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
         _disposed = true;
     }
 
-    private void InitializeClient()
+    private void InitializeClient(Func<TokenCredential> createCredential, HttpPipelineTransport? transport)
     {
+        // Why here: both constructors come here, so every credential goes to the clients through this one place (FDW-8599).
+        var method = _configuration.AuthenticationMethod ?? string.Empty;
+        var credentialType = AzureCredentialTypes.ByName(method);
+        var registered = !ReferenceEquals(credentialType, AzureCredentialTypes.NotFound);
+        var errorTextCanBeShown = registered && credentialType.ErrorTextCanBeShown;
         try
         {
             if (string.IsNullOrWhiteSpace(_configuration.VaultUri))
@@ -303,10 +335,18 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
             }
 
             var vaultUri = new Uri(_configuration.VaultUri);
-            var credential = CreateCredential();
+            var credential = Credential(createCredential, method, registered, errorTextCanBeShown);
 
-            _client = new SecretClient(vaultUri, credential);
-            _certificateClient = new CertificateClient(vaultUri, credential);
+            var secretOptions = new SecretClientOptions();
+            var certificateOptions = new CertificateClientOptions();
+            if (transport is not null)
+            {
+                secretOptions.Transport = transport;
+                certificateOptions.Transport = transport;
+            }
+
+            _client = new SecretClient(vaultUri, credential, secretOptions);
+            _certificateClient = new CertificateClient(vaultUri, credential, certificateOptions);
 
             _executionContext = new AzureKeyVaultExecutionContext(
                 logger: _logger,
@@ -333,6 +373,24 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
             AzureKeyVaultLogger.ClientInitializationFailed(_logger, ex.Message);
             _isAccessible = false;
             throw;
+        }
+    }
+
+    // A type that does not say its error text can be shown gets the credential that hides it, and an error it throws while it builds its credential is
+    // replaced in the same way, because the catch above logs the text and throws it on. A method that is missing or not registered reaches no type:
+    // CreateCredential's own refusal holds no secret and states what is wrong, so it is thrown as it is (DR-12774).
+    private static TokenCredential Credential(Func<TokenCredential> createCredential, string method, bool registered, bool errorTextCanBeShown)
+    {
+        if (errorTextCanBeShown)
+            return createCredential();
+
+        try
+        {
+            return new HiddenErrorTextCredential(createCredential(), method);
+        }
+        catch (Exception ex) when (registered)
+        {
+            throw HiddenErrorTextCredential.Hidden(ex, method, CancellationToken.None);
         }
     }
 
@@ -374,7 +432,7 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
         }
         catch (Exception ex)
         {
-            AzureKeyVaultLogger.AccessibilityCheckFailed(_logger, ex.Message);
+            AzureKeyVaultLogger.AccessibilityCheckFailed(_logger, ExceptionText.Of(ex));
             _isAccessible = false;
         }
     }
@@ -403,7 +461,7 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
             AzureKeyVaultLogger.ExecutingViaHandler(_logger, handler.GetType().Name, command.SecretKey ?? LogPlaceholders.NoSecretKey);
 
             // Validate command using handler
-            var validationResult = handler.Validate(command);
+            var validationResult = handler.Validate(command, _logger);
             if (!validationResult.IsSuccess)
             {
                 return validationResult.ToNewResult<object?>();
@@ -416,13 +474,13 @@ public sealed class AzureKeyVaultSecretManager : ISecretManager, IDisposable
         {
             return GenericResult<object?>.Failure(
                 AzureKeyVaultLogger.OperationFailed(_logger, command.CommandType,
-                    command.SecretKey ?? LogPlaceholders.NoSecretKey, ex.Message));
+                    command.SecretKey ?? LogPlaceholders.NoSecretKey, ExceptionText.Of(ex)));
         }
         catch (Exception ex)
         {
             return GenericResult<object?>.Failure(
                 AzureKeyVaultLogger.OperationFailed(_logger, command.CommandType,
-                    command.SecretKey ?? LogPlaceholders.NoSecretKey, ex.Message));
+                    command.SecretKey ?? LogPlaceholders.NoSecretKey, ExceptionText.Of(ex)));
         }
     }
 

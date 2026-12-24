@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceTelemetry.OpenTelemetry.Logging;
 
 /// <summary>Structured log messages for <see cref="OpenTelemetryFactory"/>. EventIds 62201-62202.</summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class OpenTelemetryFactoryLogger
 {
     /// <summary>Logs that the supplied configuration was null.</summary>

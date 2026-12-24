@@ -2,12 +2,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.DocumentRecords\FdwReferenceConnections.DocumentRecords.csproj" />
+    <ProjectReference Include="..\..\..\src\connections\FdwReferenceConnections.MsSql.Registration\FdwReferenceConnections.MsSql.Registration.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Fdw.Services.Data" />
     <PackageReference Include="Fdw.Services.SecretManagers.Abstractions" />
     <PackageReference Include="Fdw.Services.Settings" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -24,6 +27,7 @@
 
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

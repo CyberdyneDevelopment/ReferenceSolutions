@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -9,6 +11,7 @@ using Fdw.Services.SecretManagers.Abstractions;
 using FdwReferenceSecretManagers.AzureKeyVault.Configuration;
 using Fdw.Results;
 using Fdw.Services.Data.Abstractions;
+using Fdw.ServiceTypes;
 
 namespace FdwReferenceSecretManagers.AzureKeyVault.Registration;
 
@@ -45,6 +48,23 @@ namespace FdwReferenceSecretManagers.AzureKeyVault.Registration;
 public sealed class AzureKeyVaultSecretManagerType
     : SecretManagerTypeBase<ISecretManager, IAzureKeyVaultSecretManagerFactory, AzureKeyVaultConfiguration>
 {
+    // The public cloud's host suffix, declared once (CA1861).
+    private static readonly string[] DeclaredVaultHostSuffixes = [".vault.azure.net"];
+
+    private IReadOnlyDictionary<string, object>? _declaredDefaults;
+
+    /// <summary>
+    /// Gets the tuning defaults this type carries: the host suffixes a vault address may end in (FDW-8804), the public cloud's
+    /// <c>.vault.azure.net</c> unless a host changes them with <c>ServiceTypeDefaults.Override</c> when it registers its services. A vault in
+    /// another Azure cloud, or a managed HSM, needs its own suffix there; the value is a list of strings.
+    /// </summary>
+    public override IReadOnlyDictionary<string, object> DeclaredDefaults
+        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (AzureKeyVaultHostSuffixes.Field, DeclaredVaultHostSuffixes));
+
+    /// <inheritdoc/>
+    /// <remarks>Its factory needs only two loggers, but the vault's credentials are configured through the store; ruled not buildable from a declaration alone by release-1.6.0-manager (FDW-6331).</remarks>
+    public override bool BuildableFromDeclarationAlone => false;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureKeyVaultSecretManagerType"/> class.
     /// </summary>
@@ -98,6 +118,10 @@ public sealed class AzureKeyVaultSecretManagerType
 
             // No special infrastructure dependencies needed for Azure Key Vault
             // The Azure SDK handles HTTP client internally
+
+            // The provider reads the client secret through this same domain, so it takes the domain's provider lazily (FDW-615).
+            builder.Services.TryAddSingleton(sp => new Lazy<IDomainServiceProvider<ISecretManager, ISecretManagerImplementationConfiguration>>(
+                () => sp.GetRequiredService<ISecretManagerProvider>()));
 
             // Register the factory as singleton - DI handles all constructor dependencies
             builder.Services.TryAdd(new ServiceDescriptor(

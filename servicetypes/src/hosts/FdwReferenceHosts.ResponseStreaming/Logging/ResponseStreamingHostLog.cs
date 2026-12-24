@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceHosts.ResponseStreaming.Logging;
 
 /// <summary>Structured events for the response-streaming host option.</summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class ResponseStreamingHostLog
 {
     /// <summary>Logs that a command was sent to a service that executes nothing.</summary>

@@ -23,6 +23,9 @@
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\notifications\FdwReferenceNotifications.Teams.Registration\FdwReferenceNotifications.Teams.Registration.csproj" />
+  </ItemGroup>
   <PropertyGroup>
     <Include>[FdwReferenceNotifications.Teams]*</Include>
     <Exclude>[xunit.*]*,[Moq]*,[Shouldly]*</Exclude>

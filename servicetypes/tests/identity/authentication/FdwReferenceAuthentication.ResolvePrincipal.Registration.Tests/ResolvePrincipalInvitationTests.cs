@@ -48,7 +48,7 @@ public sealed class ResolvePrincipalInvitationTests
 
         var result = await step.Execute(
             Context(("email", "vendor@partner.example"), ("email_verified", "true")), ByVerifiedClaim,
-            Tenants(), TestContext.Current.CancellationToken);
+            Tenants(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         result.Value.ShouldBeOfType<StepOutcome.Contributed>().Contribution.Principal.ShouldBe(Invited);
         bindings.Verify(b => b.RedeemInvitation(Issuer, "oid-123", "vendor@partner.example", It.IsAny<CancellationToken>()), Times.Once);
@@ -61,7 +61,7 @@ public sealed class ResolvePrincipalInvitationTests
 
         await step.Execute(
             Context(("email", "vendor@partner.example"), ("email_verified", "false")), ByVerifiedClaim,
-            Tenants(), TestContext.Current.CancellationToken);
+            Tenants(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         bindings.Verify(b => b.RedeemInvitation(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -73,7 +73,7 @@ public sealed class ResolvePrincipalInvitationTests
 
         await step.Execute(
             Context(("email", "vendor@partner.example"), ("email_verified", "true")), configuration: null,
-            Tenants(), TestContext.Current.CancellationToken);
+            Tenants(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         bindings.Verify(b => b.RedeemInvitation(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -83,7 +83,7 @@ public sealed class ResolvePrincipalInvitationTests
     private static ITenantProvider Tenants()
     {
         var tenants = new Mock<ITenantProvider>();
-        tenants.Setup(t => t.GetAllTenants(It.IsAny<CancellationToken>()))
+        tenants.Setup(t => t.Get(It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IReadOnlyList<ITenant>>.Failure(new Fdw.Messages.GenericMessage("provisioning is not under test")));
         return tenants.Object;
     }
@@ -142,7 +142,7 @@ public sealed class ResolvePrincipalInvitationTests
     {
         var step = new ResolvePrincipalStepType();
 
-        var outcome = await step.Execute(Context(), configuration: null, Tenants(), TestContext.Current.CancellationToken);
+        var outcome = await step.Execute(Context(), configuration: null, Tenants(), Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         outcome.IsFailure.ShouldBeTrue();
     }

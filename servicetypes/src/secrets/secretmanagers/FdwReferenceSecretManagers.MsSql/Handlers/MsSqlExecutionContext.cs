@@ -109,35 +109,6 @@ internal sealed class MsSqlExecutionContext : ISecretManagerExecutionContext
     /// </summary>
     public DataStoreTarget UsersTarget => new(DataStoreName, "usr", "Users");
 
-    /// <summary>
-    /// Gets the target addressing the auth.PersonalAccessToken table, or null when the host has not
-    /// named the store it lives in.
-    /// </summary>
-    /// <remarks>
-    /// A different store from <see cref="DataStoreName"/>: this domain's configuration lives in one
-    /// place and its personal access tokens in another. The name comes from
-    /// <c>SecretManagerTypes.OperationalConnection</c>, which has no default because an operational
-    /// store is a row inside the configuration store rather than something the schema declares.
-    /// Null rather than a made-up name, so each caller reports it instead of querying a store nobody
-    /// named.
-    /// </remarks>
-    // Why: intentionally an instance property (not static) for call-site symmetry with SecretTarget/
-    // UsersTarget, even though this one target doesn't depend on instance state.
-#pragma warning disable CA1822
-    public DataStoreTarget? PersonalAccessTokenTarget
-    {
-        get
-        {
-            // Read once into a local: a property is not narrowed by the null check, and reading it
-            // twice would let the two reads disagree.
-            var store = SecretManagerTypes.OperationalConnection;
-            return string.IsNullOrWhiteSpace(store)
-                ? null
-                : new DataStoreTarget(store, "auth", "PersonalAccessToken");
-        }
-    }
-#pragma warning restore CA1822
-
     /// <inheritdoc />
     public string ServiceId { get; }
 

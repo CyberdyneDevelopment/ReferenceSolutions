@@ -107,6 +107,7 @@ public sealed class CreateScheduleProxyEndpoint : Endpoint<ProxyCreateScheduleRe
             IsEnabled = req.IsEnabled,
             Parameters = req.Parameters,
             RunRoles = req.RunRoles,
+            RunAs = req.RunAs,
         };
 
         var result = await _client.CreateSchedule(request, ct);

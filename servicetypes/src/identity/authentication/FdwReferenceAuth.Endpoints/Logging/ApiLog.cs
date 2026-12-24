@@ -11,6 +11,7 @@ namespace FdwReferenceAuth.Endpoints.Logging;
 /// EventId range: 5700-5799
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class ApiLog
 {
     // Generic fetch operations (5700-5709)
@@ -23,7 +24,7 @@ public static partial class ApiLog
     [MessageLogging(EventId = 5702, Level = LogLevel.Error, Message = "Failed to fetch {resourceType}: {message}")]
     public static partial IGenericMessage DataFetchFailed(ILogger logger, string resourceType, string message);
 
-    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "{resourceType} not found", ClientMessage = "{resourceType} not found")]
+    [MessageLogging(EventId = 30001, Level = LogLevel.Warning, Message = "{resourceType} not found", ClientMessage = "{resourceType} not found", TypeCode = new[] { 'A', 'U', 'T', 'H', 'A', 'P', 'I' })]
     public static partial IGenericMessage ResourceNotFound(ILogger logger, string resourceType);
 
     // Generic create operations (5710-5719)

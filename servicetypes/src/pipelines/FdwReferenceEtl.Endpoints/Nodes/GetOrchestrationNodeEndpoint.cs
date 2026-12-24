@@ -3,6 +3,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FastEndpoints;
+using Fdw.Claims.Abstractions;
 using Fdw.Services.Etl.Projects.Abstractions;
 using Fdw.Services.Etl.Projects.Abstractions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -19,7 +20,8 @@ namespace FdwReferenceEtl.Endpoints.Nodes;
 [ExcludeFromCodeCoverage]
 public sealed class GetOrchestrationNodeRequest
 {
-    /// <summary>Gets or sets the node identifier.</summary>
+    /// <summary>Gets or sets the node identifier: the target a caller's tenant details must reach, through the tenant that holds the node (FDW-9808).</summary>
+    [AuthorizationTarget("tenant", Kind = "orchestration_node")]
     public Guid Id { get; set; }
 
     /// <summary>Gets or sets the depth of children to inflate (0 = no children, int.MaxValue = all).</summary>

@@ -33,6 +33,7 @@ namespace SampleNamespace;
 /// for a condition that makes the domain inoperable. Take <c>ILogger&lt;T&gt;</c>, not bare
 /// <c>ILogger</c>, so SourceContext names the type the line was written in.
 /// </remarks>
+[MessageLoggingTypeCode("FDW")]
 public static partial class SampleDomainLog
 {
     /// <summary>

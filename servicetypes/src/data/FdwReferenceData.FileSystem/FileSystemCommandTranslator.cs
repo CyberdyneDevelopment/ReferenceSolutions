@@ -13,6 +13,7 @@ using Fdw.Data.Abstractions.Mappers.PocoMappers;
 using Fdw.Data.RowSources.Abstractions;
 using Fdw.Results;
 using FdwReferenceData.FileSystem.Logging;
+using FdwReferenceData.FileSystem.WritePayloads;
 using FdwReferenceConnections.FileSystem.Abstractions.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -84,6 +85,7 @@ public sealed class FileSystemCommandTranslator : IDataCommandTranslator<IFileSy
     public Task<IGenericResult<IFileSystemCommand>> Translate(
         IDataCommand command,
         IStorageContainer container,
+        ILogger logger,
         CancellationToken cancellationToken = default)
     {
         // Why: the file-record path is keyed on the unified IDataContainer (format + field schema +
@@ -157,7 +159,7 @@ public sealed class FileSystemCommandTranslator : IDataCommandTranslator<IFileSy
             return returned.ToNewResult<IFileSystemCommand>();
 
         return GenericResult<IFileSystemCommand>.Success(
-            new FileSystemUpdateCommand(relativePath, container, withInput.InputData, filterable.Filter, returned.Value));
+            new FileSystemUpdateCommand(relativePath, container, withInput.InputData, filterable.Filter, returned.Value, (command as IStatedFieldsCommand)?.Sets, (command as IStatedFieldsCommand)?.Selection));
     }
 
     // The columns an Insert or Update asks to have returned, each resolved to the name the container declares; a column it does
@@ -257,38 +259,18 @@ public sealed class FileSystemCommandTranslator : IDataCommandTranslator<IFileSy
     private IGenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>> ExtractRows(
         object input, string containerName)
     {
-        switch (input)
-        {
-            case IReadOnlyDictionary<string, object?> single:
-                return GenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>.Success(
-                    new[] { single });
-
-            case IDictionary<string, object?> mutableSingle:
-                return GenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>.Success(
-                    new IReadOnlyDictionary<string, object?>[] { new ReadOnlyDictionary<string, object?>(mutableSingle) });
-
-            case IEnumerable<IReadOnlyDictionary<string, object?>> rows:
-                return GenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>.Success(
-                    rows.ToList());
-
-            case IEnumerable<DataRecord> records:
-                return GenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>.Success(
-                    records.Select(r => r.ToDictionary()).ToList());
-
-            case IEnumerable typedRows:
-                return ProjectTypedRows(typedRows, containerName);
-
-            default:
-                return GenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>.Failure(
-                    FileSystemRecordConnectorLog.WriteInputInvalid(
-                        _logger, _connectionName, containerName,
-                        $"unsupported write payload type '{input.GetType().Name}'"));
-        }
+        var shape = WritePayloadShapes.Of(input);
+        return ReferenceEquals(shape, WritePayloadShapes.NotFound)
+            ? GenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>.Failure(
+                FileSystemRecordConnectorLog.WriteInputInvalid(
+                    _logger, _connectionName, containerName,
+                    $"unsupported write payload type '{input.GetType().Name}'"))
+            : shape.Extract(input, containerName, this);
     }
 
     // A typed row becomes its name→value columns through the POCO mapper of its type. A null row or a type with
     // no mapper cannot be projected, so the payload is refused naming the type.
-    private IGenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>> ProjectTypedRows(
+    internal IGenericResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>> ProjectTypedRows(
         IEnumerable typedRows, string containerName)
     {
         var rows = new List<IReadOnlyDictionary<string, object?>>();

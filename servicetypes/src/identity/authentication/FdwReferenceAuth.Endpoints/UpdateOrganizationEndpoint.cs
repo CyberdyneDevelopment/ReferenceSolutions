@@ -16,7 +16,7 @@ public sealed class UpdateOrganizationEndpoint : UpdateOrganizationEndpointBase
     /// <inheritdoc />
     public UpdateOrganizationEndpoint(
         IOrganizationWriter writer,
-        IOrganizationProvider organizations,
+        IOrganizationConfigurationProvider organizations,
         IAdministrativeAudit audit,
         ISystemRoleConfiguration systemRoles,
         ILogger<UpdateOrganizationEndpoint> logger)

@@ -35,4 +35,19 @@ public static partial class DocumentRecordSqlLog
     /// <summary>Logs a link target kind this connection cannot check.</summary>
     [MessageLogging(EventId = 23305, Level = LogLevel.Warning, Message = "The SQL Server DocumentRecord connection checks the link target kinds '{kinds}', not '{targetKind}'")]
     public static partial IGenericMessage TargetKindUnknown(ILogger logger, string targetKind, string kinds);
+
+    [MessageLogging(EventId = 23306, Level = LogLevel.Warning, Message = "The stored {kind} '{code}' is not read: {reason}")]
+    public static partial IGenericMessage StoredDefinitionInvalid(ILogger logger, string kind, string code, string reason);
+
+    /// <summary>Logs a definition a save refuses.</summary>
+    [MessageLogging(EventId = 23307, Level = LogLevel.Warning, Message = "The {kind} '{code}' is not saved: {reason}")]
+    public static partial IGenericMessage DefinitionRefused(ILogger logger, string kind, string code, string reason);
+
+    /// <summary>Logs a definition kind this connection stores no definitions of.</summary>
+    [MessageLogging(EventId = 23308, Level = LogLevel.Warning, Message = "The SQL Server DocumentRecord connection stores definitions of the kinds '{kinds}', not '{kind}'")]
+    public static partial IGenericMessage DefinitionKindUnknown(ILogger logger, string kind, string kinds);
+
+    /// <summary>Logs a removal of a definition the level holds none of (FDW-9112).</summary>
+    [MessageLogging(EventId = 23309, Level = LogLevel.Warning, Message = "Tenant '{tenantId}' holds no {kind} definition with the public id '{definitionId}' (organization '{organizationId}', empty for one the tenant holds)")]
+    public static partial IGenericMessage DefinitionNotFound(ILogger logger, Guid tenantId, string kind, Guid definitionId, string organizationId);
 }

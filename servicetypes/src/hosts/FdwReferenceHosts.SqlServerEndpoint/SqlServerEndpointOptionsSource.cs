@@ -7,12 +7,15 @@ using System.Threading.Tasks;
 using Fdw.Protocols.Tds;
 using Fdw.Protocols.Tds.Types;
 using Fdw.Results;
+using Fdw.Services.Authentication.Abstractions.Security;
+using Fdw.Services.Data.Configuration;
 using Fdw.Services.Hosts.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.SecretManagers.Commands;
 using Fdw.Tds.Endpoints.Hosting;
 using FdwReferenceHosts.SqlServerEndpoint.Configuration;
 using FdwReferenceHosts.SqlServerEndpoint.Logging;
+using FdwReferenceHosts.SqlServerEndpoint.PortSources;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -36,22 +39,26 @@ public sealed class SqlServerEndpointOptionsSource : ITdsEndpointOptionsSource
 {
     private readonly ISqlServerEndpointConfigurationProvider _rows;
     private readonly ISecretManagerProvider _secretManagers;
+    private readonly IAuthenticationContextAccessor _authenticationContext;
     private readonly string _name;
     private readonly ILogger _logger;
 
     /// <summary>Initializes a new instance of the <see cref="SqlServerEndpointOptionsSource"/> class.</summary>
     /// <param name="rows">Reads the SqlServerEndpoint domain.</param>
     /// <param name="secretManagers">Provides the secret manager the certificate is read from.</param>
+    /// <param name="authenticationContext">The ambient caller, set to the platform's scope for the lookup of the secret manager the host's row names (FDW-9246).</param>
     /// <param name="name">The name of the row this host listens with.</param>
     /// <param name="logger">The logger.</param>
     public SqlServerEndpointOptionsSource(
         ISqlServerEndpointConfigurationProvider rows,
         ISecretManagerProvider secretManagers,
+        IAuthenticationContextAccessor authenticationContext,
         string name,
         ILogger<SqlServerEndpointOptionsSource>? logger)
     {
         _rows = rows ?? throw new ArgumentNullException(nameof(rows));
         _secretManagers = secretManagers ?? throw new ArgumentNullException(nameof(secretManagers));
+        _authenticationContext = authenticationContext ?? throw new ArgumentNullException(nameof(authenticationContext));
         _name = name ?? throw new ArgumentNullException(nameof(name));
         _logger = logger ?? NullLogger<SqlServerEndpointOptionsSource>.Instance;
     }
@@ -60,7 +67,11 @@ public sealed class SqlServerEndpointOptionsSource : ITdsEndpointOptionsSource
     public async Task<IGenericResult<TdsEndpointOptions>> Read(CancellationToken cancellationToken = default)
     {
         var row = await _rows.Get(_name, cancellationToken).ConfigureAwait(false);
-        if (row.IsFailure || row.Value is not SqlServerEndpointHostConfiguration configuration)
+        // Why Caused: a failed row read carries its own code and messages, which pass up under this message (FDW-8538).
+        if (row.IsFailure)
+            return GenericResult.Caused(row, SqlServerEndpointHostLog.RowMissing(_logger, _name)).ToNewResult<TdsEndpointOptions>();
+
+        if (row.Value is not SqlServerEndpointHostConfiguration configuration)
             return GenericResult<TdsEndpointOptions>.Failure(SqlServerEndpointHostLog.RowMissing(_logger, _name));
 
         var identity = Identity(configuration);
@@ -111,9 +122,8 @@ public sealed class SqlServerEndpointOptionsSource : ITdsEndpointOptionsSource
         if (!IPAddress.TryParse(configuration.ListenAddress, out var address))
             return Invalid<IPEndPoint>(nameof(configuration.ListenAddress), $"'{configuration.ListenAddress}' is not an IP address");
 
-        return configuration.Port is >= 1 and <= IPEndPoint.MaxPort
-            ? GenericResult<IPEndPoint>.Success(new IPEndPoint(address, configuration.Port))
-            : Invalid<IPEndPoint>(nameof(configuration.Port), $"{configuration.Port} is not a TCP port");
+        // Where the port comes from is the row's own statement (FDW-5848): the source it names checks Port beside it.
+        return SqlServerEndpointPortSources.Read(_name, configuration.PortSource, configuration.Port, address, SlotFile.DeclaredPath(), _logger);
     }
 
     private IGenericResult Limits(SqlServerEndpointHostConfiguration configuration)
@@ -132,7 +142,8 @@ public sealed class SqlServerEndpointOptionsSource : ITdsEndpointOptionsSource
         if (named.IsFailure)
             return named.ToNewResult<X509Certificate2>();
 
-        var manager = await _secretManagers.Get(configuration.SecretManagerName, cancellationToken).ConfigureAwait(false);
+        // The manager is the one the host's own row names, a stored reference, so it is looked up in the platform's scope (FDW-9246).
+        var manager = await _secretManagers.Resolve(_authenticationContext, configuration.SecretManagerName, cancellationToken).ConfigureAwait(false);
         if (manager.IsFailure || manager.Value is null)
             return Invalid<X509Certificate2>(nameof(configuration.SecretManagerName), $"secret manager '{configuration.SecretManagerName}' cannot be read");
 
@@ -148,7 +159,7 @@ public sealed class SqlServerEndpointOptionsSource : ITdsEndpointOptionsSource
 
     private async Task<IGenericResult<string>> Secret(ISecretManager manager, string secretName, string secretManagerName, CancellationToken cancellationToken)
     {
-        var read = await manager.Execute(GetSecretManagerCommand.Latest(null, secretName), cancellationToken).ConfigureAwait(false);
+        var read = await manager.ExecuteInPlatformScope(_authenticationContext, GetSecretManagerCommand.Latest(null, secretName), cancellationToken).ConfigureAwait(false);
         return read.IsSuccess && read.Value is not null
             ? GenericResult<string>.Success(read.Value.GetStringValue())
             : GenericResult<string>.Failure(SqlServerEndpointHostLog.SecretUnreadable(_logger, secretName, secretManagerName));

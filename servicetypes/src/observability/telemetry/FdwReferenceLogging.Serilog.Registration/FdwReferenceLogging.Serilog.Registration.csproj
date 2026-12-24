@@ -6,7 +6,7 @@
     <RootNamespace>FdwReferenceLogging.Serilog.Registration</RootNamespace>
 
     <PackageId>FdwReferenceLogging.Serilog.Registration</PackageId>
-    <Description>The Email notification service-type registration: the [Implementation] only. References the implementation, so referencing THIS package brings the implementation with it and registers the option.</Description>
+    <Description>The Serilog logging service-type registration: the [Implementation] only. References the implementation, so referencing THIS package brings the implementation with it and registers the option.</Description>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 

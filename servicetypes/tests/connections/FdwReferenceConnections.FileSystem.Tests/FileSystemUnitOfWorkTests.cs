@@ -23,7 +23,7 @@ public sealed class FileSystemUnitOfWorkTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     private FileSystemConnection Connection() =>
-        new(new FileSystemConnectionConfiguration { Name = "Store", Root = _root }, NullLogger<FileSystemConnection>.Instance);
+        new(new FileSystemConnectionConfiguration { Name = "Store", Root = _root }, NullLogger<FileSystemConnection>.Instance, TestJoinPolicy.IgnoringCase);
 
     private string Read(string relativePath) => File.ReadAllText(Path.Combine(_root, relativePath));
 

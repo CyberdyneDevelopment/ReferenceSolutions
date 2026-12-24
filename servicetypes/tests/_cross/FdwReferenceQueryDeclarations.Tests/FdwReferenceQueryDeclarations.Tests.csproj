@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Analyzer-only: emits the [ModuleInitializer] that registers every referenced assembly's PocoMappers, which the declarations are checked against.
+         This executable is the one place the reference belongs, as in a host. -->
+    <PackageReference Include="Fdw.Registration.SourceGenerators" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\calculations\FdwReferenceCalculations.Endpoints\FdwReferenceCalculations.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\data\FdwReferenceData.Endpoints\FdwReferenceData.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\identity\authentication\FdwReferenceAuth.Endpoints\FdwReferenceAuth.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\notifications\FdwReferenceMessaging.Endpoints\FdwReferenceMessaging.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\pipelines\FdwReferenceEtl.Endpoints\FdwReferenceEtl.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\workspaces\FdwReferenceWorkspaces.Endpoints\FdwReferenceWorkspaces.Endpoints.csproj" />
+  </ItemGroup>
+</Project>

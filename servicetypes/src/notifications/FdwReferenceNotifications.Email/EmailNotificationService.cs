@@ -7,6 +7,9 @@ using Fdw.Services.Notifications.Abstractions;
 using Fdw.Services.Notifications.Extensions;
 using Fdw.Services.Notifications.Logging;
 using Fdw.Services.Notifications.Results;
+using Fdw.Services.Outbound;
+using Fdw.Services.Settings;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
@@ -21,6 +24,8 @@ public sealed class EmailNotificationService : INotificationService
 {
     private readonly EmailNotificationConfiguration _configuration;
     private readonly ILogger<EmailNotificationService> _logger;
+    private readonly IOutboundAddressPolicy _outboundAddresses;
+    private readonly IRecipientDomainPolicy _recipientDomains;
     private readonly string _id;
 
     /// <summary>
@@ -28,12 +33,18 @@ public sealed class EmailNotificationService : INotificationService
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="configuration">The email configuration.</param>
+    /// <param name="outboundAddresses">The platform administrator's list of the addresses the host may call: the e-mail server is one (FDW-9245).</param>
+    /// <param name="recipientDomains">The platform administrator's list of the recipient domains the host may send to (FDW-9245).</param>
     public EmailNotificationService(
         ILogger<EmailNotificationService> logger,
-        EmailNotificationConfiguration configuration)
+        EmailNotificationConfiguration configuration,
+        IOutboundAddressPolicy outboundAddresses,
+        IRecipientDomainPolicy recipientDomains)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        _outboundAddresses = outboundAddresses ?? throw new ArgumentNullException(nameof(outboundAddresses));
+        _recipientDomains = recipientDomains ?? throw new ArgumentNullException(nameof(recipientDomains));
         _id = Guid.NewGuid().ToString("N");
     }
 
@@ -62,14 +73,12 @@ public sealed class EmailNotificationService : INotificationService
     {
         if (request.Recipients.Count == 0)
         {
-            NotificationLogger.NoRecipients(_logger);
-            return GenericResult.Failure(NotificationResultCodes.ByName("NoRecipients"));
+            return GenericResult.Failure(NotificationResultCodes.ByName("NoRecipients"), _logger);
         }
 
         if (string.IsNullOrWhiteSpace(request.Message))
         {
-            NotificationLogger.EmptyMessage(_logger);
-            return GenericResult.Failure(NotificationResultCodes.ByName("EmptyMessage"));
+            return GenericResult.Failure(NotificationResultCodes.ByName("EmptyMessage"), _logger);
         }
 
         // Validate email addresses
@@ -77,9 +86,9 @@ public sealed class EmailNotificationService : INotificationService
         {
             if (!IsValidEmail(recipient))
             {
-                NotificationLogger.ValidationFailed(_logger, $"Invalid email address: {recipient}");
                 return GenericResult.Failure(
                     NotificationResultCodes.ByName("InvalidEmailAddress"),
+                    _logger,
                     ResultDetails.Create().With("EmailAddress", recipient));
             }
         }
@@ -92,6 +101,14 @@ public sealed class EmailNotificationService : INotificationService
         INotificationRequest request,
         CancellationToken cancellationToken = default)
     {
+        // The host connects only to an e-mail server, and sends only to recipients, the platform administrator allows; a channel stored before the
+        // check is refused here with the coded failure, and nothing is opened (FDW-9245).
+        var admitted = await Admit(request, cancellationToken).ConfigureAwait(false);
+        if (admitted.IsFailure)
+        {
+            return admitted.ToNewResult<INotificationResult>();
+        }
+
         try
         {
             var message = new MimeMessage();
@@ -153,13 +170,40 @@ public sealed class EmailNotificationService : INotificationService
             NotificationLogger.EmailSent(_logger, request.Recipients.Count);
 
             return GenericResult<INotificationResult>.Success(
-                NotificationResult.Success(request.RequestId, response));
+                NotificationResult.Success(request.RequestId, response.ResponseText));
         }
         catch (Exception ex)
         {
             return GenericResult<INotificationResult>.Failure(
                 NotificationLogger.EmailSendFailed(_logger, ex, ex.Message));
         }
+    }
+
+    // The e-mail server is judged as the address smtp://host:port by the list of allowed addresses, each recipient by its domain (FDW-9245).
+    private async Task<IGenericResult> Admit(INotificationRequest request, CancellationToken cancellationToken)
+    {
+        var server = SmtpAddresses.Of(Configuration.SmtpHost, Configuration.SmtpPort, _logger);
+        if (server.IsFailure)
+        {
+            return server;
+        }
+
+        var reachable = await _outboundAddresses.Check(server.Value!, cancellationToken).ConfigureAwait(false);
+        if (reachable.IsFailure)
+        {
+            return reachable;
+        }
+
+        foreach (var recipient in request.Recipients)
+        {
+            var allowed = await _recipientDomains.Check(recipient, cancellationToken).ConfigureAwait(false);
+            if (allowed.IsFailure)
+            {
+                return allowed;
+            }
+        }
+
+        return GenericResult.Success();
     }
 
     /// <inheritdoc/>
@@ -169,14 +213,17 @@ public sealed class EmailNotificationService : INotificationService
         {
             return GenericResult<T>.Failure(
                 NotificationResultCodes.ByName("UnsupportedCommand"),
+                _logger,
                 ResultDetails.Create().With("CommandType", command.GetType().Name));
         }
 
         var result = await Send(request, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
-            return GenericResult<T>.Failure(
+            return GenericResult<T>.Chain(
                 NotificationResultCodes.ByName("SendFailed"),
+                result,
+                _logger,
                 ResultDetails.Create().With("Message", result.FailureReason().Message));
         }
 
@@ -187,6 +234,7 @@ public sealed class EmailNotificationService : INotificationService
 
         return GenericResult<T>.Failure(
             NotificationResultCodes.ByName("UnexpectedResultType"),
+            _logger,
             ResultDetails.Create().With("ExpectedType", typeof(T).Name));
     }
 
@@ -197,14 +245,17 @@ public sealed class EmailNotificationService : INotificationService
         {
             return GenericResult.Failure(
                 NotificationResultCodes.ByName("UnsupportedCommand"),
+                _logger,
                 ResultDetails.Create().With("CommandType", command.GetType().Name));
         }
 
         var result = await Send(request, cancellationToken).ConfigureAwait(false);
         return result.IsSuccess
             ? GenericResult.Success()
-            : GenericResult.Failure(
+            : GenericResult.Chain(
                 NotificationResultCodes.ByName("SendFailed"),
+                result,
+                _logger,
                 ResultDetails.Create().With("Message", result.FailureReason().Message));
     }
 

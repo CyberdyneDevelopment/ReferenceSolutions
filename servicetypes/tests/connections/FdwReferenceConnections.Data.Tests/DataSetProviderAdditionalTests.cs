@@ -135,6 +135,34 @@ public sealed class DataSetProviderAdditionalTests
             => Task.FromResult(GenericResult<ConfigurationPage<IDataSetImplementationConfiguration>>.Failure(
                 new GenericMessage("This stub answers no paged read")));
 
+        public Task<IGenericResult<ConfigurationPage<IDataSetImplementationConfiguration>>> Get(int skip, int take, int levels, ConfigurationReadOptions options, CancellationToken ct = default)
+            => Task.FromResult(GenericResult<ConfigurationPage<IDataSetImplementationConfiguration>>.Failure(
+                new GenericMessage("This stub answers no paged read")));
+
+        public Task<IGenericResult<IDataSetImplementationConfiguration>> Get(string name, int levels, ConfigurationReadOptions options, CancellationToken ct = default)
+            => throw new NotSupportedException("Test provider does not support reads with read options.");
+
+        public Task<IGenericResult<IDataSetImplementationConfiguration>> Get(string name, int levels, ChildNarrowing narrowing, ConfigurationReadOptions options, CancellationToken ct = default)
+            => throw new NotSupportedException("Test provider does not support reads with read options.");
+
+        public Task<IGenericResult<IDataSetImplementationConfiguration>> Get(Guid id, int levels, ConfigurationReadOptions options, CancellationToken ct = default)
+            => throw new NotSupportedException("Test provider does not support reads with read options.");
+
+        public Task<IGenericResult<IReadOnlyList<IDataSetImplementationConfiguration>>> Get(int levels, ConfigurationReadOptions options, CancellationToken ct = default)
+            => throw new NotSupportedException("Test provider does not support reads with read options.");
+
+        public Task<IGenericResult<IReadOnlyList<IDataSetImplementationConfiguration>>> GetFlat(int levels, ConfigurationReadOptions options, CancellationToken ct = default)
+            => throw new NotSupportedException("Test provider does not support reads with read options.");
+
+        // The data set list reads its selections as a set and composes its page through these (FDW-8332); no test here lists data sets.
+        public Task<IGenericResult<IReadOnlyList<IDataSetImplementationConfiguration>>> Get(
+            IReadOnlyCollection<Guid> ids, int levels, ConfigurationReadOptions options, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("Test provider does not support reads with read options.");
+
+        public Task<IGenericResult<ConfigurationPage<IDataSetImplementationConfiguration>>> Get(
+            DomainQuery query, int levels, ConfigurationReadOptions options, CancellationToken ct = default)
+            => throw new NotSupportedException("Test provider does not support reads with read options.");
+
         public Task<IGenericResult<IReadOnlyList<TChild>>> Get<TChild>(string name, int levels, CancellationToken ct = default)
             => Task.FromResult(GenericResult<IReadOnlyList<TChild>>.Failure(
                 new GenericMessage("This stub answers no child-collection read")));

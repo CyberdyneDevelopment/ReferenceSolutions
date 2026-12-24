@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using FdwReferenceConfigurationSchema.Tools;
+using FdwReferenceScaffold.Tools.Vocabulary;
 
 namespace FdwReferenceScaffold.Tools;
 
@@ -50,25 +51,11 @@ internal static class DatabaseIntrospector
             ConnectTimeout = 5,
         };
 
-        switch (authenticationType)
-        {
-            case "SqlAuth":
-                builder.UserID = user;
-                builder.Password = password;
-                break;
-            case "ManagedIdentity":
-                builder.Authentication = SqlAuthenticationMethod.ActiveDirectoryManagedIdentity;
-                break;
-            case "EntraId":
-            case "AzureCli":
-                builder.Authentication = SqlAuthenticationMethod.ActiveDirectoryDefault;
-                break;
-            case "WindowsAuth":
-                builder.IntegratedSecurity = true;
-                break;
-            default:
-                return IntrospectionResult.Skipped($"unrecognized authentication type {authenticationType}");
-        }
+        var authentication = ScaffoldSqlAuthentications.ByName(authenticationType);
+        if (ReferenceEquals(authentication, ScaffoldSqlAuthentications.NotFound))
+            return IntrospectionResult.Skipped($"unrecognized authentication type {authenticationType}");
+
+        authentication.Apply(builder, user, password);
 
         try
         {

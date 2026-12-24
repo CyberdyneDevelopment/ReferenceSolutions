@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
+using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Multitenancy;
+using Fdw.Services.Multitenancy.Configuration;
 using Fdw.Services.Multitenancy.Endpoints;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,7 +15,7 @@ namespace FdwReferenceAuth.Endpoints;
 public sealed class ListOrganizationsEndpoint : ListOrganizationsEndpointBase
 {
     /// <summary>Initializes a new instance of the <see cref="ListOrganizationsEndpoint"/> class.</summary>
-    public ListOrganizationsEndpoint(IOrganizationConfigurationProvider organizations, ILogger<ListOrganizationsEndpoint>? logger)
+    public ListOrganizationsEndpoint(IDomainRecordProvider<OrganizationDomainConfiguration> organizations, ILogger<ListOrganizationsEndpoint>? logger)
         : base(logger ?? NullLogger<ListOrganizationsEndpoint>.Instance, organizations)
     {
     }

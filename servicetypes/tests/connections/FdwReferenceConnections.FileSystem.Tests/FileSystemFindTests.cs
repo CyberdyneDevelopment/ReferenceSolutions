@@ -113,7 +113,7 @@ public sealed class FileSystemFindTests
 
         public FileHarness()
         {
-            Connection = new FileSystemConnection(new FileSystemConnectionConfiguration { Root = _root }, logger: null);
+            Connection = new FileSystemConnection(new FileSystemConnectionConfiguration { Root = _root }, logger: null, joinPolicy: TestJoinPolicy.IgnoringCase);
             Container = ContainerStub.Build(
                 "people.csv", "Delimited", Fields, new Dictionary<string, object> { ["HasHeader"] = true, ["Separator"] = "," }, null);
         }

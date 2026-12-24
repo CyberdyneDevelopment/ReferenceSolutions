@@ -33,6 +33,9 @@ public sealed class WebMcpHostType
             displayName: "WebMCP",
             description: "What this host serves over WebMCP: the client key and its header, and the address MCP tool calls are sent to", defaultPathName: "hst", defaultContainerName: "HostWebMcpConfiguration")
     {
+        // The domain providers this service type builds, built at start so a refused attach stops the host (FDW-8314).
+        AttachesAtStart<WebMcpConfigurationProvider>();
+
         Registration((builder, loggerFactory) =>
         {
             builder.Services.TryAdd(new ServiceDescriptor(

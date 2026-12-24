@@ -17,8 +17,9 @@ public sealed class ListDataViewsEndpoint : ListDataViewsEndpointBase
     /// <inheritdoc />
     public ListDataViewsEndpoint(
         ILogger<ListDataViewsEndpointBase> logger,
-        IDataSetVariationConfigurationProvider variations)
-        : base(logger, variations)
+        IDataSetVariationConfigurationProvider variations,
+        IDataSetRecordProvider records)
+        : base(logger, variations, records)
     {
     }
 }

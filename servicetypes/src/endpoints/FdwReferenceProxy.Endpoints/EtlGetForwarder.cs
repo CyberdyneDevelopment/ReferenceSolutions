@@ -1,9 +1,12 @@
-using System.Net.Http;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using FdwReferenceProxy.Endpoints.Logging;
+using Fdw.Messages;
+using Fdw.Results;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -20,37 +23,38 @@ namespace FdwReferenceProxy.Endpoints;
 /// back unchanged: a refusal reaches the caller with its code and reason, never as a generic error.
 /// </para>
 /// <para>
-/// Same raw pass-through shape as <see cref="ListExecutionsProxyEndpoint"/>, over the same named client.
+/// Same raw pass-through shape as <see cref="ListExecutionsProxyEndpoint"/>, over the same client.
 /// </para>
 /// </remarks>
 public static class EtlGetForwarder
 {
     /// <summary>Forwards a GET to the ETL server and relays the response to the caller.</summary>
     /// <param name="httpContext">The caller's request context; its query string is forwarded as it is and the response is written to it.</param>
-    /// <param name="factory">The HTTP client factory that holds the ETL server's named client.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger of the calling endpoint.</param>
     /// <param name="path">The route on the ETL server, relative to its base address and without a query string.</param>
-    /// <param name="cancellationToken">A token to cancel the call.</param>
+    /// <param name="notReached">The calling endpoint's own message for an ETL server that cannot be reached.</param>
+    /// <param name="cancellationToken">The request's own token; a caller who goes away is a cancel, which passes up.</param>
     /// <returns>
-    /// <see langword="true"/> when the ETL server answered and its answer was relayed; <see langword="false"/> when it could
-    /// not be reached, in which case nothing was written and the caller answers 502.
+    /// Success when the ETL server answered and its answer was relayed; otherwise the coded failure the caller sends, nothing having
+    /// been written: the server did not answer in time (504) or could not be reached (502).
     /// </returns>
-    public static async Task<bool> Forward(
-        HttpContext httpContext, IHttpClientFactory factory, ILogger logger, string path, CancellationToken cancellationToken = default)
+    public static async Task<IGenericResult> Forward(
+        HttpContext httpContext, IPipelineJobClientProvider jobClients, ILogger logger, string path, Func<ILogger, IGenericMessage> notReached, CancellationToken cancellationToken = default)
     {
         var target = string.Concat(path, httpContext.Request.QueryString.Value);
         ProxyLog.ProxyRequest(logger, "GET", "Etl", target);
 
-        var client = factory.CreateClient(EtlOrchestrationProxy.ClientName);
-        HttpResponseMessage response;
-        try
+        var reached = await jobClients.GetDefaultHttpClient(cancellationToken).ConfigureAwait(false);
+        if (!reached.IsSuccess || reached.Value is not { } client)
         {
-            response = await client.GetAsync(target, cancellationToken).ConfigureAwait(false);
+            return reached;
         }
-        catch (HttpRequestException ex)
+
+        var sent = await EtlUpstreamCall.Send(() => client.GetAsync(target, cancellationToken), logger, notReached, cancellationToken).ConfigureAwait(false);
+        if (!sent.IsSuccess || sent.Value is not { } response)
         {
-            ProxyLog.ProxyFailed(logger, "Etl", ex.Message);
-            return false;
+            return sent;
         }
 
         using (response)
@@ -62,6 +66,6 @@ public static class EtlGetForwarder
             await UpstreamPassThrough.Relay(httpContext, response, body, cancellationToken).ConfigureAwait(false);
         }
 
-        return true;
+        return GenericResult.Success();
     }
 }

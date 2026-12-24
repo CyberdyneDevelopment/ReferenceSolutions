@@ -1,3 +1,4 @@
+using Fdw.Services.Multitenancy.Configuration;
 using Microsoft.Extensions.Hosting;
 using Fdw.Commands.Data;
 using Fdw.Commands.Data.Abstractions;
@@ -11,6 +12,8 @@ using FdwReferenceMultitenancy.Sql.Registration;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Configuration;
 using Fdw.Services.Workspaces;
+using Fdw.Services.Multitenancy.Abstractions;
+using Fdw.Services.Settings;
 
 namespace FdwReferenceMultitenancy.Sql.Tests;
 
@@ -49,7 +52,10 @@ public class SqlMultitenancyTypeTests
         var host = BuildHost(MockGatewayReturning(row));
         var option = new SqlMultitenancyType();
 
-        Should.NotThrow(() => option.Initialize(host, null));
+        // Asserted as a result, not only as "does not throw": Initialize ends by building the organization domain provider and asking whether its
+        // attach was accepted (FDW-8314), which needs the tenant row this body has just read through the domain it attached the Sql implementation to.
+        var initialized = option.Initialize(host, null);
+        initialized.IsSuccess.ShouldBeTrue(initialized.CurrentMessage);
 
         var resolved = host.Services.GetRequiredService<SqlTenantConfiguration>();
         resolved.Name.ShouldBe("DefaultTenants");
@@ -104,40 +110,15 @@ public class SqlMultitenancyTypeTests
         host.Services.GetRequiredService<IConfiguration>().GetSection("tenant").Exists().ShouldBeFalse();
     }
 
-    // Why: regression guard — SqlTenantProvider's constructor must keep taking the concrete
-    // SqlTenantConfiguration (not an abstraction/factory); Register resolves it
-    // straight off DI (host.Services.GetRequiredService<SqlTenantConfiguration>()) unchanged.
     [Fact]
-    public void SqlTenantProviderConstructorStillTakesConcreteSqlTenantConfiguration()
+    public void TheOrganizationsAreReadThroughTheOneProviderOfTheDomain()
     {
-        var dataGateway = new Mock<IDataGateway>().Object;
-        var config = new SqlTenantConfiguration
-        {
-            DataStoreName = "ConfigurationDb",
-            PathName = "tenant",
-            TenantsTableName = "Tenants"
-        };
+        var host = BuildHost(MockGatewayReturning());
 
-        var provider = new SqlTenantProvider(Mock.Of<IConfigurationGatewayProvider>(), config, null);
+        var provider = host.Services.GetRequiredService<OrganizationConfigurationProvider>();
 
-        provider.ShouldNotBeNull();
-    }
-
-    // Why: regression guard — SqlOrganizationProvider's constructor must keep taking the concrete
-    // SqlTenantConfiguration unchanged (see SqlMultitenancyType.Register).
-    [Fact]
-    public void SqlOrganizationProviderConstructorStillTakesConcreteSqlTenantConfiguration()
-    {
-        var dataGateway = new Mock<IDataGateway>().Object;
-        var config = new SqlTenantConfiguration
-        {
-            DataStoreName = "ConfigurationDb",
-            PathName = "tenant"
-        };
-
-        var provider = new SqlOrganizationProvider(Mock.Of<IConfigurationGatewayProvider>(), config, null);
-
-        provider.ShouldNotBeNull();
+        host.Services.GetRequiredService<IOrganizationConfigurationProvider>().ShouldBeSameAs(provider);
+        host.Services.GetRequiredService<IDomainRecordProvider<OrganizationDomainConfiguration>>().ShouldBeSameAs(provider);
     }
 
     // Why here: the Sql option calls RegisterAlwaysOnContexts, which registers the placement for every multitenancy option (FDW-3692); the API
@@ -166,6 +147,12 @@ public class SqlMultitenancyTypeTests
         // The option reads its settings row under a system elevation, which needs the ambient
         // accessor every real host registers through its authentication domain.
         services.AddSingleton<IAuthenticationContextAccessor, AuthenticationContextAccessor>();
+
+        // The placement reads whether founding makes a default workspace (FDW-4600). Every real host gets that policy from the
+        // settings domain, which PlatformServices registers wherever this option loads (Fdw.Services.Data brings the settings
+        // package); this host is built from the option alone, so it registers the policy the settings domain would (FDW-4798).
+        services.AddSingleton<IWorkspaceFoundingPolicy>(new WorkspaceFoundingPolicy(new Mock<IEffectiveSettingsProvider> { DefaultValueProvider = global::Fdw.Tests.UnstatedSettingsProvider.Instance }.Object));
+
         var domain = new Mock<IMultitenancyConfigurationProvider>();
         domain.Setup(p => p.Register("Sql", It.IsAny<ISqlTenantProviderImplementationConfigurationProvider>()))
             .Returns(GenericResult.Success());
@@ -208,4 +195,58 @@ public class SqlMultitenancyTypeTests
         public IGenericResult Register(IConfigurationGateway gateway) => GenericResult.Success();
     }
 
+    // FDW-9172 (h925): a host's container is resolved before the store is there (a composition test, the Endpoints phase mapping its routes), so resolving the singletons the option
+    // registers, the organization providers among them, reads nothing: the gateway is strict and answers no call.
+    [Fact]
+    public void ResolvingTheOptionsSingletonsReadsNothingFromTheStore()
+    {
+        var gateway = new Mock<IConfigurationGateway>(MockBehavior.Strict);
+        var host = BuildHost(gateway.Object);
+
+        host.Services.GetRequiredService<SqlTenantConfigurationSource>().ShouldNotBeNull();
+        host.Services.GetRequiredService<IOrganizationImplementationConfigurationProvider>().ShouldNotBeNull();
+        host.Services.GetRequiredService<OrganizationConfigurationProvider>().ShouldNotBeNull();
+        host.Services.GetRequiredService<IOrganizationConfigurationProvider>().ShouldNotBeNull();
+        host.Services.GetRequiredService<ITenantConfigurationProvider>().ShouldNotBeNull();
+
+        gateway.VerifyNoOtherCalls();
+    }
+
+    // The place the organization providers read is the row's, asked for after Initialize has read the row once.
+    [Fact]
+    public void TheOrganizationProvidersTakeTheirPlaceFromTheRowInitializeReads()
+    {
+        var row = new SqlTenantConfiguration
+        {
+            Id = Guid.NewGuid(),
+            Name = "DefaultTenants",
+            DataStoreName = "ConfigurationDb",
+            PathName = "tenant",
+            TenantsTableName = "Tenants",
+            TenantFeaturesTableName = "TenantFeatures",
+            TenantRolesTableName = "TenantRoles",
+            UserTenantsTableName = "UserTenants"
+        };
+        var host = BuildHost(MockGatewayReturning(row));
+        var initialized = new SqlMultitenancyType().Initialize(host, null);
+        initialized.IsSuccess.ShouldBeTrue(initialized.CurrentMessage);
+
+        var domain = host.Services.GetRequiredService<OrganizationConfigurationProvider>();
+
+        domain.DataStoreName.ShouldBe("ConfigurationDb");
+        domain.PathName.ShouldBe("tenant");
+    }
+
+    // FDW-8314, FDW-8391: the option declares the provider its Initialize makes buildable. The collection asks it after this option's Initialize and only when this
+    // option's Register ran, so a host that chose SingleTenant is not asked. The ETL host and the scheduler show that at start (their dev start, 11069 counts).
+    [Fact]
+    public void TheOptionDeclaresItsOrganizationAndTenantProvidersToBeBuiltAtStartOnceItIsRegistered()
+    {
+        var option = new SqlMultitenancyType();
+        option.AttachedAtStart.ShouldBeEmpty();
+
+        option.Register(Host.CreateApplicationBuilder(), loggerFactory: null).IsSuccess.ShouldBeTrue();
+
+        option.AttachedAtStart.ShouldBe([typeof(OrganizationConfigurationProvider), typeof(TenantConfigurationProvider)], ignoreOrder: true);
+    }
 }

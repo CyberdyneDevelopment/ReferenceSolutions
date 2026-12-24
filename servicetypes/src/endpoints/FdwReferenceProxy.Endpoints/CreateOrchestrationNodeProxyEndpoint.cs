@@ -1,6 +1,6 @@
-using System.Net.Http;
 using FastEndpoints;
 using Microsoft.Extensions.Logging;
+using Fdw.Services.Pipelines.Clients.Abstractions;
 
 namespace FdwReferenceProxy.Endpoints;
 
@@ -8,10 +8,10 @@ namespace FdwReferenceProxy.Endpoints;
 public sealed class CreateOrchestrationNodeProxyEndpoint : EtlRelayEndpointBase
 {
     /// <summary>Initializes a new instance of the <see cref="CreateOrchestrationNodeProxyEndpoint"/> class.</summary>
-    /// <param name="factory">The HTTP client factory that holds the ETL server's named client.</param>
+    /// <param name="jobClients">Gives the client over the connection this host sends pipeline job requests to.</param>
     /// <param name="logger">The logger.</param>
-    public CreateOrchestrationNodeProxyEndpoint(IHttpClientFactory factory, ILogger<CreateOrchestrationNodeProxyEndpoint> logger)
-        : base(factory, logger, new EtlRelay(
+    public CreateOrchestrationNodeProxyEndpoint(IPipelineJobClientProvider jobClients, ILogger<CreateOrchestrationNodeProxyEndpoint> logger)
+        : base(jobClients, logger, new EtlRelay(
             Http.POST, "/etl/nodes", "projects:write", "nodes",
             "Create an orchestration node (proxy)",
             "Forwards to the ETL server, which creates an orchestration node of any type.",

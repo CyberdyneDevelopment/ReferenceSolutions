@@ -160,7 +160,7 @@ what that kind needs:
 **MsSql, PostgreSql** — server-backed, so it asks for the server:
 
 ```
---DbServer           the ConfigurationDb host name or IP (default localhost)
+--DbServer           the ConfigurationDb host name or IP (default <local-address>)
 --DbName             the catalogue
 --DbPort             1433
 --DbUser             the login
@@ -229,7 +229,7 @@ outbound credentials. It cannot supply the password of the connection it is read
 
 ## Values that resolve at startup
 
-None. The schema names its server directly (`--DbServer`, default `localhost`), and an FDW host reads
+None. The schema names its server directly (`--DbServer`, default `<local-address>`), and an FDW host reads
 no configuration from environment variables. The loader still replaces `${NAME}` from the environment
 when a value contains one; do not use it.
 

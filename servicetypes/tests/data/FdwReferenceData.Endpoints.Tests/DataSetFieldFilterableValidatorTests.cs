@@ -7,7 +7,10 @@ using Xunit;
 
 namespace FdwReferenceData.Endpoints.Tests;
 
-/// <summary>FDW-1102: there is no default for isFilterable, so a request that carries fields states it on each.</summary>
+/// <summary>
+/// FDW-1102: there is no default for isFilterable, so a create states it on each field. An update keeps a stored field's value when the request
+/// does not send it (FDW-8005), so the host's validator asks for none there.
+/// </summary>
 public sealed class DataSetFieldFilterableValidatorTests
 {
     [Fact]
@@ -44,14 +47,10 @@ public sealed class DataSetFieldFilterableValidatorTests
     }
 
     [Fact]
-    public void AnUpdateThatReplacesFieldsMustStateIsFilterableOnEachButOneThatSendsNoFieldsNeedsNone()
+    public void AnUpdateThatRestatesAFieldNeedNotStateIsFilterable()
     {
-        var withoutState = new UpdateDataSetRequest { Name = "Teams", Fields = [new CreateDataSetFieldRequest { Name = "City", DataType = "String" }] };
-        var withoutFields = new UpdateDataSetRequest { Name = "Teams" };
+        var restated = new UpdateDataSetRequest { Name = "Teams", Fields = [new CreateDataSetFieldRequest { Name = "City" }] };
 
-        var validator = new UpdateDataSetRequestValidator();
-
-        validator.Validate(withoutState).IsValid.ShouldBeFalse();
-        validator.Validate(withoutFields).IsValid.ShouldBeTrue();
+        new UpdateDataSetRequestValidator().Validate(restated).IsValid.ShouldBeTrue();
     }
 }

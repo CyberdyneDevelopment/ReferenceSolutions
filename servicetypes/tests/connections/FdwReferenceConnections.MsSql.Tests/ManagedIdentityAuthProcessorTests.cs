@@ -1,5 +1,8 @@
+using Fdw.Results;
 using Fdw.Services.Connections.MsSql.Authentication;
 using Fdw.Services.Connections.MsSql.Authentication.Types;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.MsSql.Tests;
 
@@ -12,26 +15,26 @@ public class ManagedIdentityAuthProcessorTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentAppendsActiveDirectoryDefault()
+    public void ApplyAuthenticationSetsActiveDirectoryDefault()
     {
-        var auth = new ManagedIdentityConfiguration();
-        var result = auth.BuildAuthFragment(EmptyKvp, null);
+        var builder = new SqlConnectionStringBuilder();
+        var result = new ManagedIdentityConfiguration().ApplyAuthentication(builder, EmptyKvp, null, NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldContain("Authentication=Active Directory Default;");
+        builder.Authentication.ShouldBe(SqlAuthenticationMethod.ActiveDirectoryDefault);
     }
 
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void BuildAuthFragmentDoesNotAppendPasswordOrUserId()
+    public void ApplyAuthenticationSetsNoPasswordOrUserId()
     {
-        var auth = new ManagedIdentityConfiguration();
-        var result = auth.BuildAuthFragment(EmptyKvp, null);
+        var builder = new SqlConnectionStringBuilder();
+        var result = new ManagedIdentityConfiguration().ApplyAuthentication(builder, EmptyKvp, null, NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value!.ShouldNotContain("User Id");
-        result.Value!.ShouldNotContain("Password");
+        builder.ConnectionString.ShouldNotContain("User ID", Case.Insensitive);
+        builder.ConnectionString.ShouldNotContain("Password", Case.Insensitive);
     }
 
     [Fact]
@@ -40,7 +43,7 @@ public class ManagedIdentityAuthProcessorTests
     public void ValidateAlwaysSucceeds()
     {
         var auth = new ManagedIdentityConfiguration();
-        var result = auth.Validate(EmptyKvp);
+        var result = auth.Validate(EmptyKvp, NullLogger.Instance);
 
         result.IsSuccess.ShouldBeTrue();
     }

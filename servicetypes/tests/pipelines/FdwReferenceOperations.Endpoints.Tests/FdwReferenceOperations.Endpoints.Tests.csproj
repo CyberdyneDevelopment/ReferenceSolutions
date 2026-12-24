@@ -9,6 +9,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Fdw.Services.Authorization" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <!-- Analyzer-only: emits the [ModuleInitializer] that registers the cross-assembly options into their collections at assembly load,
          as in a host. -->

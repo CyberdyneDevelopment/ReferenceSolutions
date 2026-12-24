@@ -16,7 +16,7 @@ public sealed class CreateOrganizationEndpoint : CreateOrganizationEndpointBase
     /// <inheritdoc />
     public CreateOrganizationEndpoint(
         IOrganizationFounding founding,
-        IOrganizationProvider organizations,
+        IOrganizationConfigurationProvider organizations,
         IAdministrativeAudit audit,
         ILogger<CreateOrganizationEndpoint> logger)
         : base(logger, founding, organizations, audit)

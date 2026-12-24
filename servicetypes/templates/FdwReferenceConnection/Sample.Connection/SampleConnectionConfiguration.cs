@@ -55,6 +55,12 @@ public class SampleConnectionConfiguration : IConnectionImplementationConfigurat
     public string? Environment { get; set; }
 
     /// <inheritdoc/>
+    public Guid? SecretReferenceStatedBy { get; set; }
+
+    /// <inheritdoc/>
+    public Guid? OrganizationId { get; set; }
+
+    /// <inheritdoc/>
     public bool HealthCheckEnabled { get; set; }
 
     /// <inheritdoc/>

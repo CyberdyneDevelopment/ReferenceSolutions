@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceHosts.OutboundIdentity.Logging;
 
 /// <summary>Structured events for the outbound-identity host option.</summary>
+[MessageLoggingTypeCode("FDW")]
 public static partial class OutboundIdentityHostLog
 {
     /// <summary>Logs that a command was sent to a service that executes nothing.</summary>

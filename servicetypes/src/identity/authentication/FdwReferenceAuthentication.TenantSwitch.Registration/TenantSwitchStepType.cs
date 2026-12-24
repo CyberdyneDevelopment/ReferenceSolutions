@@ -85,7 +85,7 @@ public sealed class TenantSwitchStepType
 
     /// <inheritdoc />
     public Task<IGenericResult<StepOutcome>> Execute(
-        AuthenticationContext context, ITenantProvider tenants, CancellationToken cancellationToken = default)
+        AuthenticationContext context, ITenantProvider tenants, ITenantAccess access, CancellationToken cancellationToken = default)
     {
         if (_request is null)
             return Task.FromResult(GenericResult<StepOutcome>.Failure(NotInitialized(_logger)));

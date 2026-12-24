@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using FdwReferenceAuth.Endpoints.Logging;
+using Fdw.Results;
+using Fdw.Web.RestEndpoints.ErrorMapping;
 
 namespace FdwReferenceAuth.Endpoints;
 
@@ -99,8 +101,7 @@ public sealed class OidcRedirectEndpoint : Endpoint<OidcRedirectRequest, OidcRed
         var flow = await _flows.Get(req.FlowName, ct).ConfigureAwait(false);
         if (flow.IsFailure || flow.Value is null)
         {
-            await Send.ResponseAsync(new OidcRedirectResponse(), FlowSelectionStatus.For(flow), ct)
-                .ConfigureAwait(false);
+            await Send.ResultAsync(FlowSelectionStatus.Answer(flow, HttpContext)).ConfigureAwait(false);
             return;
         }
 
@@ -109,21 +110,35 @@ public sealed class OidcRedirectEndpoint : Endpoint<OidcRedirectRequest, OidcRed
         // returns a browser, so it is refused the same way rather than sent somewhere assumed.
         if (!flow.Value.AllowsReturnUrl(req.ReturnUrl))
         {
-            AuthenticationLog.ReturnUrlNotAllowed(_logger, req.FlowName);
-            await Send.ResponseAsync(new OidcRedirectResponse(), StatusCodes.Status400BadRequest, ct)
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(
+                GenericResult.Failure(AuthenticationLog.ReturnUrlRefused(_logger, req.FlowName, req.ReturnUrl)), HttpContext))
                 .ConfigureAwait(false);
             return;
         }
 
         var result = await _runner.Run(flow.Value, ct).ConfigureAwait(false);
 
-        // The first step of this flow (OidcRedirect) always challenges on a fresh run — it has no
-        // authorization code yet. Anything other than Suspended here means the flow is misconfigured
-        // (a step failed outright, or completed without ever reaching the redirect), not a login to
-        // finish.
-        if (result.IsFailure || result.Value is not FlowResult.Suspended suspended)
+        // A failed run answers with the status its own code's category states (FDW-5774), as every
+        // endpoint does through the one mapper: a refusal the caller caused is not a server fault. The
+        // OidcRedirect step refuses a sign-in from an origin its authority row does not list
+        // (AUTHENTICATION-101290, 403) and a request with no usable host or scheme (21290/21291, 400);
+        // a row that states its callback wrongly (61012-61020) or a sign-in with no request in hand
+        // (91290) is this host's fault (500). The runner passes the step's message through unwrapped,
+        // so its code is the one mapped. The body carries the code, never an empty redirect.
+        if (result.IsFailure)
         {
-            await Send.ResponseAsync(new OidcRedirectResponse(), StatusCodes.Status500InternalServerError, ct)
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(result, HttpContext)).ConfigureAwait(false);
+            return;
+        }
+
+        // The first step of this flow (OidcRedirect) always challenges on a fresh run — it has no
+        // authorization code yet. A run that succeeded without suspending means the flow is
+        // misconfigured (it completed without ever reaching the redirect): the host's fault, not a
+        // login to finish.
+        if (result.Value is not FlowResult.Suspended suspended)
+        {
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(
+                GenericResult.Failure(AuthenticationLog.RedirectFlowDidNotSuspend(_logger, req.FlowName)), HttpContext))
                 .ConfigureAwait(false);
             return;
         }

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Fdw.Services.Data.Abstractions;
 using Fdw.Services.SecretManagers.Abstractions;
 using Fdw.Services.SecretManagers.Endpoints;
 
@@ -16,9 +17,9 @@ public class ListSecretManagersEndpoint : ListSecretManagersEndpointBase
     /// Initializes a new instance of the <see cref="ListSecretManagersEndpoint"/> class.
     /// </summary>
     public ListSecretManagersEndpoint(
-        ISecretManagerConfigurationProvider provider,
+        IDomainMemberPageProvider<ISecretManagerImplementationConfiguration> secretManagers,
         ILogger<ListSecretManagersEndpoint>? logger = null)
-        : base(provider, logger!)
+        : base(secretManagers, logger!)
     {
     }
 

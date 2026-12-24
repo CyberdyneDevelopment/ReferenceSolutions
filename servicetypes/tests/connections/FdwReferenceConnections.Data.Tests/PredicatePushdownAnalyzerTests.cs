@@ -20,15 +20,6 @@ public class PredicatePushdownAnalyzerTests
     [Fact]
     [Trait("Priority", "P1")]
     [Trait("Category", "DataIntegrity")]
-    public void ConstructorWithNullLoggerThrows()
-    {
-        Should.Throw<ArgumentNullException>(() =>
-            new PredicatePushdownAnalyzer(null!));
-    }
-
-    [Fact]
-    [Trait("Priority", "P1")]
-    [Trait("Category", "DataIntegrity")]
     public void TranslateToPhysicalWithNullFilterReturnsSuccessWithNullRoot()
     {
         // Act

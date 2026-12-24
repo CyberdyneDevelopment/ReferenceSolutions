@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
+using System.Threading;
 using FastEndpoints;
 using FastEndpoints.Swagger;
 using Fdw.Commands.Data.Abstractions;
@@ -23,6 +24,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using FdwReference.Tests;
 
 namespace FdwReferenceWorkspaces.Endpoints.Tests;
 
@@ -35,6 +37,7 @@ namespace FdwReferenceWorkspaces.Endpoints.Tests;
 /// the workspace reference endpoint, and the example it offers for <c>POST /api/v1/Sales/NflTeams</c> is posted to the real
 /// query endpoint. The configuration providers, the access policy and the gateway are the only stand-ins.
 /// </remarks>
+[Collection(nameof(FastEndpointsHostCollection))]
 public sealed class WorkspaceReferenceExampleBodyTests : IAsyncLifetime
 {
     private const string WorkspaceName = "Sales";
@@ -117,9 +120,9 @@ public sealed class WorkspaceReferenceExampleBodyTests : IAsyncLifetime
         builder.Services.AddSingleton(gateways.Object);
 
         var settings = new Mock<IEffectiveSettingsProvider>();
-        settings.Setup(s => s.GetEffectiveValue<int>(SettingDefinitions.DefaultPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>())).Returns(25);
-        settings.Setup(s => s.GetEffectiveValue<int>(SettingDefinitions.MaxPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>())).Returns(1000);
-        settings.Setup(s => s.GetEffectiveValue<int>(SettingDefinitions.MaxCalculatedFilterRows, It.IsAny<Guid?>(), It.IsAny<string?>())).Returns(10000);
+        settings.Setup(s => s.Read<int>(SettingDefinitions.DefaultPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<StatedSetting<int>>.Success(StatedSetting<int>.Of(25)));
+        settings.Setup(s => s.Read<int>(SettingDefinitions.MaxPaginationSize, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<StatedSetting<int>>.Success(StatedSetting<int>.Of(1000)));
+        settings.Setup(s => s.Read<int>(SettingDefinitions.MaxCalculatedFilterRows, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<StatedSetting<int>>.Success(StatedSetting<int>.Of(10000)));
         builder.Services.AddSingleton(settings.Object);
 
         // The data query endpoint takes the filter calculations; no body here names a calculation, so none is ever evaluated.
@@ -128,7 +131,7 @@ public sealed class WorkspaceReferenceExampleBodyTests : IAsyncLifetime
         _app = builder.Build();
         _app.UseAuthentication();
         _app.UseAuthorization();
-        _app.UseFastEndpoints(c => c.Endpoints.RoutePrefix = FdwReferenceEndpoints.Endpoints.RoutePrefix);
+        FastEndpointsTestHost.Serve(_app, routePrefix: FdwReferenceEndpoints.Endpoints.RoutePrefix, configurator: null);
         await _app.StartAsync(TestContext.Current.CancellationToken);
         _client = _app.GetTestClient();
     }

@@ -9,6 +9,7 @@ namespace SampleGroup.Endpoints;
 /// A failure carries a declared message, never a bare string, so it has an event id and structured fields to find later. The event id here is
 /// the template's: pick the next free one in the range your package owns.
 /// </remarks>
+[MessageLoggingTypeCode("FDW")]
 public static partial class SampleGroupEndpointLog
 {
     /// <summary>Reports a member of the endpoint that has not been connected to the service that owns the data.</summary>

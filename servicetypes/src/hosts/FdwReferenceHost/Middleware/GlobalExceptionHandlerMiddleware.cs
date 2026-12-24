@@ -49,10 +49,25 @@ public sealed class GlobalExceptionHandlerMiddleware
         {
             await _next(context).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            CallerWentAway(context);
+        }
         catch (Exception ex)
         {
             await HandleException(context, ex).ConfigureAwait(false);
         }
+    }
+
+    // The request's own cancel (FDW-8480): its caller closed the connection or gave up, and the work in hand ended with the cancel it was handed. That is no
+    // server error and nobody is left to read an answer, so no body is written and the one line says the caller went away. A cancel the caller did not cause
+    // (RequestAborted not cancelled: a server-side timeout) is not caught here and is the 500 below. The status is the one the request log records, as TechCom's
+    // copy of this handler has done since TC-1756; nothing receives it.
+    private void CallerWentAway(HttpContext context)
+    {
+        HostingLog.RequestCancelled(_logger, context.TraceIdentifier, context.Request.Path, context.Request.Method);
+        if (!context.Response.HasStarted)
+            context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
     }
 
     private Task HandleException(HttpContext context, Exception exception)

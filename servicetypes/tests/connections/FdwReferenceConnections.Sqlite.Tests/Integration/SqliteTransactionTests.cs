@@ -194,14 +194,14 @@ public sealed class SqliteTransactionTests : IAsyncLifetime
     [Trait("Category", "DataGateway")]
     public async Task ACommandWithNoTranslatorRunsItsExpansionInsideTheTransactionAndRollsBackWithIt()
     {
-        // Sqlite has no Upsert translator, so a command that expands into inserts runs those inserts on the unit's own
-        // connection and transaction; the rollback discards both.
+        // A command whose name no Sqlite translator answers to runs the inserts it expands into on the unit's own connection and
+        // transaction; the rollback discards both. (Not "Upsert": Sqlite translates that natively since FDW-4955.)
         var ct = TestContext.Current.CancellationToken;
         var transactionResult = await _connection!.BeginTransaction(ct);
         transactionResult.IsSuccess.ShouldBeTrue();
         await using var transaction = transactionResult.Value!;
         var expandable = new Mock<IExpandableDataCommand>();
-        expandable.Setup(c => c.CommandType).Returns("Upsert");
+        expandable.Setup(c => c.CommandType).Returns("ExpansionOnly");
         expandable.Setup(c => c.Metadata).Returns(new Dictionary<string, object>());
         expandable.Setup(c => c.Expand(It.IsAny<IStorageContainer>())).Returns(
             GenericResult<IReadOnlyList<ExpandedCommand>>.Success(
@@ -223,13 +223,14 @@ public sealed class SqliteTransactionTests : IAsyncLifetime
     [Trait("Category", "DataIntegrity")]
     public async Task AnUpsertExpansionWhoseInsertFailsLeavesTheRowItDeletedInPlace()
     {
-        // FDW-3601: Sqlite has no Upsert translator, so an upsert runs as a delete by key and an insert. Outside a unit of work
-        // the connection now runs the two in one transaction: when the insert fails (name is NOT NULL), the delete is rolled back.
+        // FDW-3601: a command with no Sqlite translator that expands to a delete by key and an insert (the shape an upsert expands to
+        // on a kind with no upsert translator). Outside a unit of work the connection runs the two in one transaction: when the insert
+        // fails (name is NOT NULL), the delete is rolled back. (Not "Upsert": Sqlite translates that natively since FDW-4955.)
         var ct = TestContext.Current.CancellationToken;
         var connection = (IDataConnection)_connection!;
         (await connection.Execute<int>(new InsertCommand<ContactRow>(new ContactRow { name = "Ann", age = 30 }), _container, ct)).IsSuccess.ShouldBeTrue();
         var upsert = new Mock<IExpandableDataCommand>();
-        upsert.Setup(c => c.CommandType).Returns("Upsert");
+        upsert.Setup(c => c.CommandType).Returns("ExpansionOnly");
         upsert.Setup(c => c.Metadata).Returns(new Dictionary<string, object>());
         upsert.Setup(c => c.Expand(It.IsAny<IStorageContainer>())).Returns(
             GenericResult<IReadOnlyList<ExpandedCommand>>.Success(
@@ -299,19 +300,17 @@ public sealed class SqliteTransactionTests : IAsyncLifetime
 
         var schema = new Mock<IContainerSchema>();
         schema.Setup(s => s.Fields).Returns(new IField[] { idField.Object, nameField.Object, ageField.Object });
-        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(new IField[] { idField.Object, nameField.Object, ageField.Object });
+        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(new IField[] { idField.Object, nameField.Object, ageField.Object });
 
-        var metadata = new Dictionary<string, object>(System.StringComparer.Ordinal)
-        {
-            ["SurrogateKeyField"] = "id"
-        };
+        // The container states its primary key in Keys (FDW-6309); nothing writes metadata for it.
+        var metadata = new Dictionary<string, object>(System.StringComparer.Ordinal);
 
         var container = new Mock<IDataContainer>();
         container.Setup(c => c.Name).Returns("contacts");
         container.As<IStorageContainer>().Setup(c => c.Path).Returns(dbPath);
         container.Setup(c => c.Schema).Returns(schema.Object);
         container.Setup(c => c.Metadata).Returns(metadata);
-        container.Setup(c => c.Keys).Returns(new List<IContainerKey>());
+        container.Setup(c => c.Keys).Returns(TestPrimaryKeys.On("id"));
         container.Setup(c => c.ReferencingKeys)
             .Returns(GenericResult<System.Collections.Generic.IReadOnlyList<ReferencingKeyBinding>>.Success([]));
         return container.Object;
@@ -321,6 +320,7 @@ public sealed class SqliteTransactionTests : IAsyncLifetime
     {
         var f = new Mock<IField>();
         f.Setup(x => x.Name).Returns(name);
+        f.Setup(x => x.FieldType).Returns(new SimpleFieldType { TypeName = "Object", ClrType = typeof(object) });
         f.Setup(x => x.IsIdentity).Returns(isIdentity);
         f.Setup(x => x.IsComputed).Returns(false);
         f.Setup(x => x.IsSystemProvided).Returns(false);

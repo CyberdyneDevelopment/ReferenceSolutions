@@ -58,7 +58,8 @@ internal sealed class SqliteDataConnectionTransaction : IDataConnectionTransacti
 
         if (_disposed)
             return GenericResult<T>.Failure(
-                SqliteDataResultCodes.ByName("TransactionDisposed"));
+                SqliteDataResultCodes.ByName("TransactionDisposed"),
+                _logger);
 
         var translator = SettingsBoundTranslator<SqliteCommand>.Bind(SqliteDataCommandTranslators.ByName(command.CommandType), TranslationSettings);
         if (string.Equals(translator.Name, "NotFound", StringComparison.Ordinal))
@@ -66,18 +67,46 @@ internal sealed class SqliteDataConnectionTransaction : IDataConnectionTransacti
             return await ExecuteWithoutTranslator<T>(command, container, cancellationToken).ConfigureAwait(false);
         }
 
-        var translationResult = await translator.Translate(command, container, cancellationToken)
+        var translationResult = await TranslatorOperations.Translate(translator, command, container, _logger, () => translator.Translate(command, container, _logger, cancellationToken))
             .ConfigureAwait(false);
 
         if (!translationResult.IsSuccess || translationResult.Value == null)
         {
             return translationResult.Messages.Any()
                 ? translationResult.ToNewResult<T>()
-                : GenericResult<T>.Failure(SqliteDataResultCodes.ByName("ExecutionFailed"));
+                : GenericResult<T>.Failure(SqliteDataResultCodes.ByName("ExecutionFailed"), _logger);
+        }
+
+        // A write that reports its unmatched keys (FDW-4988) answers its result sets, read apart on this unit's connection and transaction.
+        if (UnmatchedKeysAnswer.Applies<T>(command))
+        {
+            var native = translationResult.Value;
+            return await UnmatchedKeysAnswer.Execute<T>(command, _logger, () => ExecuteNativeSets(native, container, cancellationToken)).ConfigureAwait(false);
         }
 
         return await ExecuteNative<T>(translationResult.Value, container, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    // Runs a native command on this unit's connection and transaction and reads its result sets apart (FDW-4988).
+    private async Task<IGenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>> ExecuteNativeSets(SqliteCommand command, IStorageContainer container, CancellationToken cancellationToken)
+    {
+        command.Connection = _connection;
+        command.Transaction = _transaction;
+        try
+        {
+            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            return await SqliteConnection.ReadResultSets(reader, container, _logger, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqliteException ex)
+        {
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, _connectionName)));
+        }
+        catch (Exception ex)
+        {
+            return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, _connectionName));
+        }
     }
 
     /// <inheritdoc/>
@@ -107,7 +136,7 @@ internal sealed class SqliteDataConnectionTransaction : IDataConnectionTransacti
         return command is IExpandableDataCommand expandable
             ? await CommandExpansion.Run<T>(expandable, container, (step, token) => Execute<int>(step, container, token), _logger, cancellationToken)
                 .ConfigureAwait(false)
-            : GenericResult<T>.Failure(SqliteDataResultCodes.ByName("InvalidCommandType"));
+            : GenericResult<T>.Failure(SqliteDataResultCodes.ByName("InvalidCommandType"), _logger);
     }
 
     private async Task<IGenericResult<T>> ExecuteNative<T>(
@@ -132,7 +161,7 @@ internal sealed class SqliteDataConnectionTransaction : IDataConnectionTransacti
 
             if (!isQuery)
             {
-                var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                var rowsAffected = await SqliteRowsWritten.Run(command, _connection, cancellationToken).ConfigureAwait(false);
                 return GenericResult<T>.Success(SqliteConnection.ConvertScalarResult<T>(rowsAffected));
             }
 
@@ -157,7 +186,7 @@ internal sealed class SqliteDataConnectionTransaction : IDataConnectionTransacti
         SqliteConnectionLog.TraceTransactionCommitEntry(_logger, _connectionName);
 
         if (_disposed)
-            return GenericResult.Failure(SqliteDataResultCodes.ByName("TransactionDisposed"));
+            return GenericResult.Failure(SqliteDataResultCodes.ByName("TransactionDisposed"), _logger);
 
         try
         {

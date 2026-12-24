@@ -99,14 +99,14 @@ public class QueryDataSetEndpoint : Endpoint<QueryDataSetRequest, QueryDataSetRe
         // Why the paging settings and not a clamp of 1..1000 (FDW-1209): this route read its own limits, so it cut every
         // caller at 1000, an API key included, and no setting could change it. After the data set is resolved, as POST
         // /data/{name} does, so a data set that does not exist still answers 404.
-        var paging = PaginationQuery.Parse(HttpContext, _logger);
+        var paging = await PaginationQuery.Parse(HttpContext, _logger, ct).ConfigureAwait(false);
         if (paging.IsFailure)
         {
             await SendFailure(paging).ConfigureAwait(false);
             return;
         }
 
-        var rowCap = PaginationQuery.ResolveCalculatedRowCap(HttpContext, _logger);
+        var rowCap = await PaginationQuery.ResolveCalculatedRowCap(HttpContext, _logger, ct).ConfigureAwait(false);
         if (rowCap.IsFailure)
         {
             await SendFailure(rowCap).ConfigureAwait(false);
@@ -159,7 +159,7 @@ public class QueryDataSetEndpoint : Endpoint<QueryDataSetRequest, QueryDataSetRe
         DataQueryRequest request, IDataSetImplementationConfiguration dataSet, List<DataSetFieldConfiguration> declared,
         Dictionary<string, string> appliedFilters, int rowCap, CancellationToken ct)
     {
-        var batchSize = PaginationQuery.ResolveBatchSize(HttpContext, _logger);
+        var batchSize = await PaginationQuery.ResolveBatchSize(HttpContext, _logger, ct).ConfigureAwait(false);
         if (batchSize.IsFailure)
         {
             await SendFailure(batchSize).ConfigureAwait(false);

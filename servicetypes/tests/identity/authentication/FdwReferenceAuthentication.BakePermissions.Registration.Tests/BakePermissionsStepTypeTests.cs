@@ -3,6 +3,7 @@ using Fdw.Services.Authentication.Abstractions.Context;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Authorization.Abstractions;
 using Fdw.Services.Multitenancy.Abstractions;
+using Fdw.Services.Users;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -17,7 +18,7 @@ public sealed class BakePermissionsStepTypeTests
         var accessor = new AuthenticationContextAccessor { Current = previous };
         var tenantId = Guid.NewGuid();
         var tenants = new Mock<ITenantProvider>();
-        tenants.Setup(p => p.GetTenant(tenantId, It.IsAny<CancellationToken>()))
+        tenants.Setup(p => p.Get(tenantId, It.IsAny<CancellationToken>()))
             .Returns(async (Guid _, CancellationToken _) =>
             {
                 await Task.Yield();
@@ -27,6 +28,7 @@ public sealed class BakePermissionsStepTypeTests
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddSingleton<IAuthenticationContextAccessor>(accessor);
         builder.Services.AddSingleton(Mock.Of<IUserPermissions>());
+        builder.Services.AddSingleton(Mock.Of<IUserConfigurationProvider>());
         using var host = builder.Build();
         var step = new BakePermissionsStepType();
         step.Initialize(host, null);
@@ -35,7 +37,7 @@ public sealed class BakePermissionsStepTypeTests
             Principal = new Principal { Id = Guid.NewGuid(), TenantId = tenantId },
         };
         await Should.ThrowAsync<OperationCanceledException>(
-            () => step.Execute(context, tenants.Object, TestContext.Current.CancellationToken));
+            () => step.Execute(context, tenants.Object, Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken));
         accessor.Current.ShouldBeSameAs(previous);
     }
 
@@ -45,7 +47,7 @@ public sealed class BakePermissionsStepTypeTests
     public async Task PermissionBakingStopsWhenTenantLookupFailsOrReturnsNoTenant(bool missingTenant)
     {
         var tenants = new Mock<ITenantProvider>();
-        tenants.Setup(p => p.GetTenant(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+        tenants.Setup(p => p.Get(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(missingTenant ? GenericResult<ITenant>.Success(null!)
                 : GenericResult<ITenant>.Failure(Mock.Of<Fdw.Messages.IGenericMessage>()));
         var permissions = new Mock<IUserPermissions>(MockBehavior.Strict);
@@ -54,6 +56,7 @@ public sealed class BakePermissionsStepTypeTests
         builder.Services.AddSingleton<IAuthenticationContextAccessor>(accessor);
         builder.Services.AddSingleton(tenants.Object);
         builder.Services.AddSingleton(permissions.Object);
+        builder.Services.AddSingleton(Mock.Of<IUserConfigurationProvider>());
         using var host = builder.Build();
         var step = new BakePermissionsStepType();
         step.Initialize(host, null);
@@ -62,7 +65,7 @@ public sealed class BakePermissionsStepTypeTests
             Principal = new Principal { Id = Guid.NewGuid(), TenantId = Guid.NewGuid() },
         };
 
-        var result = await step.Execute(context, tenants.Object, TestContext.Current.CancellationToken);
+        var result = await step.Execute(context, tenants.Object, Mock.Of<ITenantAccess>(), TestContext.Current.CancellationToken);
 
         result.IsFailure.ShouldBeTrue();
         permissions.VerifyNoOtherCalls();

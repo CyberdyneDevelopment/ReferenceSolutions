@@ -1,4 +1,5 @@
 using Fdw.Services.Connections.Results;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FdwReferenceConnections.MsSql.Tests;
 
@@ -27,7 +28,7 @@ public class MsSqlHostIdentityTests
     [InlineData("EntraId", "Default", true)]
     public void TheAnswerIsTheAuthenticationMethods(string method, string? mode, bool actsAsHost)
     {
-        var answer = new MsSqlConnectionType().UsesHostIdentity(Configured(method, mode));
+        var answer = new MsSqlConnectionType().UsesHostIdentity(Configured(method, mode), NullLogger.Instance);
 
         answer.IsSuccess.ShouldBeTrue();
         answer.Value.ShouldBe(actsAsHost);
@@ -40,7 +41,7 @@ public class MsSqlHostIdentityTests
     [InlineData("Kerberos")]
     public void AnUnknownOrMissingMethodCannotBeAnsweredFor(string method)
     {
-        var answer = new MsSqlConnectionType().UsesHostIdentity(Configured(method));
+        var answer = new MsSqlConnectionType().UsesHostIdentity(Configured(method), NullLogger.Instance);
 
         answer.IsFailure.ShouldBeTrue();
         answer.Code.ShouldBeSameAs(ConnectionsResultCodes.ByName("HostIdentityUndetermined"));

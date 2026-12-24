@@ -31,7 +31,7 @@ public sealed class HttpConnectionFactorySecretsTests
     }
 
     private static HttpConnectionFactory Factory() =>
-        new(NullLogger<HttpConnectionFactory>.Instance, new NoClients(), NullLoggerFactory.Instance);
+        new(NullLogger<HttpConnectionFactory>.Instance, new NoClients(), NullLoggerFactory.Instance, new AllowEveryAddress());
 
     [Theory]
     [InlineData("WsSecurity", "S_CertificateSecretName", null, null)]

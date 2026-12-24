@@ -11,6 +11,7 @@ namespace FdwReferenceEtlJobs.Endpoints.Logging;
 /// EventId range: 10370-10379.
 /// </summary>
 [ExcludeFromCodeCoverage]
+[MessageLoggingTypeCode("FDW")]
 public static partial class WebhookCallLog
 {
     /// <summary>Logs a call that is refused with 401, and why.</summary>
@@ -30,7 +31,7 @@ public static partial class WebhookCallLog
     public static partial IGenericMessage Unreadable(ILogger logger, string webhook, string reason);
 
     /// <summary>Logs that The request to webhook trigger was refused: the caller is not signed in.</summary>
-    [MessageLogging(EventId = 50001, Level = LogLevel.Warning, Message = "The request to webhook trigger was refused: the caller is not signed in", ClientMessage = "You must be signed in to webhook trigger")]
+    [MessageLogging(EventId = 50001, Level = LogLevel.Warning, Message = "The request to webhook trigger was refused: the caller is not signed in", ClientMessage = "You must be signed in to webhook trigger", TypeCode = new[] { 'W', 'E', 'B', 'H', 'O', 'O', 'K', 'C', 'A', 'L', 'L' })]
     public static partial IGenericMessage WebhookTriggerNotSignedIn(ILogger logger);
 
     /// <summary>Logs that A call to a webhook sent a body larger than 1 MB; it was not read.</summary>

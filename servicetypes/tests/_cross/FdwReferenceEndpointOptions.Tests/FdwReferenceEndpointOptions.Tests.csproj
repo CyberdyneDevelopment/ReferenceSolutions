@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\ai\agents\FdwReferenceAgentActions.Endpoints\FdwReferenceAgentActions.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\calculations\FdwReferenceCalculations.Endpoints\FdwReferenceCalculations.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\catalog\FdwReferenceCatalog.Endpoints\FdwReferenceCatalog.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\configuration\FdwReferenceConfiguration.Endpoints\FdwReferenceConfiguration.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\data\FdwReferenceData.Endpoints\FdwReferenceData.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\endpoints\FdwReferenceEndpoints\FdwReferenceEndpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\endpoints\FdwReferenceProxy.Endpoints\FdwReferenceProxy.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\identity\authentication\FdwReferenceAuth.Endpoints\FdwReferenceAuth.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\identity\authentication\FdwReferenceSessionState.Endpoints\FdwReferenceSessionState.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\notifications\FdwReferenceAlerts.Endpoints\FdwReferenceAlerts.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\notifications\FdwReferenceInbox.Endpoints\FdwReferenceInbox.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\notifications\FdwReferenceMessaging.Endpoints\FdwReferenceMessaging.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\notifications\FdwReferenceUiFeedback.Endpoints\FdwReferenceUiFeedback.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\observability\quality\FdwReferenceQuality.Endpoints\FdwReferenceQuality.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\pipelines\FdwReferenceEtl.Endpoints\FdwReferenceEtl.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\pipelines\FdwReferenceOperations.Endpoints\FdwReferenceOperations.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\pipelines\FdwReferenceTypeCollections.Endpoints\FdwReferenceTypeCollections.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\samples\FdwReferenceNfl.Endpoints\FdwReferenceNfl.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\samples\FdwReferenceSamples.Endpoints\FdwReferenceSamples.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\scheduling\FdwReferenceSchedules.Endpoints\FdwReferenceSchedules.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\tags\FdwReferenceTags.Endpoints\FdwReferenceTags.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\workspaces\FdwReferenceWorkspaces.Endpoints\FdwReferenceWorkspaces.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\documents\FdwReferenceDocumentRecords.Endpoints\FdwReferenceDocumentRecords.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\observability\testing\FdwReferenceDataTests.Endpoints\FdwReferenceDataTests.Endpoints.csproj" />
+    <ProjectReference Include="..\..\..\src\apps\FdwReferenceApps.Endpoints\FdwReferenceApps.Endpoints.csproj" />
+  </ItemGroup>
+</Project>

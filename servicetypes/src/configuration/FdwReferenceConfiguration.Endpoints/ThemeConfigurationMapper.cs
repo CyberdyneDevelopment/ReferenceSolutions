@@ -65,9 +65,10 @@ public static class ThemeRequestMapper
     }
 
     /// <summary>
-    /// Applies non-null update values to an existing <see cref="ThemeImplementationConfiguration"/>.
+    /// Applies non-null update values to an existing theme. It takes the interface every theme the provider reads is, so the update route needs no
+    /// cast to one implementation (FDW-8232: the cast's failure answered a bare 500).
     /// </summary>
-    public static void ApplyUpdate(this ThemeImplementationConfiguration config, UpdateThemeRequest request)
+    public static void ApplyUpdate(this IThemeImplementationConfiguration config, UpdateThemeRequest request)
     {
         if (request.DisplayName != null) config.DisplayName = request.DisplayName;
         if (request.Description != null) config.Description = request.Description;

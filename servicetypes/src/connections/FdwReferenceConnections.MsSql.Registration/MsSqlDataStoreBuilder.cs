@@ -7,6 +7,7 @@ using Fdw.Schema;
 using Fdw.Services.Connections;
 using Fdw.Services.Connections.MsSql.Logging;
 using Fdw.Services.Data.Builders;
+using Fdw.Services.Data.Logging;
 using Microsoft.Extensions.Logging;
 
 
@@ -14,7 +15,7 @@ namespace FdwReferenceConnections.MsSql;
 
 /// <summary>
 /// The SQL Server per-transport <see cref="DataStoreBuilderBase"/>. Builds
-/// <see cref="MsSqlTableContainer"/>/<see cref="MsSqlViewContainer"/> nodes with
+/// <see cref="MsSqlTableContainer"/>/<see cref="MsSqlViewContainer"/>/<see cref="MsSqlStoredProcedureContainer"/> nodes with
 /// <see cref="MsSqlDataField"/> children and a <see cref="DatabasePath"/> physical address.
 /// </summary>
 /// <remarks>
@@ -76,11 +77,33 @@ public sealed class MsSqlDataStoreBuilder : DataStoreBuilderBase
             nativeType: (DataTypeOptionBase)nativeType,
             precision: null,
             scale: null,
-            maxLength: null,
+            maxLength: fieldCfg.MaxLength,
             collation: null,
             datumType: DatumTypes.ById(fieldCfg.DatumTypeId),
             isSystemProvided: fieldCfg.IsSystemProvided || AuditManagedColumnNames.Contains(fieldCfg.Name),
             hasDefault: fieldCfg.HasDefault);
+    }
+
+    /// <summary>
+    /// Refuses a store whose configuration gives a container no type, a type ContainerTypes does not hold, or a type the MsSql data store type does not hold (FDW-6387,
+    /// FDW-6428). Nothing is assumed for a container: not a table for one that says nothing, and not a table for an option of another connection type. The rule is the
+    /// one the store's save asks (<see cref="DataContainerTypeRule"/>), against the container types <see cref="MsSqlDataStoreType"/> states.
+    /// </summary>
+    /// <param name="config">The store configuration.</param>
+    /// <returns>Success, or a failure naming the first container that cannot be built and why.</returns>
+    protected override IGenericResult ValidateConfiguration(IDataStoreImplementationConfiguration config)
+    {
+        foreach (var path in config.Paths)
+        {
+            foreach (var container in path.Containers)
+            {
+                var held = DataContainerTypeRule.Check(container, new MsSqlDataStoreType(), Logger);
+                if (held.IsFailure)
+                    return held;
+            }
+        }
+
+        return GenericResult.Success();
     }
 
     /// <inheritdoc />
@@ -103,13 +126,20 @@ public sealed class MsSqlDataStoreBuilder : DataStoreBuilderBase
 
         MsSqlDataStoreBuilderLog.FieldsResolved(Logger, containerCfg.Name, msSqlFields.Count);
 
-        // Why: TypeId discriminator drives table vs view at the transport boundary — the one
-        // permitted storage-type branch. View is read-only; Table is full CRUD.
-        if (string.Equals(containerCfg.TypeId, "View", System.StringComparison.OrdinalIgnoreCase)
-            || string.Equals(containerCfg.TypeId, "MsSqlView", System.StringComparison.OrdinalIgnoreCase))
+        // Why: the container class follows the container type option the configuration states, resolved once (ValidateConfiguration has
+        // refused every other); no text of the TypeId is compared here (FDW-6387). View is read-only; Table is full CRUD; a StoredProcedure is executed and nothing else.
+        if (ContainerTypes.ByName(containerCfg.TypeId!) is ViewContainerType)
         {
             MsSqlDataStoreBuilderLog.ContainerSubtypeChosen(Logger, containerCfg.Name, "MsSqlView");
             return new MsSqlViewContainer(
+                containerCfg.Name, containerCfg.Description, parent,
+                msSqlFields, keys, referencingKeys, dbPath, FormatTypes.Tabular, metadata, Logger);
+        }
+
+        if (ContainerTypes.ByName(containerCfg.TypeId!) is StoredProcedureContainerType)
+        {
+            MsSqlDataStoreBuilderLog.ContainerSubtypeChosen(Logger, containerCfg.Name, "MsSqlStoredProcedure");
+            return new MsSqlStoredProcedureContainer(
                 containerCfg.Name, containerCfg.Description, parent,
                 msSqlFields, keys, referencingKeys, dbPath, FormatTypes.Tabular, metadata, Logger);
         }

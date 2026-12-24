@@ -33,7 +33,7 @@ internal static class ContainerStub
 
         var schema = new Mock<IContainerSchema>();
         schema.Setup(s => s.Fields).Returns(fields.Cast<IField>().ToList());
-        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(fields.Cast<IField>().ToList());
+        schema.Setup(s => s.GetReturnedFields(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(fields.Cast<IField>().ToList());
 
         var container = new Mock<IDataContainer>();
         container.Setup(c => c.Name).Returns("TestContainer");

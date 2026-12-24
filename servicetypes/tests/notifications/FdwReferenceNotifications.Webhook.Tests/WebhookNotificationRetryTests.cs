@@ -1,6 +1,7 @@
 using System.Net;
 using Fdw.Results;
 using Fdw.Services.Notifications.Abstractions;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.SecretManagers;
 using Fdw.Services.SecretManagers.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -39,7 +40,7 @@ public sealed class WebhookNotificationRetryTests
         var handler = new ScriptedHandler(answers, secretSent);
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(handler, disposeHandler: false));
-        return (new WebhookNotificationService(NullLogger<WebhookNotificationService>.Instance, factory.Object, secretManagers.Object, config), secretSent);
+        return (new WebhookNotificationService(NullLogger<WebhookNotificationService>.Instance, factory.Object, secretManagers.Object, new AuthenticationContextAccessor(), config), secretSent);
     }
 
     private static (WebhookNotificationService Service, List<bool> SecretSent) Build(
@@ -122,6 +123,7 @@ public sealed class WebhookNotificationRetryTests
         var config = Config(retryCount: 1);
         config.SecretManagerName = "Main";
         config.SecretKeyName = "partner-hook";
+        config.SecretReferenceStatedBy = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
         var manager = new Mock<ISecretManager>();
         manager.Setup(m => m.Execute(It.IsAny<ISecretManagerCommand<SecretValue>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<SecretValue>.Success(new SecretValue("partner-hook", SecretValueText)));

@@ -3,12 +3,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Fdw.Collections;
 using Fdw.Security.Hashing;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.SecretManagers;
 using Fdw.Services.SecretManagers.Abstractions;
-using Fdw.Services.Settings;
 using FdwReferenceSecretManagers.MsSql.Configuration;
 using Fdw.Results;
 using System.Collections.Generic;
@@ -38,13 +38,17 @@ public sealed class MsSqlSecretManagerType
     : SecretManagerTypeBase<ISecretManager, IMsSqlSecretManagerFactory, MsSqlSecretManagerConfiguration>
 {
     /// <summary>
-    /// Gets the tuning defaults this type carries (FDW-3823, Mike: "the thing you select carries it"), Port 1433, Encrypt true: a
+    /// Gets the tuning defaults this type carries (FDW-3823, Mike: "the thing you select carries it"), Port 1433, Encrypt true, CommandTimeoutSeconds 30 (FDW-4904): a
     /// configuration that states its own value uses it, and a host can change one at registration with ServiceTypeDefaults.Override.
     /// </summary>
     public override IReadOnlyDictionary<string, object> DeclaredDefaults
-        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(MsSqlSecretManagerConfiguration.Port), 1433), (nameof(MsSqlSecretManagerConfiguration.Encrypt), true));
+        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(MsSqlSecretManagerConfiguration.Port), 1433), (nameof(MsSqlSecretManagerConfiguration.Encrypt), true), (nameof(MsSqlSecretManagerConfiguration.CommandTimeoutSeconds), 30));
 
     private IReadOnlyDictionary<string, object>? _declaredDefaults;
+
+    /// <inheritdoc/>
+    /// <remarks>Its factory takes the configuration gateway provider and a data store name: it keeps its secrets in a SQL Server database reached through the store, so it cannot exist before the store does.</remarks>
+    public override bool BuildableFromDeclarationAlone => false;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MsSqlSecretManagerType"/> class.
@@ -101,6 +105,9 @@ public sealed class MsSqlSecretManagerType
 
         Registration((builder, loggerFactory) =>
         {
+            // The command timeout (FDW-4904) is read once, here, where a host has had its chance to change it, and the factory takes the value.
+            var commandTimeout = DeclaredSeconds.Resolve(this, nameof(MsSqlSecretManagerConfiguration.CommandTimeoutSeconds), (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<MsSqlSecretManagerType>());
+            if (commandTimeout.IsFailure) return commandTimeout.ToNewResult<IHostApplicationBuilder>();
 
             // Why: the factory reads/writes through IConfigurationGateway (PlatformConfiguration) rather than a
             // hand-built IDataConnection — DataStore flows from TypeCollection.Configure() so
@@ -114,8 +121,8 @@ public sealed class MsSqlSecretManagerType
                 sp.GetService<IPasswordHasher>(),
                 sp.GetService<IPersonalAccessTokenHasher>(),
                 sp.GetService<IPersonalAccessTokenGenerator>(),
-                null,
-                sp.GetService<Lazy<IEffectiveSettingsProvider>>()),
+                null)
+                { DefaultCommandTimeoutSeconds = commandTimeout.Value },
                 ServiceLifetime.Singleton));
             builder.Services.TryAdd(new ServiceDescriptor(
                 typeof(IMsSqlSecretManagerProvider),

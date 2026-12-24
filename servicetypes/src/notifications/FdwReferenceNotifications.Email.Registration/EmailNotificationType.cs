@@ -132,4 +132,9 @@ public sealed class EmailNotificationType
 
     /// <inheritdoc />
     public override INotificationImplementationConfiguration NewConfiguration() => new EmailNotificationConfiguration();
+
+    /// <inheritdoc/>
+    /// <remarks>The address an Email channel calls is its e-mail server, as smtp://host:port. (FDW-9245)</remarks>
+    protected override Fdw.Results.IGenericResult<global::System.Collections.Generic.IReadOnlyList<global::System.Uri>> DecideAddressesCalled(EmailNotificationConfiguration configuration, Microsoft.Extensions.Logging.ILogger logger)
+        => SmtpAddressCalled(configuration.SmtpHost, configuration.SmtpPort, logger);
 }

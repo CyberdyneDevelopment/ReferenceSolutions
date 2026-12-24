@@ -2,6 +2,7 @@ using System.Net;
 using Fdw.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Notifications.Abstractions;
+using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.SecretManagers;
 using Fdw.Services.SecretManagers.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -57,7 +58,7 @@ public sealed class WebhookNotificationServiceTests
             .Returns(httpClient);
 
         var logger = NullLogger<WebhookNotificationService>.Instance;
-        var service = new WebhookNotificationService(logger, httpClientFactoryMock.Object, Mock.Of<ISecretManagerProvider>(), config);
+        var service = new WebhookNotificationService(logger, httpClientFactoryMock.Object, Mock.Of<ISecretManagerProvider>(), new AuthenticationContextAccessor(), config);
 
         return (service, handlerMock);
     }
@@ -295,7 +296,7 @@ public sealed class WebhookNotificationServiceTests
         var service = new WebhookNotificationService(
             NullLogger<WebhookNotificationService>.Instance,
             httpClientFactoryMock.Object,
-            Mock.Of<ISecretManagerProvider>(),
+            Mock.Of<ISecretManagerProvider>(), new AuthenticationContextAccessor(),
             config);
 
         var request = BuildRequest();
@@ -338,7 +339,7 @@ public sealed class WebhookNotificationServiceTests
         var service = new WebhookNotificationService(
             NullLogger<WebhookNotificationService>.Instance,
             httpClientFactoryMock.Object,
-            Mock.Of<ISecretManagerProvider>(),
+            Mock.Of<ISecretManagerProvider>(), new AuthenticationContextAccessor(),
             config);
 
         var request = BuildRequest("Hello World");
@@ -384,7 +385,7 @@ public sealed class WebhookNotificationServiceTests
         var service = new WebhookNotificationService(
             NullLogger<WebhookNotificationService>.Instance,
             httpClientFactoryMock.Object,
-            Mock.Of<ISecretManagerProvider>(),
+            Mock.Of<ISecretManagerProvider>(), new AuthenticationContextAccessor(),
             config);
 
         var request = BuildRequest();
@@ -462,7 +463,7 @@ public sealed class WebhookNotificationServiceTests
 
         // Act & Assert
         Should.Throw<ArgumentNullException>(() =>
-            new WebhookNotificationService(null!, httpClientFactory, Mock.Of<ISecretManagerProvider>(), config));
+            new WebhookNotificationService(null!, httpClientFactory, Mock.Of<ISecretManagerProvider>(), new AuthenticationContextAccessor(), config));
     }
 
     [Fact]
@@ -478,7 +479,7 @@ public sealed class WebhookNotificationServiceTests
             new WebhookNotificationService(
                 NullLogger<WebhookNotificationService>.Instance,
                 null!,
-                Mock.Of<ISecretManagerProvider>(),
+                Mock.Of<ISecretManagerProvider>(), new AuthenticationContextAccessor(),
                 config));
     }
 
@@ -495,7 +496,7 @@ public sealed class WebhookNotificationServiceTests
             new WebhookNotificationService(
                 NullLogger<WebhookNotificationService>.Instance,
                 httpClientFactory,
-                Mock.Of<ISecretManagerProvider>(),
+                Mock.Of<ISecretManagerProvider>(), new AuthenticationContextAccessor(),
                 null!));
     }
 
@@ -517,7 +518,8 @@ public sealed class WebhookNotificationServiceTests
     // The request the service sent, for the header the secret travels in.
     private static (WebhookNotificationService service, List<HttpRequestMessage> sent) BuildSecretService(
         WebhookNotificationConfiguration config,
-        Mock<ISecretManagerProvider> secretManagers)
+        Mock<ISecretManagerProvider> secretManagers,
+        AuthenticationContextAccessor? accessor = null)
     {
         var sent = new List<HttpRequestMessage>();
         var handlerMock = new Mock<HttpMessageHandler>();
@@ -528,7 +530,7 @@ public sealed class WebhookNotificationServiceTests
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(new HttpClient(handlerMock.Object));
         var service = new WebhookNotificationService(
-            NullLogger<WebhookNotificationService>.Instance, factory.Object, secretManagers.Object, config);
+            NullLogger<WebhookNotificationService>.Instance, factory.Object, secretManagers.Object, accessor ?? new AuthenticationContextAccessor(), config);
         return (service, sent);
     }
 
@@ -551,6 +553,7 @@ public sealed class WebhookNotificationServiceTests
         var config = BuildConfig();
         config.SecretManagerName = "Main";
         config.SecretKeyName = "partner-hook";
+        config.SecretReferenceStatedBy = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
         var (service, sent) = BuildSecretService(config, SecretManagerHolding("Main", "partner-hook", SecretValueText));
 
         var result = await service.Send(BuildRequest(), TestContext.Current.CancellationToken);
@@ -558,6 +561,39 @@ public sealed class WebhookNotificationServiceTests
         result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
         var request = sent.ShouldHaveSingleItem();
         request.Headers.GetValues(WebhookNotificationService.SecretHeader).ShouldBe([SecretValueText]);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public async Task TheManagerAndTheSecretAStatedReferenceNamesAreReadInThePlatformsScopeAndTheCallersSessionIsBackAfter()
+    {
+        var accessor = new AuthenticationContextAccessor();
+        var caller = new Mock<IAuthenticationContext>();
+        caller.SetupGet(c => c.IsSystemContext).Returns(false);
+        accessor.Current = caller.Object;
+        var manager = new Mock<ISecretManager>();
+        // The row policy answers a manager and a secret of the system tenant to the system context only.
+        manager.Setup(m => m.Execute(It.IsAny<ISecretManagerCommand<SecretValue>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => accessor.Current?.IsSystemContext == true
+                ? GenericResult<SecretValue>.Success(new SecretValue("partner-hook", SecretValueText))
+                : GenericResult<SecretValue>.Failure(new Fdw.Messages.GenericMessage("no such secret")));
+        var provider = new Mock<ISecretManagerProvider>();
+        provider.Setup(p => p.Get("Main", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => accessor.Current?.IsSystemContext == true
+                ? GenericResult<ISecretManager>.Success(manager.Object)
+                : GenericResult<ISecretManager>.Failure(new Fdw.Messages.GenericMessage("no such manager")));
+        var config = BuildConfig();
+        config.SecretManagerName = "Main";
+        config.SecretKeyName = "partner-hook";
+        config.SecretReferenceStatedBy = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
+        var (service, sent) = BuildSecretService(config, provider, accessor);
+
+        var result = await service.Send(BuildRequest(), TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
+        sent.ShouldHaveSingleItem().Headers.GetValues(WebhookNotificationService.SecretHeader).ShouldBe([SecretValueText]);
+        accessor.Current.ShouldBeSameAs(caller.Object);
     }
 
     [Fact]
@@ -572,6 +608,25 @@ public sealed class WebhookNotificationServiceTests
 
         result.IsSuccess.ShouldBeTrue(result.CurrentMessage);
         sent.ShouldHaveSingleItem().Headers.Contains(WebhookNotificationService.SecretHeader).ShouldBeFalse();
+        secretManagers.Verify(p => p.Get(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public async Task AServiceWhoseSecretReferenceNoPlatformAdministratorStatedReadsNoSecretAndSendsNothing()
+    {
+        var config = BuildConfig();
+        config.SecretManagerName = "Main";
+        config.SecretKeyName = "partner-hook";
+        var secretManagers = new Mock<ISecretManagerProvider>();
+        var (service, sent) = BuildSecretService(config, secretManagers);
+
+        var result = await service.Send(BuildRequest(), TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.CurrentMessage.ShouldNotBeNull().ShouldContain("no platform administrator stated");
+        sent.ShouldBeEmpty();
         secretManagers.Verify(p => p.Get(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -603,6 +658,7 @@ public sealed class WebhookNotificationServiceTests
         var config = BuildConfig();
         config.SecretManagerName = "Main";
         config.SecretKeyName = "partner-hook";
+        config.SecretReferenceStatedBy = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
         var secretManagers = new Mock<ISecretManagerProvider>();
         secretManagers.Setup(p => p.Get("Main", It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<ISecretManager>.Failure(Mock.Of<Fdw.Messages.IGenericMessage>()));
@@ -623,6 +679,6 @@ public sealed class WebhookNotificationServiceTests
         var factory = new Mock<IHttpClientFactory>().Object;
 
         Should.Throw<ArgumentNullException>(() =>
-            new WebhookNotificationService(NullLogger<WebhookNotificationService>.Instance, factory, null!, BuildConfig()));
+            new WebhookNotificationService(NullLogger<WebhookNotificationService>.Instance, factory, null!, new AuthenticationContextAccessor(), BuildConfig()));
     }
 }
