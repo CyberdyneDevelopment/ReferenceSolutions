@@ -9,6 +9,7 @@ using Fdw.Data.RowSources.Abstractions;
 using Fdw.Messages;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
+using Fdw.Services.Connections.Maintenance;
 using Fdw.Services.Connections.PostgreSql.Logging;
 using Fdw.Services.Connections.Scripts;
 using FdwReferenceConnections.PostgreSql;
@@ -19,9 +20,10 @@ namespace FdwReferenceConnections.Script;
 /// <summary>
 /// PostgreSQL takes a script (FDW-1447): this wraps a <see cref="PostgreSqlConnection"/> and runs text a data engineer wrote with
 /// named parameters, as a query that answers its rows or as a command that answers the rows it affected. Values are driver
-/// parameters, never part of the text, and the script is one command on the connection's database.
+/// parameters, never part of the text, and the script is one command on the connection's database. A maintenance command
+/// (FDW-10372) runs one statement at a time.
 /// </summary>
-public sealed class PostgreSqlScriptConnection : IScriptedDataConnection
+public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaintainedDataConnection
 {
     private readonly PostgreSqlConnection _connection;
 
@@ -40,6 +42,73 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection
             run => RunScript(run, cancellationToken),
             stream => StreamScript(stream, cancellationToken),
             _connection.ScriptLogger);
+
+    /// <inheritdoc/>
+    public Task<IGenericResult<MaintenanceOutcome>> Execute(IMaintenanceCommand command, CancellationToken cancellationToken = default)
+        => MaintenanceRunner.Run(
+            command,
+            PostgreSqlMaintenanceTranslators.All(),
+            _connection.ScriptConnectionName,
+            (query, token) => Maintain(
+                query,
+                command.Timeout,
+                async (statement, stop) =>
+                {
+                    using var reader = await statement.ExecuteReaderAsync(stop).ConfigureAwait(false);
+                    return await ScriptedRows.Read(reader, null, _connection.ScriptLogger, stop).ConfigureAwait(false);
+                },
+                token),
+            (run, token) => Maintain(
+                run,
+                command.Timeout,
+                async (statement, stop) => GenericResult<int>.Success(await statement.ExecuteNonQueryAsync(stop).ConfigureAwait(false)),
+                token),
+            _connection.ScriptLogger,
+            cancellationToken);
+
+    // Runs one statement of a maintenance command on a clone of the connection. Why a clone, as a stream has: an index rebuild can run for hours and
+    // would hold the shared connection from every other command, and it is refused inside a transaction the shared connection may be in.
+    private async Task<IGenericResult<T>> Maintain<T>(
+        MaintenanceStatement maintenance,
+        MaintenanceTimeout? timeout,
+        Func<NpgsqlCommand, CancellationToken, Task<IGenericResult<T>>> execute,
+        CancellationToken cancellationToken)
+    {
+        var logger = _connection.ScriptLogger;
+        try
+        {
+            var inner = _connection.InnerConnection;
+            var own = inner.CloneWith(inner.ConnectionString);
+            await using (own.ConfigureAwait(false))
+            {
+                await own.OpenAsync(cancellationToken).ConfigureAwait(false);
+                PostgreSqlConnectionLog.ConnectionOpened(logger, _connection.ScriptConnectionName);
+
+                using var statement = new NpgsqlCommand(maintenance.Text, own);
+                ScriptedRows.Bind(statement, maintenance.Parameters, "@");
+                if (timeout is not null)
+                    PostgreSqlConnection.Limit(statement, timeout.Length);
+
+                PostgreSqlConnectionLog.ExecutingSqlCommand(logger, maintenance.Text, statement.Parameters.Count);
+                return await execute(statement, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (NpgsqlException ex) when (timeout is not null && PostgreSqlConnection.OutranCommandTimeout(ex))
+        {
+            return GenericResult<T>.Failure(
+                ExceptionResultExtensions.FlattenException(ex)
+                    .Prepend(PostgreSqlConnectionLog.QueryFailed(logger, ex, _connection.ScriptConnectionName))
+                    .Prepend(_connection.CommandTimedOut(maintenance.Text, timeout.Length, timeout.Owner)));
+        }
+        catch (NpgsqlException ex)
+        {
+            return GenericResult<T>.Failure(Failed(ex, maintenance.Text));
+        }
+        catch (Exception ex)
+        {
+            return GenericResult<T>.Failure(PostgreSqlConnectionLog.SqlExecutionFailed(logger, ex, maintenance.Text));
+        }
+    }
 
     private static NpgsqlCommand ScriptStatement(IScriptedDataCommand command)
     {
@@ -153,7 +222,7 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection
     private IEnumerable<IGenericMessage> Failed(NpgsqlException exception, string text)
     {
         var messages = ExceptionResultExtensions.FlattenException(exception)
-            .Prepend(PostgreSqlConnectionLog.QueryFailed(_connection.ScriptLogger, exception, _connection.ScriptConnectionName));
+            .Prepend(_connection.CommandFailed(exception, text));
         return PostgreSqlConnection.OutranCommandTimeout(exception) ? messages.Prepend(_connection.CommandTimedOut(text)) : messages;
     }
 

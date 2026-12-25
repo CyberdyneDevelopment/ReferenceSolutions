@@ -7,6 +7,7 @@ using Fdw.Data.RowSources.Abstractions;
 using Fdw.Messages;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
+using Fdw.Services.Connections.Maintenance;
 using Fdw.Services.Connections.MsSql.Logging;
 using Fdw.Services.Connections.Scripts;
 using FdwReferenceConnections.MsSql;
@@ -21,9 +22,10 @@ namespace FdwReferenceConnections.Script;
 /// <remarks>
 /// A script runs as every read and write does: on one of the connection's pooled connections, with the caller's session
 /// context placed first, so row-level security holds for it. Its values are SQL parameters and never part of the text. It runs
-/// in the database the connection is configured with and is one batch (no <c>GO</c>).
+/// in the database the connection is configured with and is one batch (no <c>GO</c>). A maintenance command (FDW-10372) runs the
+/// same way, one statement at a time.
 /// </remarks>
-public sealed class MsSqlScriptConnection : IScriptedDataConnection
+public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintainedDataConnection
 {
     private readonly MsSqlConnection _connection;
 
@@ -43,6 +45,36 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection
             stream => StreamScript(stream, cancellationToken),
             _connection.ScriptLogger);
 
+    /// <inheritdoc/>
+    public Task<IGenericResult<MaintenanceOutcome>> Execute(IMaintenanceCommand command, CancellationToken cancellationToken = default)
+        => MaintenanceRunner.Run(
+            command,
+            MsSqlMaintenanceTranslators.All(),
+            _connection.ScriptConnectionName,
+            async (query, token) =>
+            {
+                using var statement = Statement(query, command.Timeout);
+                return await ReadRows(statement, null, token).ConfigureAwait(false);
+            },
+            async (run, token) =>
+            {
+                using var statement = Statement(run, command.Timeout);
+                return await RunStatement(statement, token).ConfigureAwait(false);
+            },
+            _connection.ScriptLogger,
+            cancellationToken);
+
+    // A statement of a maintenance command, with the command's own timeout when it has one.
+    private SqlCommand Statement(MaintenanceStatement maintenance, MaintenanceTimeout? timeout)
+    {
+        var statement = new SqlCommand(maintenance.Text);
+        ScriptedRows.Bind(statement, maintenance.Parameters, "@");
+        if (timeout is not null)
+            _connection.Limit(statement, timeout.Length, timeout.Owner);
+
+        return statement;
+    }
+
     // The statement a script is: its text with its values as parameters. Internal so the tests can check what is sent.
     internal static SqlCommand ScriptStatement(IScriptedDataCommand command)
     {
@@ -54,7 +86,12 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection
     private async Task<IGenericResult<IReadOnlyList<IDictionary<string, object?>>>> ReadScript(IScriptReadCommand command, CancellationToken cancellationToken)
     {
         using var statement = ScriptStatement(command);
-        var text = command.Text;
+        return await ReadRows(statement, command.Take, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IGenericResult<IReadOnlyList<IDictionary<string, object?>>>> ReadRows(SqlCommand statement, int? take, CancellationToken cancellationToken)
+    {
+        var text = statement.CommandText;
         var logger = _connection.ScriptLogger;
         var placement = MsSqlConnection.SessionContextPlacement.Separate;
 
@@ -75,7 +112,7 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection
 
                 using var reader = await statement.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 placement.Applied(sqlConnection);
-                return await ScriptedRows.Read(reader, command.Take, logger, cancellationToken).ConfigureAwait(false);
+                return await ScriptedRows.Read(reader, take, logger, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (SqlException ex)
@@ -167,7 +204,12 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection
     private async Task<IGenericResult<int>> RunScript(IScriptRunCommand command, CancellationToken cancellationToken)
     {
         using var statement = ScriptStatement(command);
-        var text = command.Text;
+        return await RunStatement(statement, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IGenericResult<int>> RunStatement(SqlCommand statement, CancellationToken cancellationToken)
+    {
+        var text = statement.CommandText;
         var logger = _connection.ScriptLogger;
         var placement = MsSqlConnection.SessionContextPlacement.Separate;
 

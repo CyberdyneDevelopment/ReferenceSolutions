@@ -5,6 +5,7 @@ using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
+using Fdw.Services.Connections.PostgreSql.ErrorHandlers;
 using Fdw.Services.Connections.PostgreSql.Logging;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -78,7 +79,9 @@ internal sealed class PostgreSqlDataConnectionTransaction : IDataConnectionTrans
         }
         catch (Exception ex)
         {
-            return GenericResult.Failure(PostgreSqlConnectionLog.UnitOfWorkFailed(_logger, ex, "commit", _connectionName));
+            // Why here too: PostgreSQL checks a deferred constraint at the commit (FDW-10612).
+            return GenericResult.Failure(PostgreSqlErrorHandlers.FailureMessage(
+                _logger, ex, "COMMIT", () => PostgreSqlConnectionLog.UnitOfWorkFailed(_logger, ex, "commit", _connectionName)));
         }
     }
 

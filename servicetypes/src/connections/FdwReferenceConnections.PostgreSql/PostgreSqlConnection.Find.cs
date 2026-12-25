@@ -61,7 +61,7 @@ public sealed partial class PostgreSqlConnection
         catch (NpgsqlException ex)
         {
             return GenericResult<T>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(PostgreSqlConnectionLog.QueryFailed(_logger, ex, _connectionName)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(CommandFailed(ex, command.CommandText)));
         }
         catch (Exception ex)
         {

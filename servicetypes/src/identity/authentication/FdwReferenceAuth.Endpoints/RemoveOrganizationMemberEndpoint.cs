@@ -8,7 +8,7 @@ using Fdw.Services.Abstractions;
 using Fdw.Services.Authorization.Abstractions;
 using Fdw.Services.Authorization.Endpoints;
 using Fdw.Services.Multitenancy.Abstractions;
-using Fdw.Services.Multitenancy.Logging;
+using Fdw.Services.Organizations.Logging;
 using Fdw.Services.Users;
 using Microsoft.Extensions.Logging;
 

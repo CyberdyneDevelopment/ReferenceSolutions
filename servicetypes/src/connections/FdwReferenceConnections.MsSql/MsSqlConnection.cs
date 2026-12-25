@@ -146,6 +146,8 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     // connections and logs where the connection logs.
     internal ILogger ScriptLogger => _logger;
 
+    internal string ScriptConnectionName => Configuration.Name;
+
     /// <summary>
     /// Gets the connection string for creating pooled connections.
     /// Internal to allow schema discovery and commands within this assembly.

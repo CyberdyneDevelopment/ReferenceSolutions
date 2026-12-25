@@ -37080,6 +37080,94 @@
                     "IsNullable": true,
                     "IsSystemProvided": false,
                     "HasDefault": false
+                  },
+                  {
+                    "Name": "AllTables",
+                    "Ordinal": 96,
+                    "DataType": "bit",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MaintainedTables",
+                    "Ordinal": 97,
+                    "DataType": "nvarchar",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "ReorganizePercent",
+                    "Ordinal": 98,
+                    "DataType": "int",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "RebuildPercent",
+                    "Ordinal": 99,
+                    "DataType": "int",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MinimumPages",
+                    "Ordinal": 100,
+                    "DataType": "int",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "BackupDestination",
+                    "Ordinal": 101,
+                    "DataType": "nvarchar",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "ProcedureName",
+                    "Ordinal": 102,
+                    "DataType": "nvarchar",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "DateColumn",
+                    "Ordinal": 103,
+                    "DataType": "nvarchar",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "AgeDays",
+                    "Ordinal": 104,
+                    "DataType": "int",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "DateTimeZone",
+                    "Ordinal": 105,
+                    "DataType": "varchar",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TimeoutSeconds",
+                    "Ordinal": 106,
+                    "DataType": "int",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
                   }
                 ],
                 "Keys": [
@@ -48975,7 +49063,7 @@
                     "Name": "DefaultWorkspaceId",
                     "Ordinal": 20,
                     "DataType": "uniqueidentifier",
-                    "IsNullable": true,
+                    "IsNullable": false,
                     "IsSystemProvided": false,
                     "HasDefault": false
                   },
@@ -66540,56 +66628,8 @@
             "PathType": "DatabasePath",
             "Containers": [
               {
-                "Name": "DataDevelopmentWorkspaceConfiguration",
+                "Name": "WorkspaceConfiguration",
                 "TypeId": "Table",
-                "Keys": [
-                  {
-                    "Id": "7D8D7CBB-BD54-F872-3F96-71570B375105",
-                    "Name": "PK_DataDevelopmentWorkspaceConfiguration",
-                    "TypeId": "Physical",
-                    "KeyFields": [
-                      {
-                        "Name": "RowId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  },
-                  {
-                    "Id": "C7EAE995-93BA-7763-EAC2-57D528F054B1",
-                    "Name": "PK_DataDevelopmentWorkspaceConfiguration_Logical",
-                    "TypeId": "Logical",
-                    "KeyFields": [
-                      {
-                        "Name": "Id",
-                        "Ordinal": 0
-                      }
-                    ]
-                  },
-                  {
-                    "Id": "C7E4FD61-11C3-B7BA-2B5A-C1B9E0617F6F",
-                    "Name": "FK_DataDevelopmentWorkspaceConfiguration_Workspace",
-                    "TypeId": "Foreign",
-                    "ReferencedKeyId": "81E994BA-4BA6-B72C-5205-112B7D44127B",
-                    "KeyFields": [
-                      {
-                        "Name": "WorkspaceRowId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  },
-                  {
-                    "Id": "AC1B6A31-745B-A5BB-ECF7-A3D28FCE54A3",
-                    "Name": "FK_DataDevelopmentWorkspaceConfiguration_DataClassification",
-                    "TypeId": "Foreign",
-                    "ReferencedKeyId": "6A26E3D7-983E-E225-C7DC-8DA560A484C5",
-                    "KeyFields": [
-                      {
-                        "Name": "ClassificationId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  }
-                ],
                 "Fields": [
                   {
                     "Name": "RowId",
@@ -66632,8 +66672,32 @@
                     "HasDefault": false
                   },
                   {
-                    "Name": "Status",
+                    "Name": "HoldsDevelopmentWork",
                     "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "AcceptsPromotions",
+                    "Ordinal": 6,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsPersonal",
+                    "Ordinal": 7,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Status",
+                    "Ordinal": 8,
                     "DataType": "varchar",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66641,7 +66705,7 @@
                   },
                   {
                     "Name": "Visibility",
-                    "Ordinal": 6,
+                    "Ordinal": 9,
                     "DataType": "varchar",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66649,7 +66713,7 @@
                   },
                   {
                     "Name": "JoinPolicy",
-                    "Ordinal": 7,
+                    "Ordinal": 10,
                     "DataType": "varchar",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66657,7 +66721,7 @@
                   },
                   {
                     "Name": "AutoApproveRole",
-                    "Ordinal": 8,
+                    "Ordinal": 11,
                     "DataType": "varchar",
                     "IsNullable": true,
                     "IsSystemProvided": false,
@@ -66665,7 +66729,7 @@
                   },
                   {
                     "Name": "OwnerUserId",
-                    "Ordinal": 9,
+                    "Ordinal": 12,
                     "DataType": "uniqueidentifier",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66673,7 +66737,7 @@
                   },
                   {
                     "Name": "StandInSeed",
-                    "Ordinal": 10,
+                    "Ordinal": 13,
                     "DataType": "varchar",
                     "IsNullable": true,
                     "IsSystemProvided": false,
@@ -66681,7 +66745,7 @@
                   },
                   {
                     "Name": "OrganizationId",
-                    "Ordinal": 11,
+                    "Ordinal": 14,
                     "DataType": "uniqueidentifier",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66689,7 +66753,7 @@
                   },
                   {
                     "Name": "ClassificationId",
-                    "Ordinal": 12,
+                    "Ordinal": 15,
                     "DataType": "int",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66697,7 +66761,7 @@
                   },
                   {
                     "Name": "TenantId",
-                    "Ordinal": 13,
+                    "Ordinal": 16,
                     "DataType": "uniqueidentifier",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66705,7 +66769,7 @@
                   },
                   {
                     "Name": "VisibilityGroupId",
-                    "Ordinal": 14,
+                    "Ordinal": 17,
                     "DataType": "uniqueidentifier",
                     "IsNullable": true,
                     "IsSystemProvided": false,
@@ -66713,7 +66777,7 @@
                   },
                   {
                     "Name": "IsCurrent",
-                    "Ordinal": 15,
+                    "Ordinal": 18,
                     "DataType": "bit",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66721,7 +66785,7 @@
                   },
                   {
                     "Name": "IsDeleted",
-                    "Ordinal": 16,
+                    "Ordinal": 19,
                     "DataType": "bit",
                     "IsNullable": false,
                     "IsSystemProvided": false,
@@ -66729,7 +66793,7 @@
                   },
                   {
                     "Name": "SrcCreateDate",
-                    "Ordinal": 17,
+                    "Ordinal": 20,
                     "DataType": "datetimeoffset",
                     "IsNullable": true,
                     "IsSystemProvided": false,
@@ -66737,30 +66801,6 @@
                   },
                   {
                     "Name": "CreateDate",
-                    "Ordinal": 18,
-                    "DataType": "datetimeoffset",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "CreateBy",
-                    "Ordinal": 19,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "CreateOnBehalfOf",
-                    "Ordinal": 20,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "ModifyDate",
                     "Ordinal": 21,
                     "DataType": "datetimeoffset",
                     "IsNullable": false,
@@ -66768,7 +66808,7 @@
                     "HasDefault": true
                   },
                   {
-                    "Name": "ModifyBy",
+                    "Name": "CreateBy",
                     "Ordinal": 22,
                     "DataType": "varchar",
                     "IsNullable": false,
@@ -66776,22 +66816,42 @@
                     "HasDefault": true
                   },
                   {
-                    "Name": "ModifyOnBehalfOf",
+                    "Name": "CreateOnBehalfOf",
                     "Ordinal": 23,
                     "DataType": "varchar",
                     "IsNullable": false,
                     "IsSystemProvided": true,
                     "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 24,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 25,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 26,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
                   }
-                ]
-              },
-              {
-                "Name": "DataWorkspaceConfiguration",
-                "TypeId": "Table",
+                ],
                 "Keys": [
                   {
-                    "Id": "C4145BFA-5CBC-816F-D304-4FFDC703335A",
-                    "Name": "PK_DataWorkspaceConfiguration",
+                    "Id": "8BD184F8-3483-38AE-90BF-A65992768360",
+                    "Name": "PK_WorkspaceConfiguration",
                     "TypeId": "Physical",
                     "KeyFields": [
                       {
@@ -66801,8 +66861,8 @@
                     ]
                   },
                   {
-                    "Id": "F98E237E-F8AF-A29F-905C-A96252A3BC87",
-                    "Name": "PK_DataWorkspaceConfiguration_Logical",
+                    "Id": "1D9E3925-880E-2B95-4969-8336A38C037E",
+                    "Name": "PK_WorkspaceConfiguration_Logical",
                     "TypeId": "Logical",
                     "KeyFields": [
                       {
@@ -66812,8 +66872,8 @@
                     ]
                   },
                   {
-                    "Id": "13ADF39A-F96A-903F-ED51-6FE6957E6C30",
-                    "Name": "FK_DataWorkspaceConfiguration_Workspace",
+                    "Id": "EDD6C746-2469-39B2-BC0B-7025A15EC65A",
+                    "Name": "FK_WorkspaceConfiguration_Workspace",
                     "TypeId": "Foreign",
                     "ReferencedKeyId": "81E994BA-4BA6-B72C-5205-112B7D44127B",
                     "KeyFields": [
@@ -66822,212 +66882,6 @@
                         "Ordinal": 0
                       }
                     ]
-                  },
-                  {
-                    "Id": "5E0D5271-5B4E-055B-21CF-C0EE69EB0118",
-                    "Name": "FK_DataWorkspaceConfiguration_DataClassification",
-                    "TypeId": "Foreign",
-                    "ReferencedKeyId": "6A26E3D7-983E-E225-C7DC-8DA560A484C5",
-                    "KeyFields": [
-                      {
-                        "Name": "ClassificationId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  }
-                ],
-                "Fields": [
-                  {
-                    "Name": "RowId",
-                    "Ordinal": 0,
-                    "DataType": "int",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "Id",
-                    "Ordinal": 1,
-                    "DataType": "uniqueidentifier",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "WorkspaceRowId",
-                    "Ordinal": 2,
-                    "DataType": "int",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "DisplayName",
-                    "Ordinal": 3,
-                    "DataType": "varchar",
-                    "IsNullable": true,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "Purpose",
-                    "Ordinal": 4,
-                    "DataType": "varchar",
-                    "IsNullable": true,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "Status",
-                    "Ordinal": 5,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "Visibility",
-                    "Ordinal": 6,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "JoinPolicy",
-                    "Ordinal": 7,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "AutoApproveRole",
-                    "Ordinal": 8,
-                    "DataType": "varchar",
-                    "IsNullable": true,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "OwnerUserId",
-                    "Ordinal": 9,
-                    "DataType": "uniqueidentifier",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "StandInSeed",
-                    "Ordinal": 10,
-                    "DataType": "varchar",
-                    "IsNullable": true,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "OrganizationId",
-                    "Ordinal": 11,
-                    "DataType": "uniqueidentifier",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "ClassificationId",
-                    "Ordinal": 12,
-                    "DataType": "int",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "TenantId",
-                    "Ordinal": 13,
-                    "DataType": "uniqueidentifier",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "VisibilityGroupId",
-                    "Ordinal": 14,
-                    "DataType": "uniqueidentifier",
-                    "IsNullable": true,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "IsCurrent",
-                    "Ordinal": 15,
-                    "DataType": "bit",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "IsDeleted",
-                    "Ordinal": 16,
-                    "DataType": "bit",
-                    "IsNullable": false,
-                    "IsSystemProvided": false,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "SrcCreateDate",
-                    "Ordinal": 17,
-                    "DataType": "datetimeoffset",
-                    "IsNullable": true,
-                    "IsSystemProvided": false,
-                    "HasDefault": false
-                  },
-                  {
-                    "Name": "CreateDate",
-                    "Ordinal": 18,
-                    "DataType": "datetimeoffset",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "CreateBy",
-                    "Ordinal": 19,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "CreateOnBehalfOf",
-                    "Ordinal": 20,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "ModifyDate",
-                    "Ordinal": 21,
-                    "DataType": "datetimeoffset",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "ModifyBy",
-                    "Ordinal": 22,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
-                  },
-                  {
-                    "Name": "ModifyOnBehalfOf",
-                    "Ordinal": 23,
-                    "DataType": "varchar",
-                    "IsNullable": false,
-                    "IsSystemProvided": true,
-                    "HasDefault": true
                   }
                 ]
               },
@@ -67544,23 +67398,10 @@
                     ]
                   },
                   {
-                    "Id": "65257E29-AF03-D6BE-DBA3-3B7B7FF4E877",
-                    "Name": "FK_WorkspaceMember_DataDevelopmentWorkspaceConfiguration",
+                    "Id": "47568450-4EF0-9BAA-38BB-68095576EC2C",
+                    "Name": "FK_WorkspaceMember_WorkspaceConfiguration",
                     "TypeId": "Foreign",
-                    "ReferencedKeyId": "C7EAE995-93BA-7763-EAC2-57D528F054B1",
-                    "IsOwner": true,
-                    "KeyFields": [
-                      {
-                        "Name": "WorkspaceConfigurationId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  },
-                  {
-                    "Id": "FDB7F755-0B8C-158B-918A-52C84860561A",
-                    "Name": "FK_WorkspaceMember_DataWorkspaceConfiguration",
-                    "TypeId": "Foreign",
-                    "ReferencedKeyId": "F98E237E-F8AF-A29F-905C-A96252A3BC87",
+                    "ReferencedKeyId": "1D9E3925-880E-2B95-4969-8336A38C037E",
                     "IsOwner": true,
                     "KeyFields": [
                       {
@@ -67800,23 +67641,10 @@
                     ]
                   },
                   {
-                    "Id": "69F97F1F-EA52-5388-540D-32C01F97910B",
-                    "Name": "FK_WorkspaceMembershipRequest_DataDevelopmentWorkspaceConfiguration",
+                    "Id": "9069009C-7133-DD49-650D-D49CD0A887AB",
+                    "Name": "FK_WorkspaceMembershipRequest_WorkspaceConfiguration",
                     "TypeId": "Foreign",
-                    "ReferencedKeyId": "C7EAE995-93BA-7763-EAC2-57D528F054B1",
-                    "IsOwner": true,
-                    "KeyFields": [
-                      {
-                        "Name": "WorkspaceConfigurationId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  },
-                  {
-                    "Id": "829AF64A-E6E4-3631-E933-EE9283D1F010",
-                    "Name": "FK_WorkspaceMembershipRequest_DataWorkspaceConfiguration",
-                    "TypeId": "Foreign",
-                    "ReferencedKeyId": "F98E237E-F8AF-A29F-905C-A96252A3BC87",
+                    "ReferencedKeyId": "1D9E3925-880E-2B95-4969-8336A38C037E",
                     "IsOwner": true,
                     "KeyFields": [
                       {
@@ -68016,23 +67844,10 @@
                     ]
                   },
                   {
-                    "Id": "DA7BFE7B-16E6-56D1-B809-52742DD4161C",
-                    "Name": "FK_WorkspaceRelationship_DataDevelopmentWorkspaceConfiguration",
+                    "Id": "CD56BE27-1E1C-1B97-F3BF-79ED968B3C0E",
+                    "Name": "FK_WorkspaceRelationship_WorkspaceConfiguration",
                     "TypeId": "Foreign",
-                    "ReferencedKeyId": "C7EAE995-93BA-7763-EAC2-57D528F054B1",
-                    "IsOwner": true,
-                    "KeyFields": [
-                      {
-                        "Name": "WorkspaceConfigurationId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  },
-                  {
-                    "Id": "7EB558EF-6C1F-6B25-BF46-2DE7EAA4B9EC",
-                    "Name": "FK_WorkspaceRelationship_DataWorkspaceConfiguration",
-                    "TypeId": "Foreign",
-                    "ReferencedKeyId": "F98E237E-F8AF-A29F-905C-A96252A3BC87",
+                    "ReferencedKeyId": "1D9E3925-880E-2B95-4969-8336A38C037E",
                     "IsOwner": true,
                     "KeyFields": [
                       {
@@ -68240,23 +68055,10 @@
                     ]
                   },
                   {
-                    "Id": "16E038CD-1934-695D-BC83-42A971C82619",
-                    "Name": "FK_WorkspaceResource_DataDevelopmentWorkspaceConfiguration",
+                    "Id": "9B881697-C035-6ABE-48F0-2F2DB67A7056",
+                    "Name": "FK_WorkspaceResource_WorkspaceConfiguration",
                     "TypeId": "Foreign",
-                    "ReferencedKeyId": "C7EAE995-93BA-7763-EAC2-57D528F054B1",
-                    "IsOwner": true,
-                    "KeyFields": [
-                      {
-                        "Name": "WorkspaceConfigurationId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  },
-                  {
-                    "Id": "7D7484F5-D014-9A02-1390-29999FB670C5",
-                    "Name": "FK_WorkspaceResource_DataWorkspaceConfiguration",
-                    "TypeId": "Foreign",
-                    "ReferencedKeyId": "F98E237E-F8AF-A29F-905C-A96252A3BC87",
+                    "ReferencedKeyId": "1D9E3925-880E-2B95-4969-8336A38C037E",
                     "IsOwner": true,
                     "KeyFields": [
                       {
@@ -68456,23 +68258,10 @@
                     ]
                   },
                   {
-                    "Id": "06BED58F-2C22-5F9A-B69C-9D14FDA7C9D8",
-                    "Name": "FK_WorkspacePromotion_DataDevelopmentWorkspaceConfiguration",
+                    "Id": "6D526F06-92E5-87BD-B47E-5A0E8A44D5DC",
+                    "Name": "FK_WorkspacePromotion_WorkspaceConfiguration",
                     "TypeId": "Foreign",
-                    "ReferencedKeyId": "C7EAE995-93BA-7763-EAC2-57D528F054B1",
-                    "IsOwner": true,
-                    "KeyFields": [
-                      {
-                        "Name": "WorkspaceConfigurationId",
-                        "Ordinal": 0
-                      }
-                    ]
-                  },
-                  {
-                    "Id": "46DA2545-763B-809D-AAB6-0EB19DD66E2C",
-                    "Name": "FK_WorkspacePromotion_DataWorkspaceConfiguration",
-                    "TypeId": "Foreign",
-                    "ReferencedKeyId": "F98E237E-F8AF-A29F-905C-A96252A3BC87",
+                    "ReferencedKeyId": "1D9E3925-880E-2B95-4969-8336A38C037E",
                     "IsOwner": true,
                     "KeyFields": [
                       {
@@ -68726,6 +68515,1488 @@
                     "IsNullable": true,
                     "IsSystemProvided": false,
                     "HasDefault": false
+                  }
+                ]
+              },
+              {
+                "Name": "WorkspaceItemType",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 3,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 4,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 6,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 7,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 8,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 9,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 10,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 11,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 12,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 13,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "WorkspaceConfigurationId",
+                    "Ordinal": 14,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "974A7A70-0F3D-3C2C-BB68-A900C5C1E59F",
+                    "Name": "PK_WorkspaceItemType",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "BFAE769E-FDB4-ABDA-BAFE-78B0BF0F7667",
+                    "Name": "PK_WorkspaceItemType_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "9E28B3D7-8A76-A059-ED3C-8DED4A405D06",
+                    "Name": "FK_WorkspaceItemType_WorkspaceConfiguration",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "1D9E3925-880E-2B95-4969-8336A38C037E",
+                    "IsOwner": true,
+                    "KeyFields": [
+                      {
+                        "Name": "WorkspaceConfigurationId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Name": "WorkspaceRole",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Rank",
+                    "Ordinal": 3,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayChangeWorkspace",
+                    "Ordinal": 4,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayManageMembers",
+                    "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 6,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 7,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 9,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 10,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 11,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 12,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 13,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 14,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 16,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "WorkspaceConfigurationId",
+                    "Ordinal": 17,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "DE441F42-5DAE-CAD3-0BB7-EE586B2559C1",
+                    "Name": "PK_WorkspaceRole",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "3F5F32E9-3327-45F9-2C48-3630FC0680F3",
+                    "Name": "PK_WorkspaceRole_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "8A87D4B2-3D90-CC43-6321-F3C7C99C1A0D",
+                    "Name": "FK_WorkspaceRole_WorkspaceConfiguration",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "1D9E3925-880E-2B95-4969-8336A38C037E",
+                    "IsOwner": true,
+                    "KeyFields": [
+                      {
+                        "Name": "WorkspaceConfigurationId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Name": "WorkspaceRoleRight",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "RoleName",
+                    "Ordinal": 3,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "ItemType",
+                    "Ordinal": 4,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayView",
+                    "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayRead",
+                    "Ordinal": 6,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayAdd",
+                    "Ordinal": 7,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayManage",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 9,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 10,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 11,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 12,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 13,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 14,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 16,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 17,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 18,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 19,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "WorkspaceConfigurationId",
+                    "Ordinal": 20,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "991E3174-EF29-7173-96A7-082BBF324AB9",
+                    "Name": "PK_WorkspaceRoleRight",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "CA14D325-F259-96BB-9180-CC8FEA8071DF",
+                    "Name": "PK_WorkspaceRoleRight_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "66CB54FA-22CA-9D22-51F6-3AED24DA82BB",
+                    "Name": "FK_WorkspaceRoleRight_WorkspaceConfiguration",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "1D9E3925-880E-2B95-4969-8336A38C037E",
+                    "IsOwner": true,
+                    "KeyFields": [
+                      {
+                        "Name": "WorkspaceConfigurationId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Name": "WorkspaceTemplate",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Domain",
+                    "Ordinal": 3,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Implementation",
+                    "Ordinal": 4,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 5,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 6,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 7,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 9,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 10,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 11,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 12,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 13,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 14,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "04D267D2-26DA-857F-80AE-5C666E2C8E87",
+                    "Name": "PK_WorkspaceTemplate",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "87D58699-05A4-C76C-D21B-D20F7457D44A",
+                    "Name": "PK_WorkspaceTemplate_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Name": "WorkspaceTemplateConfiguration",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "WorkspaceTemplateRowId",
+                    "Ordinal": 2,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "SingularName",
+                    "Ordinal": 3,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "PluralName",
+                    "Ordinal": 4,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsOffered",
+                    "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsDefault",
+                    "Ordinal": 6,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "HoldsDevelopmentWork",
+                    "Ordinal": 7,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "AcceptsPromotions",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 9,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 10,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 11,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 12,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 13,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 14,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 16,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 17,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 18,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 19,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "552B5768-6D25-7421-59F7-9A10AE7E48A4",
+                    "Name": "PK_WorkspaceTemplateConfiguration",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "EFA95E0B-E30D-62B4-DED5-7D3739A5ED74",
+                    "Name": "PK_WorkspaceTemplateConfiguration_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "14ECC7DD-1DF4-8E44-2566-13664867A96A",
+                    "Name": "FK_WorkspaceTemplateConfiguration_WorkspaceTemplate",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "04D267D2-26DA-857F-80AE-5C666E2C8E87",
+                    "KeyFields": [
+                      {
+                        "Name": "WorkspaceTemplateRowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Name": "WorkspaceTemplateItemType",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 3,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 4,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 6,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 7,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 8,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 9,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 10,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 11,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 12,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 13,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "WorkspaceTemplateConfigurationId",
+                    "Ordinal": 14,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "6D6BC2F7-8123-7F34-9188-13B7DA44D812",
+                    "Name": "PK_WorkspaceTemplateItemType",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "EBA49366-DDB0-369F-C6A2-E075C36620FC",
+                    "Name": "PK_WorkspaceTemplateItemType_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "B9B0E3D2-5C82-DD51-72A6-316CF6156EE9",
+                    "Name": "FK_WorkspaceTemplateItemType_WorkspaceTemplateConfiguration",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "EFA95E0B-E30D-62B4-DED5-7D3739A5ED74",
+                    "IsOwner": true,
+                    "KeyFields": [
+                      {
+                        "Name": "WorkspaceTemplateConfigurationId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Name": "WorkspaceTemplateRole",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Rank",
+                    "Ordinal": 3,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayChangeWorkspace",
+                    "Ordinal": 4,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayManageMembers",
+                    "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 6,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 7,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 9,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 10,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 11,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 12,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 13,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 14,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 16,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "WorkspaceTemplateConfigurationId",
+                    "Ordinal": 17,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "DB9DB578-42A5-5247-E927-2AA760B9C3B9",
+                    "Name": "PK_WorkspaceTemplateRole",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "775139A8-3327-8266-2F44-1863372D305A",
+                    "Name": "PK_WorkspaceTemplateRole_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "BA29774E-35CB-0D4C-075D-0D2F82341A86",
+                    "Name": "FK_WorkspaceTemplateRole_WorkspaceTemplateConfiguration",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "EFA95E0B-E30D-62B4-DED5-7D3739A5ED74",
+                    "IsOwner": true,
+                    "KeyFields": [
+                      {
+                        "Name": "WorkspaceTemplateConfigurationId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Name": "WorkspaceTemplateRoleRight",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "RoleName",
+                    "Ordinal": 3,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "ItemType",
+                    "Ordinal": 4,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayView",
+                    "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayRead",
+                    "Ordinal": 6,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayAdd",
+                    "Ordinal": 7,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayManage",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 9,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 10,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 11,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 12,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 13,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 14,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 16,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 17,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 18,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 19,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "WorkspaceTemplateConfigurationId",
+                    "Ordinal": 20,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "1205EA61-7DE6-557B-578A-700DAD59F8BC",
+                    "Name": "PK_WorkspaceTemplateRoleRight",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "FCC9AD6A-6FA5-A36F-E42B-60549CCF91AE",
+                    "Name": "PK_WorkspaceTemplateRoleRight_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "87835857-F57A-7CF1-C66C-8FC73F26A304",
+                    "Name": "FK_WorkspaceTemplateRoleRight_WorkspaceTemplateConfiguration",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "EFA95E0B-E30D-62B4-DED5-7D3739A5ED74",
+                    "IsOwner": true,
+                    "KeyFields": [
+                      {
+                        "Name": "WorkspaceTemplateConfigurationId",
+                        "Ordinal": 0
+                      }
+                    ]
                   }
                 ]
               }

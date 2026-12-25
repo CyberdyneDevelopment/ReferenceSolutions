@@ -8,6 +8,8 @@ using Fdw.Services.Authorization.Abstractions;
 using Fdw.Services.Configuration;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Multitenancy.Abstractions;
+using Fdw.Services.Organizations;
+using Fdw.Services.Tenants;
 using FdwReferenceMultitenancy.Sql.Logging;
 using FdwReferenceMultitenancy.Sql.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,10 +39,8 @@ public sealed class SqlMultitenancyType : MultitenancyTypeBase<ISqlMultitenancyF
         displayName: "SQL Multi-Tenancy",
         description: "Real tenant store: SQL-resolved tenants, organizations, and org-tier access grants")
     {
-        // The tenant and organization providers this option registers are built at start, and a refused attach stops the host (FDW-8314). The base declares them where it
-        // registers them (RegisterTenants, RegisterOrganizations), so a host that chose another option (the ETL host and the scheduler choose SingleTenant) is asked only for
-        // what that option registers. The collection asks after this option's Initialize below, because the organization provider's factory reads the tenant row through the
-        // domain that body has just attached the Sql implementation to (FDW-8391).
+        // This option states where the tenants and organizations are stored (RegisterTenants, RegisterOrganizations). TenantTypes and OrganizationTypes register and start
+        // their providers, which ask for that place after this option's Initialize below has read the tenant row (FDW-8391).
 
         // Why: forces the SqlTenantConfiguration singleton so the settings.SqlTenantProviderConfiguration
         // gateway read (and its loud failure on a missing row) happens in the post-Build
@@ -87,7 +87,7 @@ public sealed class SqlMultitenancyType : MultitenancyTypeBase<ISqlMultitenancyF
             builder.Services.TryAddSingleton(sp => new SqlTenantConfigurationSource(() => ResolveTenantConfiguration(sp)));
             builder.Services.TryAddTransient(sp => sp.GetRequiredService<SqlTenantConfigurationSource>().Current);
 
-            // The tenants are a configuration domain, read and written by the same code on every host (FDW-9987); this option says where the rows are.
+            // TenantTypes reads the tenants, the same way on every host (FDW-9987); this option sets where the rows are.
             RegisterTenants(builder.Services, PlaceOfTenantTables, TablesOfTenants);
             builder.Services.AddScoped<ITenantWriter, TenantWriter>();
             builder.Services.AddScoped<IOrganizationWriter, OrganizationWriter>();
@@ -139,7 +139,7 @@ public sealed class SqlMultitenancyType : MultitenancyTypeBase<ISqlMultitenancyF
                 sp.GetRequiredService<IOrganizationScope>(),
                 sp.GetService<ILogger<RetentionKeeper>>()));
 
-            // The organizations are a configuration domain, read and written by the same code on every host (FDW-9990); this option says where the rows are.
+            // OrganizationTypes reads the organizations, the same way on every host (FDW-9990); this option sets where the rows are.
             RegisterOrganizations(builder.Services, PlaceOfTenantTables);
             // TenantOrgAccessConfigurationProvider selects its own gateway now, so it takes the
             // gateway provider. Singleton — it holds no per-request state.

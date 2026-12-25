@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <PackageReference Include="Fdw.Collections" />
+    <PackageReference Include="Fdw.Commands.Data" />
     <PackageReference Include="Fdw.Commands.Data.Abstractions" />
     <PackageReference Include="Fdw.Data.Sqlite" />
     <PackageReference Include="Fdw.Results" />

@@ -11,11 +11,11 @@ namespace FdwReferenceWorkspaces.Endpoints;
 /// </summary>
 /// <remarks>
 /// Served to any signed-in caller, like the data route itself (FDW-937): the document lists only the
-/// workspaces <c>MayRead</c> lets the caller query, so a member holding no platform permission -- a
+/// workspaces <c>MayReadItems</c> lets the caller query, so a member holding no platform permission -- a
 /// vendor's key -- sees its own. Each workspace is a group of the page and each attached data set one operation.
 /// A host may require policies of the page without subclassing it (<see cref="ApiReferencePagePolicies"/>); the
 /// route, the pages list and <see cref="DataReferenceDocumentEndpoint"/> then admit the same callers, and the
-/// per-workspace <c>MayRead</c> cut of what they see stays as it is.
+/// per-workspace <c>MayReadItems</c> cut of what they see stays as it is.
 /// </remarks>
 [ExcludeFromCodeCoverage]
 [TypeOption(typeof(ApiReferencePages), "DataReference")]

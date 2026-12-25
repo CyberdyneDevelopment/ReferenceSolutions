@@ -216,11 +216,11 @@ internal sealed class WorkspaceDocumentsAcrossPromotionSteps(HostAnswer hostAnsw
     {
         var policy = new Mock<IWorkspaceAccessPolicy>();
         policy
-            .Setup(p => p.MayView(It.IsAny<IWorkspaceImplementationConfiguration>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.MayViewItems(It.IsAny<IWorkspaceImplementationConfiguration>(), "Document", It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult.Success());
         policy
-            .Setup(p => p.MayRead(It.IsAny<IWorkspaceImplementationConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IWorkspaceImplementationConfiguration workspace, CancellationToken _) =>
+            .Setup(p => p.MayReadItems(It.IsAny<IWorkspaceImplementationConfiguration>(), "Document", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IWorkspaceImplementationConfiguration workspace, string _, CancellationToken _) =>
                 _undecidable.Contains(workspace.Name)
                     ? GenericResult.Failure(
                         WorkspacesResultCodes.ByName("WorkspaceAccessUndetermined"), NullLogger.Instance,

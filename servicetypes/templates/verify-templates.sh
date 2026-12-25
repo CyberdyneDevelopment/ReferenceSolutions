@@ -88,7 +88,9 @@ case "${FDW_TIER:-}" in
       echo "no <FdwLine> in $PACKAGE_PROPS - the line of the Fdw.* packages is read from it" >&2
       exit 1
     fi
-    fdw_default="$fdw_line.*-${FDW_TIER}.*"; reference_default="${base_prefix%.*}.*-${FDW_TIER}.*" ;;
+    # develop holds only the major version, as FdwVersion of Directory.Packages.props does (FDW-10639).
+    if [[ "$FDW_TIER" == "develop" ]]; then fdw_range="${fdw_line%%.*}"; else fdw_range="$fdw_line"; fi
+    fdw_default="$fdw_range.*-${FDW_TIER}.*"; reference_default="${base_prefix%.*}.*-${FDW_TIER}.*" ;;
   release)
     if [[ ! -f "$RELEASE_PINS" ]]; then
       echo "no FdwReleasePins.props at $RELEASE_PINS - on the release tier each Fdw.* version comes from it; a cut generates it from FDW's release record (releasepins.py, FDW-9129)" >&2

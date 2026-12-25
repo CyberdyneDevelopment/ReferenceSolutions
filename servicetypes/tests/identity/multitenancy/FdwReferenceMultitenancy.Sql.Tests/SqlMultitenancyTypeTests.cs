@@ -1,4 +1,6 @@
-using Fdw.Services.Multitenancy.Configuration;
+using Fdw.Services.Organizations;
+using Fdw.Services.Organizations.Configuration;
+using Fdw.Services.Tenants;
 using Microsoft.Extensions.Hosting;
 using Fdw.Commands.Data;
 using Fdw.Commands.Data.Abstractions;
@@ -7,13 +9,13 @@ using Fdw.Services.Data.Abstractions;
 using FdwReferenceMultitenancy.Sql.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Fdw.Services.Multitenancy;
 using FdwReferenceMultitenancy.Sql.Registration;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Configuration;
 using Fdw.Services.Workspaces;
 using Fdw.Services.Multitenancy.Abstractions;
-using Fdw.Services.Settings;
 
 namespace FdwReferenceMultitenancy.Sql.Tests;
 
@@ -52,8 +54,7 @@ public class SqlMultitenancyTypeTests
         var host = BuildHost(MockGatewayReturning(row));
         var option = new SqlMultitenancyType();
 
-        // Asserted as a result, not only as "does not throw": Initialize ends by building the organization domain provider and asking whether its
-        // attach was accepted (FDW-8314), which needs the tenant row this body has just read through the domain it attached the Sql implementation to.
+        // Asserted as a result, not only as "does not throw": a refused phase is a failed result.
         var initialized = option.Initialize(host, null);
         initialized.IsSuccess.ShouldBeTrue(initialized.CurrentMessage);
 
@@ -148,11 +149,6 @@ public class SqlMultitenancyTypeTests
         // accessor every real host registers through its authentication domain.
         services.AddSingleton<IAuthenticationContextAccessor, AuthenticationContextAccessor>();
 
-        // The placement reads whether founding makes a default workspace (FDW-4600). Every real host gets that policy from the
-        // settings domain, which PlatformServices registers wherever this option loads (Fdw.Services.Data brings the settings
-        // package); this host is built from the option alone, so it registers the policy the settings domain would (FDW-4798).
-        services.AddSingleton<IWorkspaceFoundingPolicy>(new WorkspaceFoundingPolicy(new Mock<IEffectiveSettingsProvider> { DefaultValueProvider = global::Fdw.Tests.UnstatedSettingsProvider.Instance }.Object));
-
         var domain = new Mock<IMultitenancyConfigurationProvider>();
         domain.Setup(p => p.Register("Sql", It.IsAny<ISqlTenantProviderImplementationConfigurationProvider>()))
             .Returns(GenericResult.Success());
@@ -166,6 +162,8 @@ public class SqlMultitenancyTypeTests
         services.AddSingleton(domain.Object);
         var option = new SqlMultitenancyType();
         option.Register(builder, loggerFactory: null);
+        TenantTypes.Register(builder, NullLoggerFactory.Instance, force: true).IsSuccess.ShouldBeTrue();
+        OrganizationTypes.Register(builder, NullLoggerFactory.Instance, force: true).IsSuccess.ShouldBeTrue();
         return builder.Build();
     }
 
@@ -237,16 +235,17 @@ public class SqlMultitenancyTypeTests
         domain.PathName.ShouldBe("tenant");
     }
 
-    // FDW-8314, FDW-8391: the option declares the provider its Initialize makes buildable. The collection asks it after this option's Initialize and only when this
-    // option's Register ran, so a host that chose SingleTenant is not asked. The ETL host and the scheduler show that at start (their dev start, 11069 counts).
+    // FDW-8314, FDW-8391: TenantTypes and OrganizationTypes declare the providers that are built at start; the option states only where the rows are.
     [Fact]
-    public void TheOptionDeclaresItsOrganizationAndTenantProvidersToBeBuiltAtStartOnceItIsRegistered()
+    public void TheOptionStatesWhereTheTenantsAndOrganizationsAreStored()
     {
+        var builder = Host.CreateApplicationBuilder();
         var option = new SqlMultitenancyType();
+
+        option.Register(builder, loggerFactory: null).IsSuccess.ShouldBeTrue();
+
         option.AttachedAtStart.ShouldBeEmpty();
-
-        option.Register(Host.CreateApplicationBuilder(), loggerFactory: null).IsSuccess.ShouldBeTrue();
-
-        option.AttachedAtStart.ShouldBe([typeof(OrganizationConfigurationProvider), typeof(TenantConfigurationProvider)], ignoreOrder: true);
+        builder.Services.ShouldContain(service => service.ServiceType == typeof(TenantStore));
+        builder.Services.ShouldContain(service => service.ServiceType == typeof(OrganizationStore));
     }
 }

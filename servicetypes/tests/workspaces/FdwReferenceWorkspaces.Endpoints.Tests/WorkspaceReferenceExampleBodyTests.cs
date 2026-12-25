@@ -88,7 +88,7 @@ public sealed class WorkspaceReferenceExampleBodyTests : IAsyncLifetime
         builder.Services.AddSingleton(workspaces.Object);
 
         var access = new Mock<IWorkspaceAccessPolicy>();
-        access.Setup(a => a.MayRead(workspace, It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
+        access.Setup(a => a.MayReadItems(workspace, "DataSet", It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
         builder.Services.AddSingleton(access.Object);
 
         var dataSets = new Mock<IDataSetConfigurationProvider>();

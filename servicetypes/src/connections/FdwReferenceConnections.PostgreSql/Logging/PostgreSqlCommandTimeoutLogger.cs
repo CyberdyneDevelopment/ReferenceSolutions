@@ -16,4 +16,10 @@ public static partial class PostgreSqlCommandTimeoutLogger
         Message = "Command on PostgreSQL connection '{connectionName}' ran longer than the connection's command timeout of {timeoutSeconds} seconds: {commandText}",
         ClientMessage = "The command ran longer than the command timeout of connection '{connectionName}', which is {timeoutSeconds} seconds")]
     public static partial IGenericMessage CommandTimedOut(ILogger logger, string connectionName, int timeoutSeconds, string commandText);
+
+    /// <summary>A command ran longer than the timeout it was given by whoever sent it (FDW-10372).</summary>
+    [MessageLogging(EventId = 81011, Level = LogLevel.Error,
+        Message = "Command on PostgreSQL connection '{connectionName}' ran longer than its command timeout of {timeoutSeconds} seconds, set by {limitedBy}: {commandText}",
+        ClientMessage = "The command ran longer than the command timeout of {timeoutSeconds} seconds set by {limitedBy}, on connection '{connectionName}'")]
+    public static partial IGenericMessage CommandOutranOwnTimeout(ILogger logger, string connectionName, int timeoutSeconds, string commandText, string limitedBy);
 }

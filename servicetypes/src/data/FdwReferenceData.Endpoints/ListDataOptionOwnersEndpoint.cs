@@ -3,7 +3,7 @@ using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Data.Abstractions.DataConfigurationRules;
 using Fdw.Services.Data.Endpoints;
 using Fdw.Services.Multitenancy;
-using Fdw.Services.Multitenancy.Configuration;
+using Fdw.Services.Organizations.Configuration;
 using Fdw.Services.Workspaces;
 using Microsoft.Extensions.Logging;
 

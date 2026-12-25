@@ -67,7 +67,7 @@ public sealed class DeleteDataSetVariationEndpointTests : IAsyncLifetime
             .ReturnsAsync(GenericResult<IWorkspaceImplementationConfiguration>.Success(workspace));
         builder.Services.AddSingleton(workspaces.Object);
 
-        _access.Setup(a => a.MayWrite(workspace, It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
+        _access.Setup(a => a.MayManageItems(workspace, "DataSet", It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
         builder.Services.AddSingleton(_access.Object);
 
         // The variation by owner and name is a group of two conditions; the views built on it are one condition on the parent.
@@ -139,7 +139,7 @@ public sealed class DeleteDataSetVariationEndpointTests : IAsyncLifetime
     {
         var workspaces = _app.Services.GetRequiredService<IWorkspaceConfigurationProvider>();
         var workspace = (await workspaces.Get(WorkspaceName, TestContext.Current.CancellationToken)).Value!;
-        _access.Setup(a => a.MayWrite(workspace, It.IsAny<CancellationToken>()))
+        _access.Setup(a => a.MayManageItems(workspace, "DataSet", It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult.Failure(Mock.Of<IGenericMessage>()));
 
         _owned.Add(Variation(VariationId, VariationName));

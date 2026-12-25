@@ -130,7 +130,8 @@ public sealed class SqlServerSchemaImporterGoldenTests
                 },
                 Encrypt = server.Encrypt != SqlConnectionEncryptOption.Optional,
                 TrustServerCertificate = server.TrustServerCertificate,
-                EnableConnectionPooling = false,
+                // The importer reads each table with several commands: a sign-in for each took the comparison of a real database past the round's time limit.
+                EnableConnectionPooling = true,
                 MaxPoolSize = 100,
                 DefaultSchema = "dbo",
                 MaxSerialInsert = 1000,

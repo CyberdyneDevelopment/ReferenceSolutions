@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Multitenancy;
-using Fdw.Services.Multitenancy.Configuration;
 using Fdw.Services.Multitenancy.Endpoints;
+using Fdw.Services.Organizations.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

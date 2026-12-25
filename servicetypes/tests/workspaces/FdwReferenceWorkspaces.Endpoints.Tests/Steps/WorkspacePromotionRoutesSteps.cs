@@ -53,8 +53,8 @@ internal sealed class WorkspacePromotionRoutesSteps(HostAnswer hostAnswer) : IAs
     [Given("a host serving the promotion routes, with the development workspace {string} and the data workspace {string} of one tenant, both written by {string} and only viewed by {string}")]
     public async Task Hosted(string development, string permanent, string writer, string viewer)
     {
-        Add(development, "DataDevelopmentWorkspace", TenantId);
-        Add(permanent, "DataWorkspace", TenantId);
+        Add(development, holdsDevelopmentWork: true, TenantId);
+        Add(permanent, holdsDevelopmentWork: false, TenantId);
         _users[writer] = Guid.CreateVersion7();
         _users[viewer] = Guid.CreateVersion7();
         _writers.Add(writer);
@@ -106,20 +106,20 @@ internal sealed class WorkspacePromotionRoutesSteps(HostAnswer hostAnswer) : IAs
     public void ADataSetThatReads(string dataSet, string workspace, string reads)
     {
         var reached = Stated("DataSet", reads);
-        Owns(workspace, "DataSet", dataSet).Reaches.Add(new PromotionDependency(WorkspaceResourceKinds.ByName("DataSet"), reached.Id, reached.Name));
+        Owns(workspace, "DataSet", dataSet).Reaches.Add(new PromotionDependency(WorkspaceItemTypes.ByName("DataSet"), reached.Id, reached.Name));
     }
 
     [Given("a Data Development workspace {string} of the same tenant, written by {string}")]
     public void ADevelopmentWorkspace(string name, string writer)
     {
-        Add(name, "DataDevelopmentWorkspace", TenantId);
+        Add(name, holdsDevelopmentWork: true, TenantId);
         _writers.Add(writer);
     }
 
     [Given("the data workspace {string} of another tenant, written by {string}")]
     public void AForeignWorkspace(string name, string writer)
     {
-        Add(name, "DataWorkspace", OtherTenantId);
+        Add(name, holdsDevelopmentWork: false, OtherTenantId);
         _writers.Add(writer);
     }
 
@@ -281,16 +281,21 @@ internal sealed class WorkspacePromotionRoutesSteps(HostAnswer hostAnswer) : IAs
         return context.Object;
     }
 
-    private IWorkspaceImplementationConfiguration Add(string name, string implementation, Guid tenant)
+    private IWorkspaceImplementationConfiguration Add(string name, bool holdsDevelopmentWork, Guid tenant)
     {
-        var workspace = WorkspaceTypes.ByName(implementation).NewConfiguration();
-        workspace.Id = Guid.CreateVersion7();
-        workspace.Name = name;
-        workspace.Domain = "Workspace";
-        workspace.Implementation = implementation;
-        workspace.Status = "Active";
-        workspace.TenantId = tenant;
-        workspace.OrganizationId = OrganizationId;
+        var workspace = new WorkspaceConfiguration
+        {
+            Id = Guid.CreateVersion7(),
+            Name = name,
+            HoldsDevelopmentWork = holdsDevelopmentWork,
+            AcceptsPromotions = !holdsDevelopmentWork,
+            Domain = "Workspace",
+            Implementation = WorkspaceConfigurationProvider.ImplementationName,
+            Status = "Active",
+            TenantId = tenant,
+            OrganizationId = OrganizationId,
+            ItemTypes = [.. WorkspaceItemTypes.All().Where(type => type.Listing.PartOf is null).Select(type => new WorkspaceItemTypeConfiguration { Id = Guid.CreateVersion7(), Name = type.Name })],
+        };
         return _workspaces[name] = workspace;
     }
 
@@ -365,16 +370,24 @@ internal sealed class WorkspacePromotionRoutesSteps(HostAnswer hostAnswer) : IAs
             .ReturnsAsync((IWorkspaceImplementationConfiguration workspace, CancellationToken _) => Viewable(workspace));
         policy
             .Setup(p => p.MayWrite(It.IsAny<IWorkspaceImplementationConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IWorkspaceImplementationConfiguration workspace, CancellationToken _) =>
-            {
-                var viewable = Viewable(workspace);
-                return viewable.IsFailure || _writers.Contains(_callerName)
-                    ? viewable
-                    : GenericResult.Failure(
-                        WorkspacesResultCodes.ByName("WorkspaceWriteNotPermitted"), NullLogger.Instance,
-                        ResultDetails.Create("name", workspace.Name, "reason", "the caller is not a writer of the workspace"));
-            });
+            .ReturnsAsync((IWorkspaceImplementationConfiguration workspace, CancellationToken _) => Writable(workspace));
+        policy
+            .Setup(p => p.MayManageItems(It.IsAny<IWorkspaceImplementationConfiguration>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IWorkspaceImplementationConfiguration workspace, string _, CancellationToken _) => Writable(workspace));
+        policy
+            .Setup(p => p.MayAddItems(It.IsAny<IWorkspaceImplementationConfiguration>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IWorkspaceImplementationConfiguration workspace, string _, CancellationToken _) => Writable(workspace));
         return policy.Object;
+    }
+
+    private IGenericResult Writable(IWorkspaceImplementationConfiguration workspace)
+    {
+        var viewable = Viewable(workspace);
+        return viewable.IsFailure || _writers.Contains(_callerName)
+            ? viewable
+            : GenericResult.Failure(
+                WorkspacesResultCodes.ByName("WorkspaceWriteNotPermitted"), NullLogger.Instance,
+                ResultDetails.Create("name", workspace.Name, "reason", "the caller is not a writer of the workspace"));
     }
 
     private static IGenericResult Viewable(IWorkspaceImplementationConfiguration workspace) =>
@@ -431,8 +444,8 @@ internal sealed class WorkspacePromotionRoutesSteps(HostAnswer hostAnswer) : IAs
     // A mover for the data set kind and one for the data store kind; the kinds that can be promoted and have no mover here (the data container) are left without.
     private List<IWorkspaceResourceMover> Movers() =>
     [
-        new StatedMover(WorkspaceResourceKinds.ByName("DataSet"), _itemsById),
-        new StatedMover(WorkspaceResourceKinds.ByName("DataStore"), _itemsById),
+        new StatedMover(WorkspaceItemTypes.ByName("DataSet"), _itemsById),
+        new StatedMover(WorkspaceItemTypes.ByName("DataStore"), _itemsById),
     ];
 
     private sealed record Item(string Name, string Kind, Guid Id)
@@ -441,9 +454,9 @@ internal sealed class WorkspacePromotionRoutesSteps(HostAnswer hostAnswer) : IAs
     }
 
     /// <summary>The mover of one kind: it reads what the scenario states of the item, refuses nothing, and writes nothing of its own.</summary>
-    private sealed class StatedMover(IWorkspaceResourceKind kind, IReadOnlyDictionary<Guid, Item> items) : IWorkspaceResourceMover
+    private sealed class StatedMover(IWorkspaceItemType kind, IReadOnlyDictionary<Guid, Item> items) : IWorkspaceResourceMover
     {
-        public IWorkspaceResourceKind Kind => kind;
+        public IWorkspaceItemType Kind => kind;
 
         public Task<IGenericResult<IPreparedMove>> Prepare(PromotionMoveRequest request, CancellationToken cancellationToken = default) =>
             Task.FromResult(GenericResult<IPreparedMove>.Success(new Prepared(items[request.ItemId])));

@@ -9,7 +9,7 @@ using Fdw.Results;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Multitenancy.Abstractions;
 using Fdw.Services.Multitenancy.Endpoints;
-using Fdw.Services.Multitenancy.Logging;
+using Fdw.Services.Tenants.Logging;
 using Fdw.Services.Users.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;

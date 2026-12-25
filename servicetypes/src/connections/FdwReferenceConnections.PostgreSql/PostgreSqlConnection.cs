@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 
 using Fdw.Services.Connections.PostgreSql;
+using Fdw.Services.Connections.PostgreSql.ErrorHandlers;
 
 
 namespace FdwReferenceConnections.PostgreSql;
@@ -126,8 +127,17 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
     // carries (FDW-3279), so that is the one failure a script says the connection's stored seconds for.
     internal static bool OutranCommandTimeout(NpgsqlException exception) => exception.InnerException is TimeoutException;
 
+    // The message of a failed command: a row the server refused has its own (FDW-10612), and any other error is a failed query.
+    internal IGenericMessage CommandFailed(NpgsqlException exception, string commandText)
+        => PostgreSqlErrorHandlers.FailureMessage(
+            _logger, exception, commandText, () => PostgreSqlConnectionLog.QueryFailed(_logger, exception, _connectionName));
+
     internal IGenericMessage CommandTimedOut(string commandText)
         => PostgreSqlCommandTimeoutLogger.CommandTimedOut(_logger, _connectionName, _commandTimeoutSeconds, commandText);
+
+    // The same for a command that had a timeout of its own.
+    internal IGenericMessage CommandTimedOut(string commandText, TimeSpan timeout, string owner)
+        => PostgreSqlCommandTimeoutLogger.CommandOutranOwnTimeout(_logger, _connectionName, WholeSeconds(timeout), commandText, owner);
 
     /// <inheritdoc />
     /// <remarks>
@@ -141,7 +151,9 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
 
     // Internal and static so the tests can read what a command is given without a connection.
     internal static void Limit(NpgsqlCommand native, TimeSpan timeout)
-        => native.CommandTimeout = (int)Math.Ceiling(timeout.TotalSeconds);
+        => native.CommandTimeout = WholeSeconds(timeout);
+
+    private static int WholeSeconds(TimeSpan timeout) => (int)Math.Ceiling(timeout.TotalSeconds);
 
     /// <summary>
     /// Executes a NpgsqlCommand with a typed result using container schema for result materialization.
@@ -198,7 +210,7 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
         catch (NpgsqlException ex)
         {
             return GenericResult<T>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(PostgreSqlConnectionLog.QueryFailed(_logger, ex, _connectionName)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(CommandFailed(ex, command.CommandText)));
         }
         catch (Exception ex)
         {
@@ -310,7 +322,7 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
         catch (Exception ex)
         {
             return GenericResult<T>.Failure(
-                PostgreSqlConnectionLog.BulkCopyFailed(_logger, ex, _connectionName));
+                PostgreSqlErrorHandlers.FailureMessage(_logger, ex, plan.Value.CopySql, () => PostgreSqlConnectionLog.BulkCopyFailed(_logger, ex, _connectionName)));
         }
     }
 
@@ -400,7 +412,7 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
         catch (NpgsqlException ex)
         {
             return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(PostgreSqlConnectionLog.QueryFailed(_logger, ex, _connectionName)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(CommandFailed(ex, command.CommandText)));
         }
         catch (Exception ex)
         {
@@ -453,7 +465,7 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
         catch (NpgsqlException ex)
         {
             return GenericResult<global::System.Collections.Generic.IEnumerable<object>>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(PostgreSqlConnectionLog.QueryFailed(_logger, ex, _connectionName)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(CommandFailed(ex, command.CommandText)));
         }
         catch (Exception ex)
         {
@@ -888,7 +900,8 @@ public sealed partial class PostgreSqlConnection : ConnectionBase<NpgsqlCommand,
         {
             if (reader is not null) await reader.DisposeAsync().ConfigureAwait(false);
             return GenericResult<IRecordSource<DataRecord>>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(PostgreSqlConnectionLog.SqlExecutionFailed(_logger, ex, npgsqlCommand.CommandText)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(PostgreSqlErrorHandlers.FailureMessage(
+                    _logger, ex, npgsqlCommand.CommandText, () => PostgreSqlConnectionLog.SqlExecutionFailed(_logger, ex, npgsqlCommand.CommandText))));
         }
     }
 }

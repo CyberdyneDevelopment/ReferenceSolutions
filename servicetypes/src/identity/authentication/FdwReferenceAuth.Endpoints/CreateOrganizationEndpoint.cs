@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using Fdw.Operations.Abstractions.Audit;
 using Fdw.Services.Multitenancy.Abstractions;
 using Fdw.Services.Multitenancy.Endpoints;
-using Fdw.Services.Users.Services;
 using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceAuth.Endpoints;
@@ -15,11 +14,11 @@ public sealed class CreateOrganizationEndpoint : CreateOrganizationEndpointBase
 {
     /// <inheritdoc />
     public CreateOrganizationEndpoint(
-        IOrganizationFounding founding,
+        IOrganizationWriter writer,
         IOrganizationConfigurationProvider organizations,
         IAdministrativeAudit audit,
         ILogger<CreateOrganizationEndpoint> logger)
-        : base(logger, founding, organizations, audit)
+        : base(logger, writer, organizations, audit)
     {
     }
 

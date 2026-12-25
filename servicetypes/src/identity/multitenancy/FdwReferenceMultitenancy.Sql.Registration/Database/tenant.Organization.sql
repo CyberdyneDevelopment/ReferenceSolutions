@@ -21,12 +21,11 @@ CREATE TABLE tenant.Organization
         ,IsAdminOrg          BIT                NOT NULL DEFAULT 0
         ,IsActive            BIT                NOT NULL DEFAULT 1
         -- The logical Id of this organization's default workspace (FDW-3668): the one workspace where a thing owned by the organization
-        -- and placed in no workspace goes. With the setting FoundingMakesDefaultWorkspace on (FDW-4599) the code that creates an organization
-        -- makes it a workspace of its own and names it here; it may name another organization's workspace that this one shares and has
-        -- access to (Mike, ask 79574507), so no index makes it unique. NULL when the organization was founded with the setting off: it has
-        -- no default workspace and a thing owned by it is placed in none (FDW-4600). It carries no foreign key to workspace.Workspace(Id):
-        -- the seed writes organizations before any workspace exists. A delete of an organization's own default workspace is refused.
-        ,DefaultWorkspaceId  UNIQUEIDENTIFIER   NULL
+        -- and placed in no workspace goes. Every organization has one, made with it (FDW-10540). It may be another organization's workspace that
+        -- this one shares and has access to, so no index makes it unique. It carries no foreign key to
+        -- workspace.Workspace(Id): the organization's row is written before its workspace. A delete of an organization's own default
+        -- workspace is refused.
+        ,DefaultWorkspaceId  UNIQUEIDENTIFIER   NOT NULL
         ,VisibilityGroupId   UNIQUEIDENTIFIER   NULL
         ,IsCurrent           BIT                NOT NULL DEFAULT 1
         ,IsDeleted           BIT                NOT NULL DEFAULT 0

@@ -13,7 +13,10 @@
          feed or several never serve another tier's. release (main, prerelease/*) restores each Fdw package at the
          exact version of the last release, from FdwReleasePins.props (FDW-9129, imported at the end of this file). No default tier: when FDW_TIER is unset the target below fails the restore. -->
     <FdwLine>1.8</FdwLine>
-    <FdwVersion Condition="'$(FDW_TIER)' == 'internal' Or '$(FDW_TIER)' == 'develop'">$(FdwLine).*-$(FDW_TIER).*</FdwVersion>
+    <!-- FDW-10639: develop holds only the major version, because a release raises the version of the packages and not this line. Internal stays on the
+         line: our jobs pack there under a higher number than CI does. -->
+    <FdwVersion Condition="'$(FDW_TIER)' == 'internal'">$(FdwLine).*-internal.*</FdwVersion>
+    <FdwVersion Condition="'$(FDW_TIER)' == 'develop'">$(FdwLine.Split('.')[0]).*-develop.*</FdwVersion>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Why: enables NuGet CPM transitive pinning so PackageVersion entries also override
          transitive dependencies — required to resolve pre-release FDW packages that appear
@@ -45,6 +48,7 @@
     <PackageVersion Include="Fdw.Services.Connections.RoslynWorkspace.Registration" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Data.Endpoints" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.DataTests.Endpoints" Version="$(FdwVersion)" />
+    <PackageVersion Include="Fdw.Services.EtlGateway" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.LanguageModels" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.LanguageModels.Abstractions" Version="$(FdwVersion)" />
     <PackageVersion Include="Fdw.Services.Logging" Version="$(FdwVersion)" />
