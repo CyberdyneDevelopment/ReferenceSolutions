@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-24
+
+### Breaking
+
+- **There is one kind of workspace (FDW-10541, FDW 1.12.0).** `configurationSchema.json` declares `workspace.WorkspaceConfiguration` in place of `DataWorkspaceConfiguration` and `DataDevelopmentWorkspaceConfiguration`, and the new tables `WorkspaceItemType`, `WorkspaceRole`, `WorkspaceRoleRight`, `WorkspaceTemplate`, `WorkspaceTemplateConfiguration`, `WorkspaceTemplateItemType`, `WorkspaceTemplateRole` and `WorkspaceTemplateRoleRight`; `tenant.Organization.DefaultWorkspaceId` is no longer nullable. **Upgrade:** run `scripts/migrations/FDW-10540.sql` of the databases repository, then publish the database, before this host starts; a schema that does not declare the new tables stops the host.
+
 ## [1.10.0] - 2026-12-22
 
 ### Fixed
