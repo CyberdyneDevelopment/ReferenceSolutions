@@ -15,14 +15,18 @@
          feed or several never serve another tier's. release (main, prerelease/*) restores each Fdw package at the
          exact version of the last release, from FdwReleasePins.props (FDW-9129, imported at the end of this file). No default tier: when FDW_TIER is unset the target below fails the restore. -->
     <FdwLine>1.8</FdwLine>
-    <FdwVersion Condition="'$(FDW_TIER)' == 'internal' Or '$(FDW_TIER)' == 'develop'">$(FdwLine).*-$(FDW_TIER).*</FdwVersion>
+    <!-- FDW-10639: develop holds only the major version, because a release raises the version of the packages and not this line. Internal stays on the
+         line: our jobs pack there under a higher number than CI does. -->
+    <FdwVersion Condition="'$(FDW_TIER)' == 'internal'">$(FdwLine).*-internal.*</FdwVersion>
+    <FdwVersion Condition="'$(FDW_TIER)' == 'develop'">$(FdwLine.Split('.')[0]).*-develop.*</FdwVersion>
     <!-- The reference-side packages move in lockstep with the framework; the endpoint packages
          this app consumes are built from the same tree it used to contain. -->
     <!-- FDW-4784 step D: FdwReference* is packed by reference-servicetypes in the tier form (N-internal.<date>.<count> on internal, N-develop... on develop),
          so on those tiers the host floats on the line and the tier, as for Fdw.*; the release tier floats FdwReferenceReleaseVersion on the line:
          reference-servicetypes gives all its packages one version per release, and they are not in FDW's release record (FDW-9129 pins Fdw.* only). -->
-    <FdwReferenceReleaseVersion>[1.10.0]</FdwReferenceReleaseVersion>
-    <FdwReferenceVersion Condition="'$(FDW_TIER)' == 'internal' Or '$(FDW_TIER)' == 'develop'">$(FdwLine).*-$(FDW_TIER).*</FdwReferenceVersion>
+    <FdwReferenceReleaseVersion>1.8.*</FdwReferenceReleaseVersion>
+    <FdwReferenceVersion Condition="'$(FDW_TIER)' == 'internal'">$(FdwLine).*-internal.*</FdwReferenceVersion>
+    <FdwReferenceVersion Condition="'$(FDW_TIER)' == 'develop'">$(FdwLine.Split('.')[0]).*-develop.*</FdwReferenceVersion>
     <FdwReferenceVersion Condition="'$(FDW_TIER)' == 'release'">$(FdwReferenceReleaseVersion)</FdwReferenceVersion>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Why: without this, a PackageVersion cannot override a TRANSITIVE dependency, so a

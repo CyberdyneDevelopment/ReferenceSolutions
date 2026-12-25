@@ -12,7 +12,7 @@
     <IsPackable>false</IsPackable>
 
     <!-- Hand-set product version (SemVer 2.0), lockstep across the workspace. No MinVer, no git tags. -->
-    <VersionPrefix>1.10.0</VersionPrefix>
+    <VersionPrefix>1.11.0</VersionPrefix>
     <VersionSuffix></VersionSuffix>
 
     <!-- Warning suppressions (same as FDW) -->

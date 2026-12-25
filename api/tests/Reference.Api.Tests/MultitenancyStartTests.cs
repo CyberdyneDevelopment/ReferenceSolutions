@@ -10,7 +10,8 @@ using Fdw.Services.Data.Abstractions;
 using Fdw.Services.Data.Configuration;
 using Fdw.Services.Multitenancy;
 using Fdw.Services.Multitenancy.Abstractions;
-using Fdw.Services.Settings;
+using Fdw.Services.Organizations;
+using Fdw.Services.Tenants;
 using FdwReferenceMultitenancy.Sql;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -53,17 +54,13 @@ public sealed class MultitenancyStartTests
         builder.Services.AddSingleton(schema);
         builder.Services.AddSingleton(Mock.Of<IConfigurationGatewayProvider>());
 
-        // What the option's Initialize needs of its host: the ambient accessor its tenant read elevates through, and the workspace policy the
-        // option's placement takes. Every real host gets both from its authentication and settings domains.
+        // What the option's Initialize requires of its host: the ambient accessor its tenant read elevates through. Every real host gets it from its authentication domain.
         builder.Services.AddSingleton<IAuthenticationContextAccessor, AuthenticationContextAccessor>();
-        // The settings state nothing, as a host with no row of the founding setting does (FDW-8119): the policy then takes the value the option declares.
-        var settings = new Mock<IEffectiveSettingsProvider>();
-        settings.Setup(s => s.Read<bool>(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(GenericResult<StatedSetting<bool>>.Success(StatedSetting<bool>.Nothing));
-        builder.Services.AddSingleton<IWorkspaceFoundingPolicy>(new WorkspaceFoundingPolicy(settings.Object));
 
         MultitenancyTypes.Configure(builder, NullLoggerFactory.Instance, force: true).IsSuccess.ShouldBeTrue();
         MultitenancyTypes.Register(builder, NullLoggerFactory.Instance, force: true).IsSuccess.ShouldBeTrue();
+        TenantTypes.Register(builder, NullLoggerFactory.Instance, force: true).IsSuccess.ShouldBeTrue();
+        OrganizationTypes.Register(builder, NullLoggerFactory.Instance, force: true).IsSuccess.ShouldBeTrue();
 
         // The tenant domain is the one stand-in: it takes the Sql implementation and serves the tenant row, as the domain does once the host's
         // configuration store answers. The domain Register registered is replaced by it.
@@ -91,8 +88,14 @@ public sealed class MultitenancyStartTests
 
         initialized.IsSuccess.ShouldBeTrue(string.Join(" | ", initialized.Messages.Select(message => $"{message.Code}: {message.Message}")));
 
+        // The tenant and organization providers take their place from the row the option has read, so they start after it.
+        var tenants = TenantTypes.Initialize(host, NullLoggerFactory.Instance, force: true);
+        tenants.IsSuccess.ShouldBeTrue(string.Join(" | ", tenants.Messages.Select(message => $"{message.Code}: {message.Message}")));
+        var organizations = OrganizationTypes.Initialize(host, NullLoggerFactory.Instance, force: true);
+        organizations.IsSuccess.ShouldBeTrue(string.Join(" | ", organizations.Messages.Select(message => $"{message.Code}: {message.Message}")));
+
         // What keeps an option the schema does not choose from being asked at start is that its Register never ran: the collection asks the declarations of the
-        // registered options only (FDW-8391). It may declare a provider (the Sql option declares its organization provider); it must not be registered.
+        // registered options only (FDW-8391).
         var options = MultitenancyTypes.All().Select(entry => entry.Value).ToList();
         options.Count(option => !string.Equals(option.Name, schema.Multitenancy, StringComparison.OrdinalIgnoreCase)).ShouldBeGreaterThan(0, "the host references no other Multitenancy option, so this guard proves nothing");
         foreach (var option in options)
