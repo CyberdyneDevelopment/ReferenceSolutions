@@ -19,7 +19,7 @@ public class TestConnectionEndpoint : TestConnectionEndpointBase
 {
     /// <inheritdoc />
     public TestConnectionEndpoint(
-        IConnectionProvider connectionProvider,
+        IAdministeredConnectionProvider connectionProvider,
         IConnectionConfigurationProvider provider,
         IConnectionHealthRecords healthRecords,
         IAuthenticationContextAccessor accessor,

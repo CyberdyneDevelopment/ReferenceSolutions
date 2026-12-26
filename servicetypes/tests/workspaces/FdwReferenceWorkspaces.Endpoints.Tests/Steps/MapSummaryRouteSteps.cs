@@ -77,7 +77,8 @@ internal sealed class MapSummaryRouteSteps(HostAnswer hostAnswer) : IAsyncDispos
         var queries = new Mock<IDescriptionQueries>().Object;
         builder.Services.AddSingleton(new ConnectionConfigurationProvider(
             NullLogger<ConnectionConfigurationProvider>.Instance, gateways.Object, StoreName, "conn", "Connection",
-            new Lazy<IConfigurationPlacement>(() => new UnavailablePlacement()), descriptions, queries, new Fdw.Services.Configuration.UnavailableAppLinks()));
+            new Lazy<IConfigurationPlacement>(() => new UnavailablePlacement()), descriptions, queries, new Fdw.Services.Configuration.UnavailableAppLinks(),
+            new Lazy<Fdw.Services.Connections.Abstractions.IConnectionPurposeGate>(Mock.Of<Fdw.Services.Connections.Abstractions.IConnectionPurposeGate>)));
         builder.Services.AddSingleton(new EvaluationConfigurationProvider(
             NullLogger<EvaluationConfigurationProvider>.Instance, gateways.Object, StoreName, "workflow", "Evaluation", descriptions, new Mock<IDescriptionReader>().Object, queries));
         builder.Services.AddSingleton(new ScheduleConfigurationProvider(

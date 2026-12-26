@@ -100,7 +100,9 @@ internal sealed class HttpConnectionSlotValuesSteps : IDisposable
 
         var factory = new HttpConnectionFactory(
             NullLogger<HttpConnectionFactory>.Instance, new NewClients(), NullLoggerFactory.Instance, new AllowEveryAddress()) { DefaultTimeoutSeconds = 100 };
-        var connections = new ConnectionProvider(disabled.Object, NullLogger<ConnectionProvider>.Instance, new SlotValues());
+        var purposes = new Mock<IConnectionPurposeGate>();
+        purposes.Setup(gate => gate.Admit(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
+        var connections = new ConnectionProvider(disabled.Object, purposes.Object, NullLogger<ConnectionProvider>.Instance, new SlotValues());
         connections.Register(rows.Object).IsSuccess.ShouldBeTrue();
         connections.Register("Http", () => new HttpConnectionProvider(factory, new Mock<ISecretManagerProvider>(MockBehavior.Strict).Object, new AuthenticationContextAccessor()))
             .IsSuccess.ShouldBeTrue();

@@ -227,7 +227,7 @@ public sealed class DataStoreConfigurationProviderTests
             GatewayProviderFor(mockGateway.Object),
             "PlatformConfiguration", "data", "DataStore", new Fdw.Services.Configuration.UnavailablePlacement(),
             Moq.Mock.Of<Fdw.Services.Authentication.Abstractions.Security.IAuthenticationContextAccessor>(), Moq.Mock.Of<Fdw.Services.Multitenancy.Abstractions.ICrossTenantChangePolicy>(),
-            DataStoreDescriptionDoubles.Writer(), DataStoreDescriptionDoubles.Reader(), DataStoreDescriptionDoubles.Queries(), DataStoreDescriptionDoubles.Cited(Fdw.Services.Abstractions.CitedStates.Current));
+            DataStoreDescriptionDoubles.Writer(), DataStoreDescriptionDoubles.Reader(), DataStoreDescriptionDoubles.Queries(), DataStoreDescriptionDoubles.Cited(Fdw.Services.Abstractions.CitedStates.Current), DataStoreDescriptionDoubles.Purposes());
         provider.Register(Implementation, implementationProvider);
 
         return (mockGateway, provider);

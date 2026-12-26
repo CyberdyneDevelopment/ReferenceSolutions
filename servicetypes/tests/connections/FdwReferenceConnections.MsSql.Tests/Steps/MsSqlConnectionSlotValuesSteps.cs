@@ -83,7 +83,9 @@ internal sealed class MsSqlConnectionSlotValuesSteps : IDisposable
             DefaultBulkCopyTimeoutSeconds = 300,
             DefaultBulkCopyTableLock = false,
         };
-        var connections = new ConnectionProvider(disabled.Object, NullLogger<ConnectionProvider>.Instance, new SlotValues());
+        var purposes = new Mock<IConnectionPurposeGate>();
+        purposes.Setup(gate => gate.Admit(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
+        var connections = new ConnectionProvider(disabled.Object, purposes.Object, NullLogger<ConnectionProvider>.Instance, new SlotValues());
         connections.Register(rows.Object).IsSuccess.ShouldBeTrue();
         connections.Register("MsSql", () => new MsSqlConnectionProvider(factory, new Mock<ISecretManagerProvider>(MockBehavior.Strict).Object, new AuthenticationContextAccessor()))
             .IsSuccess.ShouldBeTrue();

@@ -48976,6 +48976,339 @@
             "PathType": "DatabasePath",
             "Containers": [
               {
+                "Name": "ConnectionGrant",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Id",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Name",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Domain",
+                    "Ordinal": 3,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Implementation",
+                    "Ordinal": 4,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 5,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 6,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 7,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 8,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 9,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 10,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 11,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 12,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 13,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 14,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 15,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "6B4CA06D-F0DB-E00F-E7A2-951462ABD967",
+                    "Name": "PK_ConnectionGrant",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "089DB73D-9A05-F8DC-C231-A9C2AAFC66E0",
+                    "Name": "PK_ConnectionGrant_Logical",
+                    "TypeId": "Logical",
+                    "KeyFields": [
+                      {
+                        "Name": "Id",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Name": "ConnectionGrantConfiguration",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "ConnectionGrantRowId",
+                    "Ordinal": 1,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "GranteeTenantId",
+                    "Ordinal": 2,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "ConnectionName",
+                    "Ordinal": 3,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "Purpose",
+                    "Ordinal": 4,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "FolderPath",
+                    "Ordinal": 5,
+                    "DataType": "varchar",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "MayRegisterOwn",
+                    "Ordinal": 6,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "TenantId",
+                    "Ordinal": 7,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "VisibilityGroupId",
+                    "Ordinal": 8,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 9,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 10,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "SrcCreateDate",
+                    "Ordinal": 11,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 12,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateBy",
+                    "Ordinal": 13,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateOnBehalfOf",
+                    "Ordinal": 14,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyDate",
+                    "Ordinal": 15,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyBy",
+                    "Ordinal": 16,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "ModifyOnBehalfOf",
+                    "Ordinal": 17,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "D4F8C054-5EDA-8F66-EA98-871055A23B62",
+                    "Name": "PK_ConnectionGrantConfiguration",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Id": "3336F159-D412-9C56-070D-7307F6AC8F3F",
+                    "Name": "FK_ConnectionGrantConfiguration_ConnectionGrant",
+                    "TypeId": "Foreign",
+                    "ReferencedKeyId": "6B4CA06D-F0DB-E00F-E7A2-951462ABD967",
+                    "KeyFields": [
+                      {
+                        "Name": "ConnectionGrantRowId",
+                        "Ordinal": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
                 "Name": "Organization",
                 "TypeId": "Table",
                 "Fields": [

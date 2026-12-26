@@ -15,7 +15,7 @@ public class TestConnectionConfigEndpoint : TestConnectionConfigEndpointBase
     /// <summary>
     /// Initializes a new instance of the <see cref="TestConnectionConfigEndpoint"/> class.
     /// </summary>
-    public TestConnectionConfigEndpoint(IConnectionProvider connectionProvider, ILogger<TestConnectionConfigEndpoint> logger)
+    public TestConnectionConfigEndpoint(IAdministeredConnectionProvider connectionProvider, ILogger<TestConnectionConfigEndpoint> logger)
         : base(logger, connectionProvider)
     {
     }

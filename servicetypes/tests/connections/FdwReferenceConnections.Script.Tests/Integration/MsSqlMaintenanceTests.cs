@@ -275,8 +275,14 @@ public sealed class MsSqlMaintenanceTests : IAsyncDisposable
             .ReturnsAsync(GenericResult<IDataConnection>.Success(Database()));
         var accessor = new Mock<IAuthenticationContextAccessor>();
         accessor.SetupGet(a => a.Current).Returns(caller);
+        // A declared store has no stored row, which the real provider answers with a success that holds no value.
+        var rows = new Mock<IDomainConfigurationProvider<IDataStoreImplementationConfiguration>>(MockBehavior.Strict);
+        rows.Setup(r => r.Get(DeclaredStore, ConfigurationLevels.RecordOnly, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(default!));
+        // Strict and without an answer: such a store has no stored connection to ask about.
+        var purposes = new Mock<IConnectionPurposeGate>(MockBehavior.Strict);
         return new EtlGatewayService(
-            Mock.Of<IDomainConfigurationProvider<IDataStoreImplementationConfiguration>>(), Mock.Of<IDataConnectionProvider>(), declared.Object, stores.Object, accessor.Object);
+            rows.Object, Mock.Of<IDataConnectionProvider>(), declared.Object, stores.Object, purposes.Object, accessor.Object);
     }
 
     // Called first by every test, so a round without the server shows each one skipped.

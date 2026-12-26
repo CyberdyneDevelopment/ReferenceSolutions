@@ -63,6 +63,14 @@ public sealed class SqliteTranslatorTests
     [Fact]
     [Trait("Priority", "P0")]
     [Trait("Category", "DataGateway")]
+    public void DialectQuotingDoublesADoubleQuoteInTheName()
+    {
+        SqliteDialect.Instance.QuoteIdentifier("a\"b").ShouldBe("\"a\"\"b\"");
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataGateway")]
     public void DialectBuildsPagingAsLimitOffset()
     {
         var paging = new Mock<IPagingExpression>();

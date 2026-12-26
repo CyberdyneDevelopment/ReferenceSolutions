@@ -5,6 +5,7 @@ using Fdw.Results;
 using Fdw.Services.Abstractions;
 using Fdw.Services.Configuration;
 using Fdw.Services.Connections;
+using Fdw.Services.Connections.Abstractions;
 using Fdw.Services.Data.Configuration;
 using Fdw.Services.Descriptions;
 using Fdw.Services.Descriptions.Abstractions;
@@ -27,6 +28,14 @@ internal static class DataStoreDescriptionDoubles
             .Setup(c => c.StateOf(It.IsAny<Citation>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<ICitedState>.Success(state));
         return new Lazy<ICitedConfigurations>(() => cited.Object);
+    }
+
+    /// <summary>The purposes of connections (FDW-10801): the connection a store names serves none.</summary>
+    public static Lazy<IConnectionPurposeGate> Purposes()
+    {
+        var purposes = new Mock<IConnectionPurposeGate>(MockBehavior.Strict);
+        purposes.Setup(gate => gate.Admit(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
+        return new Lazy<IConnectionPurposeGate>(() => purposes.Object);
     }
 
     /// <summary>A writer whose every call succeeds.</summary>
