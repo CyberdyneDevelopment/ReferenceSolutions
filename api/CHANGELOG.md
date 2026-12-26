@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-26
+
+### Changed
+
+- **The host takes the packages of FDW 1.12.2 (FDW-10819).** What changes at its routes:
+  - The connection of the platform's own rows (its runs and its messages, `OpsDb` in the seeds) is refused as the connection of a person's data: a route that saves another data store on it, and a data store, data set, pipeline or schema route that uses it, answers `ConnectionHoldsPlatformRows` (`Connections-120004`, 409), for every role. **Upgrade:** give such a data store a connection of its own before this version starts. `scripts/migrations/PurposedConnections-Uses.sql` of the databases repository lists them when the label of that connection is in `Declared`.
+  - A notification rule or an Alert policy on a channel that neither its tenant nor the platform has is refused at the save (`ChannelNotInTenant`, `NOTIFICATION-21006`, 400) (FDW-10864).
+  - The answers of `execute-ddl` and of the connection test also have `code`, the message code of a refusal or a failure; it is empty after a success (FDW-10899).
+  - The host starts, and lists the data stores, when two tenants have a data store of the same name (FDW-10875).
+
+## [1.12.1] - 2026-12-26
+
+### Changed
+
+- **The host takes the packages of FDW 1.12.1 (FDW-10801).** A connection that serves a purpose is refused as a data store's connection: the routes that save a data store on it or read through one answer `ConnectionServesPurpose` (`Connections-120002`, 409), for every role. The connection test, the health checks and the routes of the connection grants use it as before. Before the upgrade, run `scripts/migrations/PurposedConnections-Uses.sql` of the databases repository: it lists the data stores this applies to.
+
 ## [1.12.0] - 2026-12-25
 
 ### Breaking
