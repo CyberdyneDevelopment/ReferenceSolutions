@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-26
+
+### Changed
+
+- **The host takes the packages of FDW 1.12.2 (FDW-10819).** What changes at a run:
+  - A pipeline that reads or writes a data store on the connection of the platform's own rows (its runs and its messages, `OpsDb` in the seeds) fails with `ConnectionHoldsPlatformRows` (`Connections-120004`). The host's own services use that connection as before, and a maintenance pipeline of the global tenant still maintains the store. **Upgrade:** give such a data store a connection of its own before this version starts. `scripts/migrations/PurposedConnections-Uses.sql` of the databases repository lists them when the label of that connection is in `Declared`.
+  - A notification rule limited to a pipeline or a schedule is sent the end of its runs; before, it was sent nothing (FDW-10865). **Upgrade:** look at these rules first and disable the ones you do not want.
+  - The end of a run goes to the notification rules of its tenant and of the platform, over the channels of the rule's own tenant or of the platform (FDW-10852, FDW-10864).
+  - The host starts when two tenants have a data store of the same name (FDW-10875).
+
+## [1.12.1] - 2026-12-26
+
+### Changed
+
+- **`configurationSchema.json` declares `tenant.ConnectionGrant` and `tenant.ConnectionGrantConfiguration` (FDW-10815, FDW 1.12.1).** FDW reads there whether a connection serves a purpose, and a host that declares the connections without them does not start (`CONNECTIONS-60393`).
+
 ## [1.12.0] - 2026-12-25
 
 ### Breaking
