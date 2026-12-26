@@ -16,10 +16,25 @@ internal sealed class FireOnDemandState
 
     public List<IScheduleImplementationConfiguration> Rows { get; } = [];
 
+    /// <summary>The Id of each schedule, by its name.</summary>
+    public Dictionary<string, Guid> Ids { get; } = new(StringComparer.Ordinal);
+
     public List<IGenericSchedule> Live { get; } = [];
 
     /// <summary>What the pass asked the engine to do, in order: "store Name Kind", "delete Name", "pause Name", "update Name", "resume Name".</summary>
     public List<string> EngineCalls { get; } = [];
+
+    /// <summary>The name of the schedule a call to the engine is for; a call by anything else than an Id shows as such.</summary>
+    public string NameOf(string key)
+    {
+        foreach (var (name, id) in Ids)
+        {
+            if (string.Equals(id.ToString("D"), key, StringComparison.Ordinal))
+                return name;
+        }
+
+        return $"(not an Id: {key})";
+    }
 
     public Mock<IScheduler> Engine { get; } = new();
 

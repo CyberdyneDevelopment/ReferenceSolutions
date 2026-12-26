@@ -45,6 +45,9 @@ internal sealed class EtlDispatchSteps(EtlDispatchState state)
     [When("the job whose process id is {string} fires")]
     public Task TheJobWithProcessIdFires(string processId) => Fired(processId, DateTime.UtcNow, DateTime.UtcNow);
 
+    [When("the job of the pipeline fires for the schedule {string}")]
+    public Task TheJobFiresForTheSchedule(string scheduleId) => Fired(EtlDispatchState.PipelineId.ToString("D"), scheduleId, DateTime.UtcNow, DateTime.UtcNow);
+
     [When("the job of the pipeline fires for the fire due at {string}, {int} second(s) after it was due")]
     public Task TheJobFiresLate(string due, int seconds)
         => Fired(EtlDispatchState.PipelineId.ToString("D"), Due(due), Due(due).AddSeconds(seconds));
@@ -61,6 +64,9 @@ internal sealed class EtlDispatchSteps(EtlDispatchState state)
     [Then("the dispatcher asked for the client of the schedule it read")]
     public void TheClientOfTheReadScheduleWasAsked() => state.Target.Verify(
         t => t.Get(It.Is<IScheduleImplementationConfiguration>(s => s.Id == EtlDispatchState.ScheduleId), It.IsAny<CancellationToken>()), Times.Once);
+
+    [Then("no schedule was read")]
+    public void NoScheduleWasRead() => Assert.Empty(state.Schedules.Invocations);
 
     [Then("no trigger was sent")]
     public void NoTriggerWasSent() => Assert.Empty(state.Sent);
@@ -118,5 +124,8 @@ internal sealed class EtlDispatchSteps(EtlDispatchState state)
     private static DateTime Due(string due) => DateTime.Parse(due, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
 
     private async Task Fired(string processId, DateTime due, DateTime now)
-        => state.Answer = await state.Dispatcher().ExecuteScheduledProcess(processId, "NightlyAt2", due, now, parentExecutionId: null, cancellationToken: TestContext.Current.CancellationToken);
+        => await Fired(processId, EtlDispatchState.ScheduleId.ToString("D"), due, now);
+
+    private async Task Fired(string processId, string scheduleId, DateTime due, DateTime now)
+        => state.Answer = await state.Dispatcher().ExecuteScheduledProcess(processId, scheduleId, due, now, parentExecutionId: null, cancellationToken: TestContext.Current.CancellationToken);
 }

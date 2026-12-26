@@ -87,7 +87,7 @@ internal sealed class LimitedGatewayHarness
     private DataGatewayService Build()
         => new(
             NullLoggerFactory.Instance,
-            _connectionProvider.Object,
+            _connectionProvider.Object, Mock.Of<IPlatformConnectionProvider>(),
             _dataSetProvider.Object,
             _dataStoreConfigProvider.Object,
             _limitResolver.Object,

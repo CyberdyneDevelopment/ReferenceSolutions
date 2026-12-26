@@ -59,7 +59,7 @@ internal sealed class FireOnDemandSteps
         _state.Rows.Add(Row(name, kind));
 
         var live = new Mock<IGenericSchedule>();
-        live.SetupGet(s => s.ScheduleId).Returns(name);
+        live.SetupGet(s => s.ScheduleId).Returns(_state.Ids[name].ToString("D"));
         live.SetupGet(s => s.ProcessId).Returns(PipelineId.ToString("D"));
         live.SetupGet(s => s.TriggerType).Returns("Cron");
         live.SetupGet(s => s.IsActive).Returns(true);
@@ -73,19 +73,19 @@ internal sealed class FireOnDemandSteps
         service.Setup(s => s.GetSchedules(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IReadOnlyCollection<IGenericSchedule>>.Success(_state.Live));
         service.Setup(s => s.CreateSchedule(It.IsAny<IGenericSchedule>(), It.IsAny<CancellationToken>()))
-            .Callback<IGenericSchedule, CancellationToken>((s, _) => _state.EngineCalls.Add($"store {s.ScheduleId} {s.TriggerType}"))
+            .Callback<IGenericSchedule, CancellationToken>((s, _) => _state.EngineCalls.Add($"store {_state.NameOf(s.ScheduleId)} {s.TriggerType}"))
             .ReturnsAsync(GenericResult.Success());
         service.Setup(s => s.DeleteSchedule(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, CancellationToken>((n, _) => _state.EngineCalls.Add($"delete {n}"))
+            .Callback<string, CancellationToken>((n, _) => _state.EngineCalls.Add($"delete {_state.NameOf(n)}"))
             .ReturnsAsync(GenericResult.Success());
         service.Setup(s => s.PauseSchedule(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, CancellationToken>((n, _) => _state.EngineCalls.Add($"pause {n}"))
+            .Callback<string, CancellationToken>((n, _) => _state.EngineCalls.Add($"pause {_state.NameOf(n)}"))
             .ReturnsAsync(GenericResult.Success());
         service.Setup(s => s.UpdateSchedule(It.IsAny<IGenericSchedule>(), It.IsAny<CancellationToken>()))
-            .Callback<IGenericSchedule, CancellationToken>((s, _) => _state.EngineCalls.Add($"update {s.ScheduleId}"))
+            .Callback<IGenericSchedule, CancellationToken>((s, _) => _state.EngineCalls.Add($"update {_state.NameOf(s.ScheduleId)}"))
             .ReturnsAsync(GenericResult.Success());
         service.Setup(s => s.ResumeSchedule(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, CancellationToken>((n, _) => _state.EngineCalls.Add($"resume {n}"))
+            .Callback<string, CancellationToken>((n, _) => _state.EngineCalls.Add($"resume {_state.NameOf(n)}"))
             .ReturnsAsync(GenericResult.Success());
 
         var schedulerRows = new Mock<IDomainConfigurationProvider<ISchedulerImplementationConfiguration>>();
@@ -101,7 +101,7 @@ internal sealed class FireOnDemandSteps
 
         var logger = new PassLogger(_state.Logged);
         var pass = new QuartzReconciliationService(
-            schedules.Object, schedulerRows.Object, factory.Object, new FireItems().Owed(schedules.Object, new Mock<IScheduler>().Object), new AuthenticationContextAccessor(), role.Object, TimeSpan.FromHours(1), logger);
+            schedules.Object, schedulerRows.Object, factory.Object, new FireItems().Owed(schedules.Object, new Mock<IScheduler>().Object), FireItems.NoneHeldByName(), new AuthenticationContextAccessor(), role.Object, TimeSpan.FromHours(1), logger);
 
         // Why the loop is started and stopped: a pass is the loop's own step; the interval is long, so exactly one pass runs before the stop.
         await pass.StartAsync(TestContext.Current.CancellationToken);
@@ -244,9 +244,11 @@ internal sealed class FireOnDemandSteps
 
     private static readonly Guid PipelineId = Guid.Parse("0b4f3c55-6d1f-4a5e-9c2e-3f5c1a7e2d10");
 
-    private static IScheduleImplementationConfiguration Row(string name, string kind)
+    private IScheduleImplementationConfiguration Row(string name, string kind)
     {
+        _state.Ids[name] = Guid.CreateVersion7();
         var row = new Mock<IScheduleImplementationConfiguration>();
+        row.SetupGet(r => r.Id).Returns(_state.Ids[name]);
         row.SetupGet(r => r.Name).Returns(name);
         row.SetupGet(r => r.ScheduleType).Returns(kind);
         row.SetupGet(r => r.IsEnabled).Returns(true);

@@ -36,6 +36,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
     private readonly IDomainConfigurationProvider<ISchedulerImplementationConfiguration> _quartzConfigProvider;
     private readonly IQuartzSchedulingFactory _factory;
     private readonly QuartzOwedFires _owedFires;
+    private readonly QuartzJobsHeldByName _jobsHeldByName;
     private readonly TimeSpan _interval;
     private readonly SemaphoreSlim _evaluationLock = new(1, 1);
 
@@ -47,6 +48,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         IDomainConfigurationProvider<ISchedulerImplementationConfiguration> quartzConfigProvider,
         IQuartzSchedulingFactory factory,
         QuartzOwedFires owedFires,
+        QuartzJobsHeldByName jobsHeldByName,
         IAuthenticationContextAccessor authenticationContextAccessor,
         ISlotRole role,
         TimeSpan interval,
@@ -57,6 +59,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         _quartzConfigProvider = quartzConfigProvider ?? throw new ArgumentNullException(nameof(quartzConfigProvider));
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         _owedFires = owedFires ?? throw new ArgumentNullException(nameof(owedFires));
+        _jobsHeldByName = jobsHeldByName;
         _interval = interval;
         _logger = logger ?? NullLogger<QuartzReconciliationService>.Instance;
 
@@ -130,6 +133,13 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
             return GenericResult.Failure(schedulesResult.NoValueReason());
         }
 
+        // Before any schedule is stored, so a job under a name and the one under the Id never both fire (FDW-10876).
+        var removed = await _jobsHeldByName.Remove(cancellationToken).ConfigureAwait(false);
+        if (removed.IsFailure)
+        {
+            return removed;
+        }
+
         var liveResult = await service.GetSchedules(includeInactive: true, cancellationToken).ConfigureAwait(false);
         if (!liveResult.IsSuccess || liveResult.Value is null)
         {
@@ -143,7 +153,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         foreach (var schedule in configured)
         {
             evaluated++;
-            var liveSchedule = live.GetValueOrDefault(schedule.Name);
+            var liveSchedule = live.GetValueOrDefault(ScheduleKeys.Of(schedule));
 
             if (schedule.IsEnabled)
             {
@@ -169,7 +179,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
                 {
                     // Why replace, not reschedule (FDW-1088): the pipeline id is the job's data, and rescheduling
                     // changes only its trigger. A job left holding the old id would run the old pipeline.
-                    await service.DeleteSchedule(schedule.Name, cancellationToken).ConfigureAwait(false);
+                    await service.DeleteSchedule(ScheduleKeys.Of(schedule), cancellationToken).ConfigureAwait(false);
                     await service.CreateSchedule(desired, cancellationToken).ConfigureAwait(false);
                 }
                 else if (!IsSameTrigger(liveSchedule, desired))
@@ -180,21 +190,21 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
                 {
                     // Why: disabling pauses the trigger rather than deleting it, so re-enabling finds
                     // the same trigger still registered and paused -- it has to be resumed.
-                    await service.ResumeSchedule(schedule.Name, cancellationToken).ConfigureAwait(false);
+                    await service.ResumeSchedule(ScheduleKeys.Of(schedule), cancellationToken).ConfigureAwait(false);
                 }
             }
             else if (liveSchedule is not null)
             {
-                await service.PauseSchedule(schedule.Name, cancellationToken).ConfigureAwait(false);
+                await service.PauseSchedule(ScheduleKeys.Of(schedule), cancellationToken).ConfigureAwait(false);
             }
         }
 
-        // Anything live that configuration no longer names at all (row deleted, not just disabled)
+        // Anything live that configuration no longer holds at all (row deleted, not just disabled)
         // gets paused the same way — sched.Schedule, not the engine, decides what should run.
-        var configuredNames = configured.Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+        var configuredKeys = configured.Select(ScheduleKeys.Of).ToHashSet(StringComparer.Ordinal);
         foreach (var liveSchedule in live.Values)
         {
-            if (!configuredNames.Contains(liveSchedule.ScheduleId))
+            if (!configuredKeys.Contains(liveSchedule.ScheduleId))
             {
                 await service.PauseSchedule(liveSchedule.ScheduleId, cancellationToken).ConfigureAwait(false);
             }
@@ -254,7 +264,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         if (kind.IsSuccess)
             QuartzSchedulingLog.ScheduleNotClockDriven(_logger, schedule.Name, schedule.ScheduleType);
         if (liveSchedule is not null)
-            await service.DeleteSchedule(schedule.Name, cancellationToken).ConfigureAwait(false);
+            await service.DeleteSchedule(ScheduleKeys.Of(schedule), cancellationToken).ConfigureAwait(false);
         if (kind.IsSuccess)
             await service.CreateSchedule(ToGenericSchedule(schedule), cancellationToken).ConfigureAwait(false);
 
@@ -300,7 +310,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         }
 
         QuartzSchedulingLog.MissedFiresCatchingUp(_logger, schedule.Name, missed.Count, first, latest);
-        var fired = await service.TriggerCatchup(schedule.Name, latest, cancellationToken).ConfigureAwait(false);
+        var fired = await service.TriggerCatchup(ScheduleKeys.Of(schedule), latest, cancellationToken).ConfigureAwait(false);
         if (fired.IsFailure)
         {
             QuartzSchedulingLog.CatchupNotStarted(_logger, schedule.Name, fired.CurrentMessage);
@@ -330,7 +340,7 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
 
     private static ReconciledSchedule ToGenericSchedule(IScheduleImplementationConfiguration schedule)
         => new ReconciledSchedule(
-            scheduleId: schedule.Name,
+            scheduleId: ScheduleKeys.Of(schedule),
             scheduleName: schedule.Name,
             // The pipeline's id, not its name (FDW-1088): the run resolves exactly this pipeline.
             processId: schedule.PipelineId.ToString("D", System.Globalization.CultureInfo.InvariantCulture),

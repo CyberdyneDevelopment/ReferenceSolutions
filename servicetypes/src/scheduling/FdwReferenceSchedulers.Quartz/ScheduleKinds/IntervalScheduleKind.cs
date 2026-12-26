@@ -27,10 +27,10 @@ public sealed class IntervalScheduleKind : QuartzScheduleKindBase
     public override IGenericResult Build(IGenericSchedule schedule, TriggerKey triggerKey, JobKey? jobKey, Action<ITrigger> take, ILogger logger)
     {
         if (schedule.IntervalSeconds is not { } seconds || seconds <= 0)
-            return GenericResult.Failure(QuartzSchedulingLog.TriggerDataMissing(logger, schedule.ScheduleId, schedule.TriggerType, nameof(schedule.IntervalSeconds)));
+            return GenericResult.Failure(QuartzSchedulingLog.TriggerDataMissing(logger, schedule.ScheduleName, schedule.TriggerType, nameof(schedule.IntervalSeconds)));
 
         // Why StartNow: an interval schedule that has never run is due immediately, as the deleted host loop treated it (IsDue with no last run).
-        QuartzSchedulingLog.TriggerBuilt(logger, schedule.ScheduleId, schedule.TriggerType);
+        QuartzSchedulingLog.TriggerBuilt(logger, schedule.ScheduleName, schedule.TriggerType);
         take(Start(triggerKey, jobKey)
             .StartNow()
             .WithSimpleSchedule(x => x.WithIntervalInSeconds(seconds).RepeatForever())

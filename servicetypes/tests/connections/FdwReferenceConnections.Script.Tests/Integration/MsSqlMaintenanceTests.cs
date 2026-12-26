@@ -282,7 +282,7 @@ public sealed class MsSqlMaintenanceTests : IAsyncDisposable
         // Strict and without an answer: such a store has no stored connection to ask about.
         var purposes = new Mock<IConnectionPurposeGate>(MockBehavior.Strict);
         return new EtlGatewayService(
-            rows.Object, Mock.Of<IDataConnectionProvider>(), declared.Object, stores.Object, purposes.Object, accessor.Object);
+            rows.Object, Mock.Of<IDataConnectionProvider>(), Mock.Of<IPlatformConnectionProvider>(), declared.Object, stores.Object, purposes.Object, accessor.Object);
     }
 
     // Called first by every test, so a round without the server shows each one skipped.

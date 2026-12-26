@@ -81,12 +81,12 @@ public sealed class QuartzOwedFires
 
         // Read after the list: a fire that ended in between is found ended when it is taken up.
         var firing = (await quartz.GetCurrentlyExecutingJobs(cancellationToken).ConfigureAwait(false))
-            .Select(job => job.MergedJobDataMap.TryGetValue(ScheduledPipelineJob.ScheduleIdKey, out var name) ? name as string : null)
+            .Select(job => job.MergedJobDataMap.TryGetValue(ScheduledPipelineJob.ScheduleIdKey, out var key) ? key as string : null)
             .ToHashSet(StringComparer.Ordinal);
         foreach (var fire in fires)
         {
             var schedule = configured.FirstOrDefault(candidate => candidate.Id == fire.ScheduleId);
-            if (schedule is not null && firing.Contains(schedule.Name))
+            if (schedule is not null && firing.Contains(ScheduleKeys.Of(schedule)))
             {
                 continue;
             }
@@ -109,7 +109,7 @@ public sealed class QuartzOwedFires
     {
         var now = _time.GetUtcNow();
         var due = fire.LastFailedAt is { } failedAt && failedAt.AddSeconds(schedule.RetryDelaySeconds) is var next && next > now ? next : now;
-        var trigger = ScheduledPipelineJob.RetryTrigger(schedule.Name, fire.DueAt, fire.FailedAttempts, fire.ItemId, due).Build();
+        var trigger = ScheduledPipelineJob.RetryTrigger(ScheduleKeys.Of(schedule), fire.DueAt, fire.FailedAttempts, fire.ItemId, due).Build();
         try
         {
             if (await quartz.CheckExists(trigger.Key, cancellationToken).ConfigureAwait(false))
@@ -121,7 +121,7 @@ public sealed class QuartzOwedFires
             var job = JobBuilder.Create<ScheduledPipelineJob>()
                 .WithIdentity(trigger.Key.Name, JobGroup)
                 .UsingJobData(ScheduledPipelineJob.ProcessIdKey, schedule.PipelineId.ToString("D", CultureInfo.InvariantCulture))
-                .UsingJobData(ScheduledPipelineJob.ScheduleIdKey, schedule.Name)
+                .UsingJobData(ScheduledPipelineJob.ScheduleIdKey, ScheduleKeys.Of(schedule))
                 .UsingJobData(ScheduledPipelineJob.DataStoreNameKey, scheduler.DataStoreName)
                 .UsingJobData(ScheduledPipelineJob.PathNameKey, scheduler.PathName)
                 .UsingJobData(ScheduledPipelineJob.ScheduleContainerNameKey, scheduler.ScheduleContainerName)

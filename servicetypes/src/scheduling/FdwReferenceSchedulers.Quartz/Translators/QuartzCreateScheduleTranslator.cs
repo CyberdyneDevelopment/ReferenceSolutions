@@ -45,7 +45,7 @@ public sealed class QuartzCreateScheduleTranslator : QuartzSchedulingTranslatorB
             .StoreDurably()
             .Build();
 
-        var kind = QuartzTriggers.Kind(schedule.ScheduleId, schedule.TriggerType, NullLogger.Instance);
+        var kind = QuartzTriggers.Kind(schedule.ScheduleName, schedule.TriggerType, NullLogger.Instance);
         if (kind.IsFailure)
             return Task.FromResult(kind.ToNewResult<QuartzNativeAction>());
 

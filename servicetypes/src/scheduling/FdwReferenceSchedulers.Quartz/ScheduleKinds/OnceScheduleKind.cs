@@ -27,9 +27,9 @@ public sealed class OnceScheduleKind : QuartzScheduleKindBase
     public override IGenericResult Build(IGenericSchedule schedule, TriggerKey triggerKey, JobKey? jobKey, Action<ITrigger> take, ILogger logger)
     {
         if (schedule.ExecuteAtUtc is not { } executeAt)
-            return GenericResult.Failure(QuartzSchedulingLog.TriggerDataMissing(logger, schedule.ScheduleId, schedule.TriggerType, nameof(schedule.ExecuteAtUtc)));
+            return GenericResult.Failure(QuartzSchedulingLog.TriggerDataMissing(logger, schedule.ScheduleName, schedule.TriggerType, nameof(schedule.ExecuteAtUtc)));
 
-        QuartzSchedulingLog.TriggerBuilt(logger, schedule.ScheduleId, schedule.TriggerType);
+        QuartzSchedulingLog.TriggerBuilt(logger, schedule.ScheduleName, schedule.TriggerType);
         take(Start(triggerKey, jobKey)
             .StartAt(new DateTimeOffset(DateTime.SpecifyKind(executeAt, DateTimeKind.Utc)))
             .WithSimpleSchedule(x => x.WithRepeatCount(0))

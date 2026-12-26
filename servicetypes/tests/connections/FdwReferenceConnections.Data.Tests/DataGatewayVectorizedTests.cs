@@ -43,7 +43,7 @@ public sealed class DataGatewayVectorizedTests
     }
 
     private DataGatewayService Gateway() => new(
-        NullLoggerFactory.Instance, _connections.Object, _dataSets.Object, _storeConfigs.Object, _limits.Object,
+        NullLoggerFactory.Instance, _connections.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSets.Object, _storeConfigs.Object, _limits.Object,
         new ConnectionLimitCounterStore(), TestFieldTransformations.NoAttachments(), dataStoreProvider: _stores.Object);
 
     private void ConnectionIs(IDataConnection connection) =>

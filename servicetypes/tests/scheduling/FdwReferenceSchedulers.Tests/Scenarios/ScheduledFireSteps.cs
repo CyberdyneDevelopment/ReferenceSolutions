@@ -28,11 +28,12 @@ namespace FdwReferenceSchedulers.Tests.Scenarios;
 internal sealed class ScheduledFireSteps : IDisposable
 {
     private const string ProcessId = "Nightly";
-    private const string ScheduleId = "NightlySchedule";
+    private const string ScheduleName = "NightlySchedule";
 
     private static readonly DateTimeOffset ScheduledFor = new(2026, 11, 8, 2, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Fired = ScheduledFor.AddSeconds(1);
     private static readonly Guid ScheduleDurableId = Guid.Parse("01a1be2a-1344-7419-866c-a8bd65bf4a7b");
+    private static readonly string ScheduleKey = ScheduleDurableId.ToString("D");
     private static readonly Guid FireItemId = Guid.Parse("01a1be2a-9505-7000-8000-000000000001");
 
     private readonly Mock<IGenericScheduledExecutionHandler> _handler = new();
@@ -45,6 +46,11 @@ internal sealed class ScheduledFireSteps : IDisposable
     private readonly List<(IEvaluationSubjectKind Kind, Guid SubjectId, Guid TenantId, DateTimeOffset At)> _holdsReadFor = [];
     private readonly List<LoggedLine> _logged = [];
     private readonly JobDataMap _fireData = [];
+
+    // What the job's own data map holds under ScheduleId, and the job's key: an Id and a built key by default,
+    // the schedule's name for both when a job an old database stored under the name fires.
+    private string _storedScheduleId = ScheduleKey;
+    private string _jobKeyName = "job";
 
     private ServiceProvider? _container;
     private Func<ScheduledPipelineJob>? _build;
@@ -152,7 +158,7 @@ internal sealed class ScheduledFireSteps : IDisposable
     [Given("a schedule whose row cannot be read")]
     public void AScheduleWhoseRowCannotBeRead()
         => _schedules
-            .Setup(s => s.Get(ScheduleId, ConfigurationLevels.WholeAggregate, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
+            .Setup(s => s.Get(ScheduleDurableId, ConfigurationLevels.WholeAggregate, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IScheduleImplementationConfiguration>.Failure(new GenericMessage("The schedule row could not be read")));
 
     [Given("its pipeline fails to start")]
@@ -202,6 +208,16 @@ internal sealed class ScheduledFireSteps : IDisposable
     [When("the schedule fires with no fire data")]
     public Task TheScheduleFiresWithNoFireData() => Fire();
 
+    [When("a job stored under the schedule's name fires")]
+    public Task AJobStoredUnderTheNameFires()
+    {
+        // As an old database holds it: the job's own data map carries the schedule's name under ScheduleId,
+        // and the job key is that name, so the job reads a name where it expects an Id.
+        _storedScheduleId = ScheduleName;
+        _jobKeyName = ScheduleName;
+        return Fire();
+    }
+
     [When("the schedule fires as a catch-up due {string}")]
     public Task TheScheduleFiresAsACatchUp(string due)
     {
@@ -227,7 +243,7 @@ internal sealed class ScheduledFireSteps : IDisposable
     [Then("its pipeline is started for {string}")]
     public void ItsPipelineIsStartedFor(string scheduledFor)
         => _handler.Verify(h => h.ExecuteScheduledProcess(
-            ProcessId, ScheduleId, Time(scheduledFor).UtcDateTime, Fired.UtcDateTime, It.IsAny<Guid?>(),
+            ProcessId, ScheduleKey, Time(scheduledFor).UtcDateTime, Fired.UtcDateTime, It.IsAny<Guid?>(),
             It.IsAny<IReadOnlyDictionary<string, object>?>(), It.IsAny<CancellationToken>()), Times.Once);
 
     [Then("no pipeline is started")]
@@ -288,7 +304,7 @@ internal sealed class ScheduledFireSteps : IDisposable
     [Then("the fire of the schedule is opened, due at {string}")]
     public void TheFireIsOpenedDueAt(string due)
         => _fireRecorder.Verify(r => r.Opened(
-            It.Is<ScheduleFire>(f => f.ScheduleId == ScheduleDurableId && f.ScheduleName == ScheduleId && f.ScheduledFireTime == Time(due).UtcDateTime),
+            It.Is<ScheduleFire>(f => f.ScheduleId == ScheduleDurableId && f.ScheduleName == ScheduleName && f.ScheduledFireTime == Time(due).UtcDateTime),
             It.IsAny<CancellationToken>()), Times.Once);
 
     [Then("no fire is opened")]
@@ -303,13 +319,13 @@ internal sealed class ScheduledFireSteps : IDisposable
     [Then("its pipeline is started under the fire's item")]
     public void ItsPipelineIsStartedUnderTheFire()
         => _handler.Verify(h => h.ExecuteScheduledProcess(
-            ProcessId, ScheduleId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), FireItemId,
+            ProcessId, ScheduleKey, It.IsAny<DateTime>(), It.IsAny<DateTime>(), FireItemId,
             It.IsAny<IReadOnlyDictionary<string, object>?>(), It.IsAny<CancellationToken>()), Times.Once);
 
     [Then("its pipeline is started under no item")]
     public void ItsPipelineIsStartedUnderNoItem()
         => _handler.Verify(h => h.ExecuteScheduledProcess(
-            ProcessId, ScheduleId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.Is<Guid?>(parent => parent == null),
+            ProcessId, ScheduleKey, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.Is<Guid?>(parent => parent == null),
             It.IsAny<IReadOnlyDictionary<string, object>?>(), It.IsAny<CancellationToken>()), Times.Once);
 
     [Then("the fire is closed as {string}")]
@@ -354,10 +370,10 @@ internal sealed class ScheduledFireSteps : IDisposable
     {
         var schedule = new Mock<IScheduleImplementationConfiguration>();
         schedule.SetupGet(s => s.Id).Returns(ScheduleDurableId);
-        schedule.SetupGet(s => s.Name).Returns(ScheduleId);
+        schedule.SetupGet(s => s.Name).Returns(ScheduleName);
         schedule.SetupGet(s => s.TenantId).Returns(tenant);
         _schedules
-            .Setup(s => s.Get(ScheduleId, ConfigurationLevels.WholeAggregate, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
+            .Setup(s => s.Get(ScheduleDurableId, ConfigurationLevels.WholeAggregate, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IScheduleImplementationConfiguration>.Success(schedule.Object));
     }
 
@@ -369,7 +385,7 @@ internal sealed class ScheduledFireSteps : IDisposable
         var jobData = new JobDataMap
         {
             [ScheduledPipelineJob.ProcessIdKey] = ProcessId,
-            [ScheduledPipelineJob.ScheduleIdKey] = ScheduleId,
+            [ScheduledPipelineJob.ScheduleIdKey] = _storedScheduleId,
             [ScheduledPipelineJob.DataStoreNameKey] = "Main",
             [ScheduledPipelineJob.PathNameKey] = "sched",
             [ScheduledPipelineJob.ScheduleContainerNameKey] = "Schedule",
@@ -384,7 +400,7 @@ internal sealed class ScheduledFireSteps : IDisposable
 
         var scheduler = new Mock<IScheduler>();
         var context = new Mock<IJobExecutionContext>();
-        context.SetupGet(c => c.JobDetail).Returns(JobBuilder.Create<ScheduledPipelineJob>().WithIdentity("job", "group").UsingJobData(jobData).Build());
+        context.SetupGet(c => c.JobDetail).Returns(JobBuilder.Create<ScheduledPipelineJob>().WithIdentity(_jobKeyName, "group").UsingJobData(jobData).Build());
         context.SetupGet(c => c.MergedJobDataMap).Returns(merged);
         context.SetupGet(c => c.ScheduledFireTimeUtc).Returns(ScheduledFor);
         context.SetupGet(c => c.FireTimeUtc).Returns(Fired);

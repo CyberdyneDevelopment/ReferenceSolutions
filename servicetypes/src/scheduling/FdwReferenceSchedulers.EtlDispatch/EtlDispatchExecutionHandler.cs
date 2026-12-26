@@ -65,9 +65,12 @@ public sealed class EtlDispatchExecutionHandler : IGenericScheduledExecutionHand
         if (string.IsNullOrWhiteSpace(scheduleId))
             return GenericResult<IProcessResult>.Failure(EtlDispatchLog.ScheduleIdMissing(_logger, processId));
 
+        if (!ScheduleKeys.TryRead(scheduleId, out var firing))
+            return GenericResult<IProcessResult>.Failure(EtlDispatchLog.ScheduleIdNotAnId(_logger, scheduleId, processId));
+
         EtlDispatchLog.Dispatching(_logger, processId, scheduleId, scheduledTime, actualTime);
 
-        var schedule = await _schedules.Get(scheduleId, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
+        var schedule = await _schedules.Get(firing, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
         if (schedule.IsFailure || schedule.Value is null)
         {
             return GenericResult<IProcessResult>.Failure(
@@ -100,7 +103,7 @@ public sealed class EtlDispatchExecutionHandler : IGenericScheduledExecutionHand
                 TriggerSource = JobTriggerSourceTypes.Scheduled.Name,
                 TriggerKey = string.Concat(schedule.Value.Id.ToString("D", System.Globalization.CultureInfo.InvariantCulture), ":", fireTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)),
                 TriggerKeyFireTime = fireTime,
-                ScheduleName = scheduleId,
+                ScheduleName = schedule.Value.Name,
 
                 // The schedule's domain Id (FDW-3975): the evaluations attached to the schedule are found by it, and the schedule was read just now.
                 ScheduleId = schedule.Value.Id,

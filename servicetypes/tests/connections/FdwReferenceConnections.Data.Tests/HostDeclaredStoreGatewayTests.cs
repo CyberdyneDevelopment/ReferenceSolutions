@@ -75,7 +75,7 @@ public sealed class HostDeclaredStoreGatewayTests
     }
 
     private DataGatewayService Gateway(bool system)
-        => new(NullLoggerFactory.Instance, _connections.Object, _dataSets.Object, _storeRows.Object, _limits.Object,
+        => new(NullLoggerFactory.Instance, _connections.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSets.Object, _storeRows.Object, _limits.Object,
             new ConnectionLimitCounterStore(), TestFieldTransformations.NoAttachments(),
             dataStoreProvider: _stores.Object,
             authenticationContextAccessor: Caller(system),

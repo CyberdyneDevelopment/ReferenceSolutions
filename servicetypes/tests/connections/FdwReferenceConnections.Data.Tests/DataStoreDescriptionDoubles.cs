@@ -35,6 +35,7 @@ internal static class DataStoreDescriptionDoubles
     {
         var purposes = new Mock<IConnectionPurposeGate>(MockBehavior.Strict);
         purposes.Setup(gate => gate.Admit(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
+        purposes.Setup(gate => gate.AdmitOwnData(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult.Success());
         return new Lazy<IConnectionPurposeGate>(() => purposes.Object);
     }
 

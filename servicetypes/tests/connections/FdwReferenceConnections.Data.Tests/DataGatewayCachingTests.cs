@@ -322,7 +322,7 @@ public sealed class DataGatewayCachingTests
         IAuthenticationContextAccessor? authenticationContextAccessor = null)
         => new DataGatewayService(
             NullLoggerFactory.Instance,
-            _connectionProviderMock.Object,
+            _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(),
             _dataSetProviderMock.Object,
             _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(),
             dataStoreProvider: _dataStoreProviderMock.Object,

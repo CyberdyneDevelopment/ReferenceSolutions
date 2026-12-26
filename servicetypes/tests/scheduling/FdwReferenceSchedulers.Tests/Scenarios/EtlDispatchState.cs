@@ -57,7 +57,7 @@ internal sealed class EtlDispatchState
     {
         var schedule = new ScheduleImplementationConfiguration { Id = ScheduleId, Name = "NightlyAt2", PipelineId = pipelineId, PipelineName = "Nightly", TenantId = TenantId };
         Schedules
-            .Setup(s => s.Get("NightlyAt2", ConfigurationLevels.WholeAggregate, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
+            .Setup(s => s.Get(ScheduleId, ConfigurationLevels.WholeAggregate, It.Is<ConfigurationReadOptions>(o => !o.FillsMembers), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IScheduleImplementationConfiguration>.Success(schedule));
         return schedule;
     }

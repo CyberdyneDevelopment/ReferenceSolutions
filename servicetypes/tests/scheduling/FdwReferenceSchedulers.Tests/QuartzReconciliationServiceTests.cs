@@ -62,7 +62,7 @@ public sealed class QuartzReconciliationServiceTests
         public async Task<IReadOnlyList<(EventId EventId, LogLevel Level, string Text)>> RunOnePass()
         {
             var service = new QuartzReconciliationService(
-                Schedules.Object, SchedulerRows.Object, Factory.Object, new FireItems().Owed(Schedules.Object, new Mock<global::Quartz.IScheduler>().Object), new AuthenticationContextAccessor(), Role, TimeSpan.FromHours(1), new LoggerOf<QuartzReconciliationService>(Logger));
+                Schedules.Object, SchedulerRows.Object, Factory.Object, new FireItems().Owed(Schedules.Object, new Mock<global::Quartz.IScheduler>().Object), FireItems.NoneHeldByName(), new AuthenticationContextAccessor(), Role, TimeSpan.FromHours(1), new LoggerOf<QuartzReconciliationService>(Logger));
 
             await service.StartAsync(TestContext.Current.CancellationToken);
             var deadline = DateTime.UtcNow.AddSeconds(10);

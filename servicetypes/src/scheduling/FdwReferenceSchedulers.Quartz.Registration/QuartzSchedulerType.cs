@@ -105,6 +105,9 @@ public sealed class QuartzSchedulerType
                     sp.GetRequiredService<IScheduleConfigurationProvider>(),
                     sp.GetRequiredService<TimeProvider>(),
                     sp.GetRequiredService<ILoggerFactory>().CreateLogger<QuartzOwedFires>()),
+                new QuartzJobsHeldByName(
+                    sp.GetRequiredService<ISchedulerFactory>(),
+                    sp.GetRequiredService<ILoggerFactory>().CreateLogger<QuartzJobsHeldByName>()),
                 sp.GetRequiredService<IAuthenticationContextAccessor>(),
                 sp.GetRequiredService<ISlotRole>(),
                 TimeSpan.FromMinutes(1),

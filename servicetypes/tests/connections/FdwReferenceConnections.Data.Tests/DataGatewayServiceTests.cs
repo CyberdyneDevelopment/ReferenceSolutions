@@ -118,7 +118,7 @@ public sealed class DataGatewayServiceTests
     public void Constructor_ShouldInitializeService()
     {
         // Act
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
 
         // Assert
         service.ShouldNotBeNull();
@@ -131,7 +131,7 @@ public sealed class DataGatewayServiceTests
     public async Task Execute_ShouldReturnFailure_WhenContainerNotFound()
     {
         // Arrange — null dataStores means ResolveContainer returns null (container not found)
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         // Why: Addressing lives in DataStoreTarget now — not on the command.
@@ -154,7 +154,7 @@ public sealed class DataGatewayServiceTests
         // Arrange — container tree resolves "TestContainer" under "test-connection"
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("test-connection", null, "TestContainer");
@@ -180,7 +180,7 @@ public sealed class DataGatewayServiceTests
         // Arrange
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("test-connection", null, "TestContainer");
@@ -205,7 +205,7 @@ public sealed class DataGatewayServiceTests
         // Arrange
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("test-connection", null, "TestContainer");
@@ -238,7 +238,7 @@ public sealed class DataGatewayServiceTests
         // Arrange
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("test-connection", null, "TestContainer");
@@ -276,7 +276,7 @@ public sealed class DataGatewayServiceTests
         // Arrange
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("test-connection", null, "TestContainer");
@@ -307,7 +307,7 @@ public sealed class DataGatewayServiceTests
         // Arrange
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("test-connection", null, "TestContainer");
@@ -342,7 +342,7 @@ public sealed class DataGatewayServiceTests
         // Why: ResolveContainer uses StringComparison.OrdinalIgnoreCase in the IDataNode tree scan.
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         // Why: Different case in target.Container — tests case-insensitive resolution.
@@ -373,7 +373,7 @@ public sealed class DataGatewayServiceTests
         // Arrange
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("test-connection", null, "TestContainer");
@@ -404,7 +404,7 @@ public sealed class DataGatewayServiceTests
         // Arrange
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("test-connection", null, "TestContainer");
@@ -434,7 +434,7 @@ public sealed class DataGatewayServiceTests
     public void ConstructorWithNullLoggerFactoryUsesNullLogger()
     {
         // Act - null loggerFactory should not throw
-        var service = new DataGatewayService(null, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(null, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
 
         // Assert
         service.ShouldNotBeNull();
@@ -450,7 +450,7 @@ public sealed class DataGatewayServiceTests
         // physical connection from DataStore.ConnectionId.
         var connectionId = BuildDataStoreTree("my-datastore", "TestContainer");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var target = new DataStoreTarget("my-datastore", null, "TestContainer");
@@ -481,7 +481,7 @@ public sealed class DataGatewayServiceTests
         // Why: When target.Path is provided, ResolveContainer uses store.Path(path).Container(container).
         var connectionId = BuildDataStoreTree("test-connection", "TestContainer", pathName: "dbo");
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         // Why: Path is specified in the target — tests the path-specified resolution branch.
@@ -519,7 +519,7 @@ public sealed class DataGatewayServiceTests
             .Setup(p => p.Get("FederatedProducts", It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<FederatedDataSetConfiguration>.Success(dataSet));
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         // Why: DataSet routing uses DataSetTarget; DataStoreTarget is for container routing.
@@ -550,7 +550,7 @@ public sealed class DataGatewayServiceTests
             .Setup(p => p.Get("MissingDataSet", It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<FederatedDataSetConfiguration>.Failure(new Fdw.Messages.GenericMessage("the stand-in call failed")));
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var dataSetTarget = new DataSetTarget("MissingDataSet");
@@ -575,7 +575,7 @@ public sealed class DataGatewayServiceTests
             .Setup(p => p.Get("BadDataSet", It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<SimpleDataSetConfiguration>.Success(dataSet));
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var dataSetTarget = new DataSetTarget("BadDataSet");
@@ -601,7 +601,7 @@ public sealed class DataGatewayServiceTests
             .Setup(p => p.Get("UnresolvableDataSet", It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<SimpleDataSetConfiguration>.Success(dataSet));
 
-        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
+        var service = new DataGatewayService(_loggerFactory, _connectionProviderMock.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSetProviderMock.Object, _dataStoreConfigProviderMock.Object, _limitResolverMock.Object, _counterStore, TestFieldTransformations.NoAttachments(), dataStoreProvider: _dataStoreProviderMock.Object);
         var commandMock = new Mock<IDataCommand>();
         commandMock.Setup(c => c.CommandType).Returns("Query");
         var dataSetTarget = new DataSetTarget("UnresolvableDataSet");

@@ -38,7 +38,7 @@ public sealed class DataGatewayDescribeTests
     }
 
     private DataGatewayService Gateway()
-        => new(NullLoggerFactory.Instance, _connections.Object, _dataSets.Object, _storeRows.Object, _limits.Object,
+        => new(NullLoggerFactory.Instance, _connections.Object, Mock.Of<IPlatformConnectionProvider>(), _dataSets.Object, _storeRows.Object, _limits.Object,
             new ConnectionLimitCounterStore(), TestFieldTransformations.NoAttachments(),
             dataStoreProvider: _stores.Object);
 

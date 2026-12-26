@@ -20,16 +20,16 @@ namespace FdwReferenceSchedulers.Quartz;
 public static class QuartzTriggers
 {
     /// <summary>Resolves the kind of a schedule.</summary>
-    /// <param name="scheduleId">The schedule's name, for the refusal.</param>
+    /// <param name="scheduleName">The schedule's name, for the refusal.</param>
     /// <param name="triggerType">The schedule's kind, the name of its TriggerTypes option.</param>
     /// <param name="logger">The logger.</param>
     /// <returns>The kind, or a failure (REFQUARTZ-60007) stating the kinds the scheduler runs.</returns>
-    public static IGenericResult<IQuartzScheduleKind> Kind(string scheduleId, string triggerType, ILogger logger)
+    public static IGenericResult<IQuartzScheduleKind> Kind(string scheduleName, string triggerType, ILogger logger)
     {
         var kind = QuartzScheduleKinds.ByName(triggerType);
         return ReferenceEquals(kind, QuartzScheduleKinds.NotFound)
             ? GenericResult<IQuartzScheduleKind>.Failure(QuartzSchedulingLog.ScheduleKindNotRunnable(
-                logger, scheduleId, triggerType, string.Join(", ", QuartzScheduleKinds.All().Select(runnable => runnable.Name))))
+                logger, scheduleName, triggerType, string.Join(", ", QuartzScheduleKinds.All().Select(runnable => runnable.Name))))
             : GenericResult<IQuartzScheduleKind>.Success(kind);
     }
 
@@ -43,7 +43,7 @@ public static class QuartzTriggers
     {
         if (schedule is null) throw new ArgumentNullException(nameof(schedule));
 
-        var kind = Kind(schedule.ScheduleId, schedule.TriggerType, logger);
+        var kind = Kind(schedule.ScheduleName, schedule.TriggerType, logger);
         if (kind.IsFailure)
             return kind.ToNewResult<ITrigger>();
 

@@ -47,6 +47,15 @@ Feature: The dispatcher triggers the pipeline a schedule stores by its id
     Then the fire is refused
     And no trigger was sent
 
+  @FDW-10876 @P0 @Scheduling
+  Scenario: A fire for a schedule's name is not run
+    Given the schedule stores the pipeline
+    When the job of the pipeline fires for the schedule "NightlyAt2"
+    Then the fire is refused
+    And the fire's failure says "'NightlyAt2', which is not a schedule's Id"
+    And no schedule was read
+    And no trigger was sent
+
   @P1 @DataIntegrity
   Scenario: The schedule's parameters are relayed to the trigger on every run
     Given the schedule stores the pipeline, with the parameters

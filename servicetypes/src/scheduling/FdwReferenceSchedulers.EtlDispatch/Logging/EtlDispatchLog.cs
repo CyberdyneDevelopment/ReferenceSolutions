@@ -63,6 +63,11 @@ public static partial class EtlDispatchLog
         Message = "Schedule '{scheduleId}' fired with process '{processId}', which is not a pipeline id")]
     public static partial IGenericMessage ProcessIdNotPipelineId(ILogger logger, string processId, string scheduleId);
 
+    /// <summary>A fire's schedule id is not an Id, so it holds no schedule to read (FDW-10876).</summary>
+    [MessageLogging(EventId = 20004, Level = LogLevel.Warning,
+        Message = "Pipeline '{processId}' fired for schedule '{scheduleId}', which is not a schedule's Id; it is not run")]
+    public static partial IGenericMessage ScheduleIdNotAnId(ILogger logger, string scheduleId, string processId);
+
     /// <summary>A scheduled job still holds a pipeline the schedule no longer names; it is not run.</summary>
     [MessageLogging(EventId = 20003, Level = LogLevel.Warning,
         Message = "Schedule '{scheduleId}' fired for pipeline '{processId}' but now names pipeline '{pipelineId}'; the stale job is not run")]

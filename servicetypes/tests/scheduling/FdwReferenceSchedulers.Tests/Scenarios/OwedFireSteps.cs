@@ -57,7 +57,7 @@ internal sealed class OwedFireSteps
         _schedule.SetupGet(s => s.CronExpression).Returns("0 0 2 * * ?");
         _schedule.SetupGet(s => s.TimeZoneId).Returns("UTC");
         _configured = [_schedule.Object];
-        _schedules.Setup(s => s.Get(Nightly, ConfigurationLevels.WholeAggregate, It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
+        _schedules.Setup(s => s.Get(ScheduleId, ConfigurationLevels.WholeAggregate, It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IScheduleImplementationConfiguration>.Success(_schedule.Object));
         _schedules.Setup(s => s.Get(ConfigurationLevels.WholeAggregate, It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => GenericResult<IReadOnlyList<IScheduleImplementationConfiguration>>.Success(_configured));
@@ -122,9 +122,9 @@ internal sealed class OwedFireSteps
     [When("the nightly fire comes due")]
     public async Task TheFireComesDue()
     {
-        var job = JobBuilder.Create<ScheduledPipelineJob>().WithIdentity(Nightly, "Schedules")
+        var job = JobBuilder.Create<ScheduledPipelineJob>().WithIdentity(ScheduleId.ToString("D"), "Schedules")
             .UsingJobData(ScheduledPipelineJob.ProcessIdKey, Guid.Empty.ToString("D"))
-            .UsingJobData(ScheduledPipelineJob.ScheduleIdKey, Nightly)
+            .UsingJobData(ScheduledPipelineJob.ScheduleIdKey, ScheduleId.ToString("D"))
             .UsingJobData(ScheduledPipelineJob.DataStoreNameKey, "Main")
             .UsingJobData(ScheduledPipelineJob.PathNameKey, "sched")
             .UsingJobData(ScheduledPipelineJob.ScheduleContainerNameKey, "Schedule")
@@ -155,7 +155,7 @@ internal sealed class OwedFireSteps
     public Task APassRunsWhileItIsSent()
     {
         var firing = new Mock<IJobExecutionContext>();
-        firing.SetupGet(c => c.MergedJobDataMap).Returns(new JobDataMap { [ScheduledPipelineJob.ScheduleIdKey] = Nightly });
+        firing.SetupGet(c => c.MergedJobDataMap).Returns(new JobDataMap { [ScheduledPipelineJob.ScheduleIdKey] = ScheduleId.ToString("D") });
         _quartz.Setup(q => q.GetCurrentlyExecutingJobs(It.IsAny<CancellationToken>())).ReturnsAsync([firing.Object]);
         return TheSchedulerStartsAgain();
     }
@@ -208,7 +208,7 @@ internal sealed class OwedFireSteps
         role.Setup(r => r.BackgroundWorkMayRun()).Returns(GenericResult<bool>.Success(true));
         var logged = new PassLogger();
         using var pass = new QuartzReconciliationService(
-            _schedules.Object, rows.Object, factory.Object, _items.Owed(_schedules.Object, _quartz.Object), new AuthenticationContextAccessor(), role.Object,
+            _schedules.Object, rows.Object, factory.Object, _items.Owed(_schedules.Object, _quartz.Object), FireItems.NoneHeldByName(), new AuthenticationContextAccessor(), role.Object,
             TimeSpan.FromHours(1), logged);
 
         // The interval is long, so one pass runs before the stop.

@@ -182,6 +182,7 @@ public sealed class QuartzSchedulingService : IFrameworkSchedulingService
     }
 
     /// <inheritdoc />
+    /// <remarks>The history rows hold the schedule's name and not its Id, so <paramref name="scheduleId"/> is the name here.</remarks>
     public async Task<IGenericResult<IReadOnlyCollection<IGenericScheduleExecutionHistory>>> GetScheduleHistory(
         string scheduleId, DateTime? startDate = null, DateTime? endDate = null, CancellationToken cancellationToken = default)
     {

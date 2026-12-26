@@ -40,7 +40,7 @@ public sealed class ScheduledPipelineJob : IJob
     /// <summary>The job data key naming the process to execute.</summary>
     public const string ProcessIdKey = "ProcessId";
 
-    /// <summary>The job data key naming the schedule that owns this job.</summary>
+    /// <summary>The job data key of the Id of the schedule that owns this job, as <see cref="ScheduleKeys"/> writes it (FDW-10876).</summary>
     public const string ScheduleIdKey = "ScheduleId";
 
     /// <summary>The job data key carrying the time a catch-up run was due (FDW-3788), written round-trip; absent from every other fire.</summary>
@@ -204,9 +204,15 @@ public sealed class ScheduledPipelineJob : IJob
             return;
         }
 
-        if (jobDataMap.GetString(ScheduleIdKey) is not { Length: > 0 } scheduleId)
+        if (jobDataMap.GetString(ScheduleIdKey) is not { Length: > 0 } scheduleKey)
         {
             QuartzSchedulingLog.JobDataMissing(_logger, jobKey, ScheduleIdKey);
+            return;
+        }
+
+        if (!ScheduleKeys.TryRead(scheduleKey, out var scheduleId))
+        {
+            QuartzSchedulingLog.JobHeldByNameNotFired(_logger, jobKey, scheduleKey);
             return;
         }
 
@@ -273,9 +279,9 @@ public sealed class ScheduledPipelineJob : IJob
         // The fire as the framework records it (FDW-9505): an execution item until it ends, whose Id the run is started under, and a history row for each attempt.
         // The item is opened before anything can stop the fire, so an open item is a fire still owed (FDW-10397).
         var firing = new ScheduleFire(
-            schedule.Id, scheduleId, schedule.TenantId, processId, triggerType, retryAttempt, scheduledFireTime, actualFireTime,
+            schedule.Id, schedule.Name, schedule.TenantId, processId, triggerType, retryAttempt, scheduledFireTime, actualFireTime,
             dataStoreName, pathName, scheduleContainerName, _environment.ApplicationName, _slot.SlotName);
-        if (fire.FireItemId is { } owedItem && !await TakeUp(scheduleId, owedItem, context.CancellationToken).ConfigureAwait(false))
+        if (fire.FireItemId is { } owedItem && !await TakeUp(schedule.Name, owedItem, context.CancellationToken).ConfigureAwait(false))
         {
             return;
         }
@@ -294,7 +300,7 @@ public sealed class ScheduledPipelineJob : IJob
                 context.CancellationToken).ConfigureAwait(false);
             if (holds.IsFailure || holds.Value is not { } open)
             {
-                QuartzSchedulingLog.HoldsNotRead(_logger, scheduleId, holds.CurrentMessage);
+                QuartzSchedulingLog.HoldsNotRead(_logger, schedule.Name, holds.CurrentMessage);
                 return;
             }
 
@@ -302,7 +308,7 @@ public sealed class ScheduledPipelineJob : IJob
             {
                 // The hold that keeps the schedule paused longest: one with no end, else the one that ends last.
                 var hold = open.Any(h => h.HeldUntil is null) ? open.First(h => h.HeldUntil is null) : open.MaxBy(h => h.HeldUntil)!;
-                var reason = GenericResult.Failure(QuartzSchedulingLog.FireSkippedByHold(_logger, scheduleId, hold.EvaluationName, hold.HeldUntil));
+                var reason = GenericResult.Failure(QuartzSchedulingLog.FireSkippedByHold(_logger, schedule.Name, hold.EvaluationName, hold.HeldUntil));
                 await _fireRecorder.Closed(firing, fireItem, new ProcessStateKinds.Skipped(), reason, context.CancellationToken).ConfigureAwait(false);
                 return;
             }
@@ -310,7 +316,7 @@ public sealed class ScheduledPipelineJob : IJob
 
         var result = await _executionHandler.ExecuteScheduledProcess(
             processId,
-            scheduleId,
+            scheduleKey,
             scheduledFireTime,
             actualFireTime,
             fireItem,
@@ -320,7 +326,7 @@ public sealed class ScheduledPipelineJob : IJob
         // Why the error is set per path (FDW-902): the row's error column holds why a run failed, and
         // nothing on a real success -- a success's CurrentMessage is not an error, and a success with no
         // process result is recorded as Failed, so its row names that reason.
-        var failure = FireError(scheduleId, processId, result);
+        var failure = FireError(schedule.Name, processId, result);
 
         var outcome = OutcomeOf(result);
         var status = outcome.Name;
@@ -336,10 +342,10 @@ public sealed class ScheduledPipelineJob : IJob
         // Why a retry asks the schedule's own triggers for the next run (FDW-4293): a retry's trigger fires once and has no next fire time of its own,
         // and writing that over the schedule's NextRunTime would say the schedule never runs again.
         var nextFireTime = string.Equals(triggerType, RetryTriggerType, StringComparison.Ordinal)
-            ? await NextScheduledFire(context, scheduleId).ConfigureAwait(false)
+            ? await NextScheduledFire(context, scheduleKey).ConfigureAwait(false)
             : context.NextFireTimeUtc;
 
-        await RecordRunFields(scheduleId, scheduledFireTime, actualFireTime, nextFireTime, status, IsFailure(result), context.CancellationToken).ConfigureAwait(false);
+        await RecordRunFields(schedule, scheduledFireTime, actualFireTime, nextFireTime, status, IsFailure(result), context.CancellationToken).ConfigureAwait(false);
 
         if (next is { } attempt)
         {
@@ -348,13 +354,13 @@ public sealed class ScheduledPipelineJob : IJob
     }
 
     /// <summary>Builds the one-time trigger of another attempt at a fire (FDW-10397).</summary>
-    /// <param name="scheduleId">The schedule's name.</param>
+    /// <param name="scheduleKey">The schedule's key (<see cref="ScheduleKeys"/>).</param>
     /// <param name="dueAt">When the fire was due.</param>
     /// <param name="attempt">The number of the attempt.</param>
     /// <param name="fireItem">The fire's execution item, or null.</param>
     /// <param name="sendAt">When to send it.</param>
     /// <returns>The trigger, with no job.</returns>
-    internal static TriggerBuilder RetryTrigger(string scheduleId, DateTimeOffset dueAt, int attempt, Guid? fireItem, DateTimeOffset sendAt)
+    internal static TriggerBuilder RetryTrigger(string scheduleKey, DateTimeOffset dueAt, int attempt, Guid? fireItem, DateTimeOffset sendAt)
     {
         var data = new JobDataMap
         {
@@ -368,13 +374,13 @@ public sealed class ScheduledPipelineJob : IJob
 
         // Why the fire time in the name: one fire has at most one retry per attempt, and a name that repeats means two retries of one fire are being scheduled.
         return TriggerBuilder.Create()
-            .WithIdentity(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{scheduleId}_{dueAt.UtcDateTime:yyyyMMddHHmmss}_{attempt}"), RetryTriggerGroup)
+            .WithIdentity(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{scheduleKey}_{dueAt.UtcDateTime:yyyyMMddHHmmss}_{attempt}"), RetryTriggerGroup)
             .StartAt(sendAt)
             .UsingJobData(data);
     }
 
     // Whether the fire is still owed and its item is Running. A fire that cannot be taken up stays owed: the next reconciliation pass sends it again.
-    private async Task<bool> TakeUp(string scheduleId, Guid itemId, System.Threading.CancellationToken cancellationToken)
+    private async Task<bool> TakeUp(string scheduleName, Guid itemId, System.Threading.CancellationToken cancellationToken)
     {
         var taken = await _owedFires.TakeUp(itemId, _environment.ApplicationName, cancellationToken).ConfigureAwait(false);
         if (taken.IsFailure)
@@ -385,7 +391,7 @@ public sealed class ScheduledPipelineJob : IJob
 
         if (!taken.Value)
         {
-            QuartzSchedulingLog.OwedFireEnded(_logger, scheduleId, itemId);
+            QuartzSchedulingLog.OwedFireEnded(_logger, scheduleName, itemId);
         }
 
         return taken.Value;
@@ -402,26 +408,26 @@ public sealed class ScheduledPipelineJob : IJob
 
     // The schedule row of the fire: it states the tenant the fire runs for (none for a schedule that is system-wide by its own definition, IScheduleDefinition.TenantId, which
     // keeps writing shared rows) and the Id its holds are kept under. A schedule that cannot be read has no answer.
-    private async Task<IGenericResult<IScheduleImplementationConfiguration>> ScheduleOf(string scheduleId, System.Threading.CancellationToken cancellationToken)
+    private async Task<IGenericResult<IScheduleImplementationConfiguration>> ScheduleOf(Guid scheduleId, System.Threading.CancellationToken cancellationToken)
     {
         var schedule = await _schedules.Get(scheduleId, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
         return schedule.IsFailure || schedule.Value is not { } found
-            ? GenericResult<IScheduleImplementationConfiguration>.Failure(QuartzSchedulingLog.ScheduleNotReadable(_logger, scheduleId, schedule.CurrentMessage))
+            ? GenericResult<IScheduleImplementationConfiguration>.Failure(QuartzSchedulingLog.ScheduleNotReadable(_logger, scheduleId.ToString(), schedule.CurrentMessage))
             : GenericResult<IScheduleImplementationConfiguration>.Success(found);
     }
 
     // Why a fire failed (FDW-9505): nothing on a real success (a success's CurrentMessage is not an error), the dispatch's own failed result as it came, or the
     // reason of a success with no process result. The result goes whole, not its message: over HTTP the dispatch's failure is the client's (a refused trigger
     // answers UpstreamResourceNotFound or UpstreamRequestInvalid) and carries the ETL host's own code in its details, which the recorder closes the fire with.
-    private IGenericResult? FireError(string scheduleId, string processId, IGenericResult<IProcessResult> result)
+    private IGenericResult? FireError(string scheduleName, string processId, IGenericResult<IProcessResult> result)
     {
         if (!result.IsSuccess)
         {
-            QuartzSchedulingLog.JobExecutionFailed(_logger, scheduleId, processId, result.CurrentMessage);
+            QuartzSchedulingLog.JobExecutionFailed(_logger, scheduleName, processId, result.CurrentMessage);
             return result;
         }
 
-        return result.Value is null ? GenericResult.Failure(QuartzSchedulingLog.HandlerReturnedNoResult(_logger, scheduleId, processId)) : null;
+        return result.Value is null ? GenericResult.Failure(QuartzSchedulingLog.HandlerReturnedNoResult(_logger, scheduleName, processId)) : null;
     }
 
     // Why only a failure whose code says it can be retried (FDW-4293): the dispatch failed because the ETL did not accept the trigger, and a refusal that
@@ -461,7 +467,7 @@ public sealed class ScheduledPipelineJob : IJob
         IJobExecutionContext context, IScheduleImplementationConfiguration schedule, (int Attempt, DateTimeOffset Due) next, DateTime scheduledFireTime, Guid? fireItem,
         System.Threading.CancellationToken cancellationToken)
     {
-        var trigger = RetryTrigger(schedule.Name, new DateTimeOffset(DateTime.SpecifyKind(scheduledFireTime, DateTimeKind.Utc)), next.Attempt, fireItem, next.Due)
+        var trigger = RetryTrigger(ScheduleKeys.Of(schedule), new DateTimeOffset(DateTime.SpecifyKind(scheduledFireTime, DateTimeKind.Utc)), next.Attempt, fireItem, next.Due)
             .ForJob(context.JobDetail.Key)
             .Build();
 
@@ -479,9 +485,9 @@ public sealed class ScheduledPipelineJob : IJob
     }
 
     // From the schedule's own trigger: a fire sent again can run on a job of its own.
-    private static async Task<DateTimeOffset?> NextScheduledFire(IJobExecutionContext context, string scheduleId)
+    private static async Task<DateTimeOffset?> NextScheduledFire(IJobExecutionContext context, string scheduleKey)
     {
-        var trigger = await context.Scheduler.GetTrigger(new TriggerKey(scheduleId, "Schedules"), context.CancellationToken).ConfigureAwait(false);
+        var trigger = await context.Scheduler.GetTrigger(new TriggerKey(scheduleKey, "Schedules"), context.CancellationToken).ConfigureAwait(false);
         return trigger?.GetNextFireTimeUtc();
     }
 
@@ -512,15 +518,15 @@ public sealed class ScheduledPipelineJob : IJob
     // versioned save: these are run fields, not a configuration change.
     // Why through the recorder and not an update of the container named in the job data (FDW-4598): the three fields are columns of the schedule's implementation row, which the
     // domain container the job data names does not have, so that update found nothing to set on every fire. The recorder is the provider that owns the columns and takes the
-    // schedule's durable Id, which this reads from the schedule provider by the name the job carries.
+    // schedule's durable Id, which the job carries.
     private async Task RecordRunFields(
-        string scheduleId, DateTime scheduledFireTime, DateTime actualFireTime, DateTimeOffset? nextFireTime, string status, bool fireFailed,
+        IScheduleImplementationConfiguration fired, DateTime scheduledFireTime, DateTime actualFireTime, DateTimeOffset? nextFireTime, string status, bool fireFailed,
         System.Threading.CancellationToken cancellationToken)
     {
-        var schedule = await _schedules.Get(scheduleId, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
+        var schedule = await _schedules.Get(fired.Id, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
         if (schedule.IsFailure || schedule.Value is not { } found)
         {
-            QuartzSchedulingLog.RunFieldsWriteFailed(_logger, scheduleId, schedule.CurrentMessage);
+            QuartzSchedulingLog.RunFieldsWriteFailed(_logger, fired.Name, schedule.CurrentMessage);
             return;
         }
 
@@ -529,10 +535,10 @@ public sealed class ScheduledPipelineJob : IJob
             nextFireTime, status, fireFailed, cancellationToken).ConfigureAwait(false);
         if (recorded.IsFailure)
         {
-            QuartzSchedulingLog.RunFieldsWriteFailed(_logger, scheduleId, recorded.CurrentMessage);
+            QuartzSchedulingLog.RunFieldsWriteFailed(_logger, fired.Name, recorded.CurrentMessage);
             return;
         }
 
-        QuartzSchedulingLog.RunFieldsWritten(_logger, scheduleId, status, nextFireTime);
+        QuartzSchedulingLog.RunFieldsWritten(_logger, fired.Name, status, nextFireTime);
     }
 }

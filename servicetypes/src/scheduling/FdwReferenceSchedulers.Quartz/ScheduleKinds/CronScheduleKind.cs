@@ -27,16 +27,16 @@ public sealed class CronScheduleKind : QuartzScheduleKindBase
     public override IGenericResult Build(IGenericSchedule schedule, TriggerKey triggerKey, JobKey? jobKey, Action<ITrigger> take, ILogger logger)
     {
         if (schedule.CronExpression is not { Length: > 0 } cron)
-            return GenericResult.Failure(QuartzSchedulingLog.TriggerDataMissing(logger, schedule.ScheduleId, schedule.TriggerType, nameof(schedule.CronExpression)));
+            return GenericResult.Failure(QuartzSchedulingLog.TriggerDataMissing(logger, schedule.ScheduleName, schedule.TriggerType, nameof(schedule.CronExpression)));
 
         // A cron schedule fires in the zone it states and in no other (FDW-8150): a missing or unknown zone is refused with a code, as a missing
         // expression is, so the translation answers a failure and the reconciliation pass goes on with the other schedules.
         if (schedule.TimeZoneId is not { Length: > 0 } timeZoneId)
-            return GenericResult.Failure(QuartzSchedulingLog.TriggerDataMissing(logger, schedule.ScheduleId, schedule.TriggerType, nameof(schedule.TimeZoneId)));
+            return GenericResult.Failure(QuartzSchedulingLog.TriggerDataMissing(logger, schedule.ScheduleName, schedule.TriggerType, nameof(schedule.TimeZoneId)));
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var zone))
-            return GenericResult.Failure(QuartzSchedulingLog.TimeZoneUnknown(logger, schedule.ScheduleId, schedule.TriggerType, timeZoneId));
+            return GenericResult.Failure(QuartzSchedulingLog.TimeZoneUnknown(logger, schedule.ScheduleName, schedule.TriggerType, timeZoneId));
 
-        QuartzSchedulingLog.TriggerBuilt(logger, schedule.ScheduleId, schedule.TriggerType);
+        QuartzSchedulingLog.TriggerBuilt(logger, schedule.ScheduleName, schedule.TriggerType);
         take(Start(triggerKey, jobKey)
             .WithCronSchedule(cron, x => x.InTimeZone(zone))
             .Build());

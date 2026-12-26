@@ -184,4 +184,16 @@ public static partial class QuartzSchedulingLog
     /// <summary>The newest recorded fire of a schedule could not be read (FDW-10397).</summary>
     [MessageLogging(EventId = 34, Level = LogLevel.Error, Message = "The newest fire of schedule '{scheduleId}' could not be read: {reason}")]
     public static partial IGenericMessage LastFireNotRead(ILogger logger, string scheduleId, string? reason);
+
+    /// <summary>Logs that a job held under a schedule's name was removed (FDW-10876).</summary>
+    [MessageLogging(EventId = 35, Level = LogLevel.Information, Message = "Quartz job '{jobKey}' was held under a schedule's name, as an earlier version stored it; it is removed, and an enabled schedule is stored under its Id")]
+    public static partial IGenericMessage JobHeldByNameRemoved(ILogger logger, string jobKey);
+
+    /// <summary>The jobs held under schedule names could not be removed, so no schedule is stored on this pass (FDW-10876).</summary>
+    [MessageLogging(EventId = 90003, Level = LogLevel.Error, Message = "The Quartz jobs held under schedule names could not be removed, so no schedule is stored on this pass", ClientMessage = "The Quartz jobs held under schedule names could not be removed")]
+    public static partial IGenericMessage JobsHeldByNameNotRemoved(ILogger logger, Exception ex);
+
+    /// <summary>A job held under a schedule's name came due before it was removed; nothing runs (FDW-10876).</summary>
+    [MessageLogging(EventId = 60011, Level = LogLevel.Warning, Message = "Quartz job '{jobKey}' did not fire: it holds '{scheduleName}', a schedule's name and not its Id; the next reconciliation pass removes it", ClientMessage = "Quartz job '{jobKey}' did not fire: it holds a schedule's name and not its Id")]
+    public static partial IGenericMessage JobHeldByNameNotFired(ILogger logger, string jobKey, string scheduleName);
 }

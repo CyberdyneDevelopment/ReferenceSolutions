@@ -36,6 +36,15 @@ Feature: A scheduled fire
     When the schedule fires with no fire data
     Then the recorder is given the fire at "2026-11-08T02:00:01Z", the next run at "2026-11-09T02:00:00Z" and no failure
 
+  @FDW-10876
+  Scenario: A job stored under a schedule's name starts nothing
+    Given a schedule that states no tenant
+    When a job stored under the schedule's name fires
+    Then no pipeline is started
+    And no fire is opened
+    And no run is recorded on the schedule
+    And the job logged the code "REFQUARTZ-60011"
+
   @FDW-9242 @Security
   Scenario: A fire of a schedule that states a tenant runs under that tenant
     Given a schedule of the tenant "92420000-0000-0000-0000-00000000000a"

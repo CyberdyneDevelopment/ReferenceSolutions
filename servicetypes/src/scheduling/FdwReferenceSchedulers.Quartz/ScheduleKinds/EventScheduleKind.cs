@@ -25,5 +25,5 @@ public sealed class EventScheduleKind : QuartzScheduleKindBase
 
     /// <inheritdoc />
     public override IGenericResult Build(IGenericSchedule schedule, TriggerKey triggerKey, JobKey? jobKey, Action<ITrigger> take, ILogger logger)
-        => GenericResult.Failure(QuartzSchedulingLog.ScheduleNotClockDriven(logger, schedule.ScheduleId, schedule.TriggerType));
+        => GenericResult.Failure(QuartzSchedulingLog.ScheduleNotClockDriven(logger, schedule.ScheduleName, schedule.TriggerType));
 }

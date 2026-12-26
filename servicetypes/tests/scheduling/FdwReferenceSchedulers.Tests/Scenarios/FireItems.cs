@@ -7,6 +7,7 @@ using Fdw.Services.Scheduling.Abstractions.Configuration;
 using FdwReferenceSchedulers.Quartz.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Quartz;
+using Quartz.Impl.Matchers;
 
 namespace FdwReferenceSchedulers.Tests.Scenarios;
 
@@ -62,6 +63,16 @@ internal sealed class FireItems
         var schedulers = new Mock<ISchedulerFactory>();
         schedulers.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>())).ReturnsAsync(scheduler);
         return new QuartzOwedFires(schedulers.Object, services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), schedules, TimeProvider.System);
+    }
+
+    /// <summary>The removal of jobs held by name, over an engine that holds none.</summary>
+    public static QuartzJobsHeldByName NoneHeldByName()
+    {
+        var engine = new Mock<IScheduler>();
+        engine.Setup(e => e.GetJobKeys(It.IsAny<GroupMatcher<JobKey>>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        var schedulers = new Mock<ISchedulerFactory>();
+        schedulers.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>())).ReturnsAsync(engine.Object);
+        return new QuartzJobsHeldByName(schedulers.Object);
     }
 
     private Item Find(Guid id) => _items.Single(item => item.Id == id);
