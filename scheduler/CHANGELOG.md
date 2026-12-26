@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-26
+
+### Changed
+
+- **The host takes the packages of FDW 1.12.2 and reference-servicetypes 1.12.2 (FDW-10876).** Two tenants' schedules of the same name both fire; before, neither did. The engine holds each schedule under its Id. **Upgrade:** take both at 1.12.2 together: with only one of them, a fire asked for now is refused (`REFQUARTZ-30001`). The host keeps its jobs in memory, so nothing has to be moved.
+
+- **The host starts when two tenants have a data store of the same name (FDW-10875, FDW 1.12.2).**
+
+## [1.12.1] - 2026-12-26
+
+### Changed
+
+- **`configurationSchema.json` declares `tenant.ConnectionGrant` and `tenant.ConnectionGrantConfiguration` (FDW-10815, FDW 1.12.1).** FDW reads there whether a connection serves a purpose, and a host that declares the connections without them does not start (`CONNECTIONS-60393`).
+
 ## [1.12.0] - 2026-12-25
 
 ### Breaking
