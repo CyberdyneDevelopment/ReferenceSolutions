@@ -145,10 +145,10 @@ public sealed class DataSetProviderAdditionalTests
         public Task<IGenericResult<IDataSetImplementationConfiguration>> Get(string name, int levels, ChildNarrowing narrowing, ConfigurationReadOptions options, CancellationToken ct = default)
             => throw new NotSupportedException("Test provider does not support reads with read options.");
 
-        public Task<IGenericResult<IDataSetImplementationConfiguration>> Get(Guid id, int levels, ConfigurationReadOptions options, CancellationToken ct = default)
+        public Task<IGenericResult<IDataSetImplementationConfiguration>> Get(Guid id, int levels, ChildNarrowing narrowing, ConfigurationReadOptions options, CancellationToken ct = default)
             => throw new NotSupportedException("Test provider does not support reads with read options.");
 
-        public Task<IGenericResult<IDataSetImplementationConfiguration>> Get(Guid id, int levels, ChildNarrowing narrowing, ConfigurationReadOptions options, CancellationToken ct = default)
+        public Task<IGenericResult<IDataSetImplementationConfiguration>> Get(Guid id, int levels, ConfigurationReadOptions options, CancellationToken ct = default)
             => throw new NotSupportedException("Test provider does not support reads with read options.");
 
         public Task<IGenericResult<IReadOnlyList<IDataSetImplementationConfiguration>>> Get(int levels, ConfigurationReadOptions options, CancellationToken ct = default)

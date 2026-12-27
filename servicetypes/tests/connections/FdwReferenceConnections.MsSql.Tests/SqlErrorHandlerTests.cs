@@ -1,3 +1,4 @@
+using System;
 using Fdw.Services.Connections.MsSql.ErrorHandlers;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -92,6 +93,22 @@ public class SqlErrorHandlerTests
         // Assert
         handler.ShouldNotBeNull();
         handler.Name.ShouldBe("QueryTimeout");
+    }
+
+    // FDW-10829
+    [Theory]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    [InlineData(916)]
+    [InlineData(15274)]
+    [InlineData(15562)]
+    public void AStatementThatReachesOutsideItsDatabaseHasItsOwnHandler(int errorNumber)
+    {
+        var handler = SqlErrorHandlers.ByErrorNumber(errorNumber);
+
+        handler.Name.ShouldBe("OtherDatabaseRefused");
+        handler.IsRetryable.ShouldBeFalse();
+        handler.CreateFailureMessage(NullLogger.Instance, new InvalidOperationException("refused"), "SELECT 1").Code.ShouldBe("MSSQL-100829");
     }
 
     #endregion

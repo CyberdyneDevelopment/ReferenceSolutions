@@ -26,8 +26,12 @@ public sealed partial class MsSqlConnection : IDatabaseGenerationConnection
     {
         try
         {
-            await using var sqlConnection = CreatePooledConnection();
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is null)
+                return opened.ToNewResult<string>();
+
+            await using var session = opened.Value;
+            var sqlConnection = session.Connection;
             await using var sqlCommand = new SqlCommand(DatabaseGenerationQuery, sqlConnection) { CommandTimeout = _commandTimeoutSeconds };
             await using var reader = await sqlCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)

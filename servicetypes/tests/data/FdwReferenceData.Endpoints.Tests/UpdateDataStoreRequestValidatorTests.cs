@@ -51,6 +51,20 @@ public sealed class UpdateDataStoreRequestValidatorTests
     }
 
     [Fact]
+    public void AnEmptyListOfOrganizationsSentAloneIsAnAcceptedUpdateBecauseItClearsThem()
+    {
+        Validator().Validate(new UpdateDataStoreRequest { Name = "Orders", VisibleToOrganizations = [] }).IsValid.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ShowInLineageSentAloneIsAnAcceptedUpdate(bool shown)
+    {
+        Validator().Validate(new UpdateDataStoreRequest { Name = "Orders", ShowInLineage = shown }).IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
     public void ABodyThatStatesNothingIsStillRefusedAndTheMessageNamesWorkingPaths()
     {
         var result = Validator().Validate(new UpdateDataStoreRequest { Name = "Orders" });

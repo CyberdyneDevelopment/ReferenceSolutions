@@ -1,8 +1,10 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Fdw.Results;
+using Fdw.Services.Abstractions;
 using Fdw.Services.Notifications.Configuration;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Notifications.Endpoints;
@@ -51,14 +53,12 @@ public class CreateNotificationRuleEndpoint
         CreateNotificationRuleRequest request,
         CancellationToken ct)
     {
-        // Why Find and not Get(name): Get(name) fails when the row is absent, and absence is the
-        // answer this asks for. Find reports an empty set instead, which is what "does not exist yet"
-        // looks like.
-        var existingResult = await _provider
-            .Find<NotificationRuleImplementationConfiguration>(
-                rule => string.Equals(rule.Name, request.Name, StringComparison.Ordinal), ct)
-            .ConfigureAwait(false);
-        return existingResult.IsFailure ? existingResult.ToNewResult<bool>() : GenericResult<bool>.Success(existingResult.Value is { Count: > 0 });
+        // Every rule and not Get(name): Get(name) fails when the row is absent, and absence is the answer this asks for.
+        // Without descriptions, so another rule's description that cannot be read does not refuse this one (FDW-10803).
+        var rules = await _provider.Get(ConfigurationLevels.RecordOnly, ConfigurationReadOptions.WithoutFilledMembers, ct).ConfigureAwait(false);
+        return rules.IsFailure || rules.Value is not { } stored
+            ? rules.ToNewResult<bool>()
+            : GenericResult<bool>.Success(stored.Any(rule => string.Equals(rule.Name, request.Name, StringComparison.Ordinal)));
     }
 
     /// <inheritdoc />

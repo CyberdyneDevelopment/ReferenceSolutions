@@ -57,10 +57,13 @@ internal sealed class DocumentRecordSql
         var placement = MsSqlConnection.SessionContextPlacement.Separate;
         try
         {
-            var sqlConnection = _connection.CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await _connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<IReadOnlyList<TItem>>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
                 _connection.Attach(command, sqlConnection);
 
                 var placed = await _connection.PlaceSessionContext(sqlConnection, command, cancellationToken).ConfigureAwait(false);
@@ -230,10 +233,13 @@ internal sealed class DocumentRecordSql
     {
         try
         {
-            var sqlConnection = _connection.CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await _connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<T>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
                 var contextSet = await _connection.SetUserSessionContext(sqlConnection, cancellationToken).ConfigureAwait(false);
                 if (contextSet.IsFailure)
                     return contextSet.ToNewResult<T>();

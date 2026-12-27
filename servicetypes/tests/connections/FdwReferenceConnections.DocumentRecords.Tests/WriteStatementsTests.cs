@@ -89,9 +89,9 @@ public sealed class WriteStatementsTests
     [Trait("Category", "DataIntegrity")]
     public void TheRevisionStartsAtOneUnderTheOrganizationsOwnId()
     {
-        var statement = WriteStatements.StartRevision(Organization).Single();
+        var statement = WriteStatements.StartRevision(Organization, Guid.CreateVersion7()).Single();
 
-        statement.Text.ShouldContain("SELECT @OrganizationId, @OrganizationId, 1");
+        statement.Text.ShouldContain("SELECT @OrganizationId, @OrganizationId, 1, @TenantId");
         statement.Text.ShouldContain("WHERE NOT EXISTS");
     }
 

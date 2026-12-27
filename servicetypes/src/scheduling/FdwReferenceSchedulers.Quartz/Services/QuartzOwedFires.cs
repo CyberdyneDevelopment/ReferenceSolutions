@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Operations.Abstractions.Execution;
 using Fdw.Results;
+using Fdw.Services.Abstractions;
 using Fdw.Services.Authentication.Abstractions.Security;
 using Fdw.Services.Scheduling.Abstractions;
 using Fdw.Services.Scheduling.Abstractions.Configuration;
@@ -142,7 +143,9 @@ public sealed class QuartzOwedFires
     {
         if (schedule is null)
         {
-            var found = await _schedules.Get(fire.ScheduleId, cancellationToken).ConfigureAwait(false);
+            // The schedule's record only (FDW-10803): this looks it up by Id to tell one that could not be read from one that is gone,
+            // never a member another domain fills, so the read needs no DescriptionLanguage. The level and the tenant it reads under are unchanged.
+            var found = await _schedules.Get(fire.ScheduleId, ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
             if (found.IsFailure || found.Value is not null)
             {
                 QuartzSchedulingLog.OwedFireScheduleNotRead(_logger, fire.ScheduleId, fire.DueAt, found.CurrentMessage);

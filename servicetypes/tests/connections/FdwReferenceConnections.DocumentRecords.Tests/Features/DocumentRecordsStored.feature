@@ -65,3 +65,16 @@ Feature: Document records are stored on SQL Server (FDW-9096)
     Then the requirement's reminders hold the recipients "b@example.org,a@example.org"
     And recording the same reminder again writes nothing
     And the organization's latest reminders skipping one hold none
+
+  @FDW-10692
+  Scenario: A document linked to a workspace whose id the database made is listed by that workspace
+    Given a workspace whose id the database made
+    When the document "Lease" is linked to the workspace
+    Then the workspace's links hold the document "Lease"
+    When the links to a target with an empty id are listed
+    Then the list is refused as DocumentRecordCommandRefused
+
+  @FDW-10790
+  Scenario: The revision of an organization's records holds the organization's tenant
+    When the organization's records are started
+    Then the database holds the organization's revision with its tenant

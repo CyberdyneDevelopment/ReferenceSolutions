@@ -189,8 +189,12 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
             }
 
             // Use a single pooled connection for the entire discovery session
-            using var sqlConnection = CreateSqlConnection(connection);
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var opened = await connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is null)
+                return opened.ToNewResult<SchemaDiscoveryResult>();
+
+            await using var session = opened.Value;
+            var sqlConnection = session.Connection;
 
             // 1. Get database name
             var databaseName = await GetDatabaseName(sqlConnection, cancellationToken).ConfigureAwait(false);
@@ -294,8 +298,12 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
             MsSqlSchemaDiscoveryLog.ContainerDiscoveryStarted(_logger, schemaName, objectName);
 
             // Use a single connection for the entire single-container discovery
-            using var sqlConnection = CreateSqlConnection(connection);
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var opened = await connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is null)
+                return opened.ToNewResult<DiscoveredContainer?>();
+
+            await using var session = opened.Value;
+            var sqlConnection = session.Connection;
 
             // Get object type
             var objectType = await GetObjectType(sqlConnection, schemaName, objectName, cancellationToken).ConfigureAwait(false);
@@ -357,8 +365,12 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
 
             // Test by querying INFORMATION_SCHEMA
             const string testQuery = "SELECT TOP 1 SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA";
-            using var sqlConnection = CreateSqlConnection(connection);
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var opened = await connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is null)
+                return opened.ToNewResult<bool>();
+
+            await using var session = opened.Value;
+            var sqlConnection = session.Connection;
 
             using var command = new SqlCommand(testQuery, sqlConnection);
             var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
@@ -991,11 +1003,6 @@ public sealed class MsSqlSchemaDiscoverer : IMsSqlSchemaDiscoverer
         3 => new SetDefaultForeignKeyAction(),
         _ => new NoActionForeignKeyAction()
     };
-
-    private static SqlConnection CreateSqlConnection(MsSqlConnection connection)
-    {
-        return connection.CreatePooledConnection();
-    }
 
     private static bool MatchesLikePattern(string value, string pattern)
     {

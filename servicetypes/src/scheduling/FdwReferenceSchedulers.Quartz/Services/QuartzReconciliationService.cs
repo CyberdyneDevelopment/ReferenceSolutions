@@ -102,7 +102,8 @@ public sealed class QuartzReconciliationService : SchedulerBackgroundServiceBase
         // Runs in the system context: SchedulerBackgroundServiceBase elevates every pass (FDW-825),
         // so a tenant-scoped schedule is read and registered like any other.
 
-        var configsResult = await _quartzConfigProvider.Get(cancellationToken).ConfigureAwait(false);
+        // Record-only: reconciliation uses the scheduler configuration, not its description; it needs no DescriptionLanguage (FDW-10803). The level and caller are unchanged.
+        var configsResult = await _quartzConfigProvider.Get(ConfigurationLevels.WholeAggregate, ConfigurationReadOptions.WithoutFilledMembers, cancellationToken).ConfigureAwait(false);
         if (!configsResult.IsSuccess || configsResult.Value is null)
         {
             return GenericResult.Failure(configsResult.NoValueReason());

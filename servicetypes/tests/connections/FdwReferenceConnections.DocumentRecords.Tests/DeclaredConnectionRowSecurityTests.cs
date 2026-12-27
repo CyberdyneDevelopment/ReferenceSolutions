@@ -157,7 +157,7 @@ public sealed class DeclaredConnectionRowSecurityTests : IAsyncLifetime
     private static RecordNode Node(Person person) => new(Guid.CreateVersion7(), person.OrganizationId);
 
     private Task<IGenericResult<IOrganizationRevision>> Start(MsSqlDocumentRecordConnection connection, Person person)
-        => As(person, () => connection.Execute(new StartOrganizationRevisionCommand(person.OrganizationId), TestContext.Current.CancellationToken));
+        => As(person, () => connection.Execute(new StartOrganizationRevisionCommand(person.OrganizationId, person.TenantId), TestContext.Current.CancellationToken));
 
     private Task<IGenericResult<long>> Save(MsSqlDocumentRecordConnection connection, Person person, RecordNode node, long expectedRevision)
         => As(person, () => connection.Execute(new SaveRecordNodeCommand(node.OrganizationId, node, expectedRevision), TestContext.Current.CancellationToken));

@@ -11,6 +11,7 @@ using Fdw.Services.Connections.Maintenance;
 using Fdw.Services.Connections.MsSql.Logging;
 using Fdw.Services.Connections.Scripts;
 using FdwReferenceConnections.MsSql;
+using FdwReferenceConnections.MsSql.Logging;
 using Microsoft.Data.SqlClient;
 
 namespace FdwReferenceConnections.Script;
@@ -25,7 +26,7 @@ namespace FdwReferenceConnections.Script;
 /// in the database the connection is configured with and is one batch (no <c>GO</c>). A maintenance command (FDW-10372) runs the
 /// same way, one statement at a time.
 /// </remarks>
-public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintainedDataConnection
+public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintainedDataConnection, ILimitsScripts
 {
     private readonly MsSqlConnection _connection;
 
@@ -35,6 +36,12 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintained
     {
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
     }
+
+    /// <inheritdoc/>
+    public IGenericResult ScriptsAreLimited()
+        => _connection.KeepsSessions
+            ? GenericResult.Success()
+            : GenericResult.Failure(MsSqlSessionLogger.ScriptsNotLimited(_connection.ScriptLogger, _connection.ScriptConnectionName));
 
     /// <inheritdoc/>
     public Task<IGenericResult<T>> Execute<T>(IScriptedDataCommand<T> command, CancellationToken cancellationToken = default)
@@ -97,10 +104,13 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintained
 
         try
         {
-            var sqlConnection = _connection.CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await _connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<IReadOnlyList<IDictionary<string, object?>>>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
                 _connection.Attach(statement, sqlConnection);
 
                 var placed = await _connection.PlaceSessionContext(sqlConnection, statement, cancellationToken).ConfigureAwait(false);
@@ -136,18 +146,25 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintained
         var text = command.Text;
         var logger = _connection.ScriptLogger;
         var placement = MsSqlConnection.SessionContextPlacement.Separate;
-        SqlConnection? sqlConnection = null;
+        MsSqlSession? session = null;
         SqlDataReader? reader = null;
         try
         {
-            sqlConnection = _connection.CreatePooledConnection();
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var opened = await _connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is null)
+            {
+                await Release(null, statement, null).ConfigureAwait(false);
+                return opened.ToNewResult<IRecordSource<DataRecord>>();
+            }
+
+            session = opened.Value;
+            var sqlConnection = session.Connection;
             _connection.Attach(statement, sqlConnection);
 
             var placed = await _connection.PlaceSessionContext(sqlConnection, statement, cancellationToken).ConfigureAwait(false);
             if (!placed.IsSuccess || placed.Value is not { } placedContext)
             {
-                await Release(null, statement, sqlConnection).ConfigureAwait(false);
+                await Release(null, statement, session).ConfigureAwait(false);
                 return placed.ToNewResult<IRecordSource<DataRecord>>();
             }
 
@@ -156,17 +173,17 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintained
 
             reader = await statement.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             placement.Applied(sqlConnection);
-            return ScriptedRows.Open(reader, [reader, statement, sqlConnection], command.Take, ex => ReadFailed(statement, placedContext, ex, text), logger);
+            return ScriptedRows.Open(reader, [reader, statement, session], command.Take, ex => ReadFailed(statement, placedContext, ex, text), logger);
         }
         catch (SqlException ex)
         {
-            await Release(reader, statement, sqlConnection).ConfigureAwait(false);
+            await Release(reader, statement, session).ConfigureAwait(false);
             MsSqlConnectionLogger.SqlExecutionError(logger, text, ex.Message, ex.Number);
             return GenericResult<IRecordSource<DataRecord>>.Failure(_connection.FailureMessages(statement, placement, ex, text));
         }
         catch (Exception ex)
         {
-            await Release(reader, statement, sqlConnection).ConfigureAwait(false);
+            await Release(reader, statement, session).ConfigureAwait(false);
             MsSqlConnectionLogger.ExecutionException(logger, text, ex.Message);
             return GenericResult<IRecordSource<DataRecord>>.Failure(MsSqlConnectionLogger.SqlExecutionFailedWithMessage(logger, ex, text));
         }
@@ -186,8 +203,8 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintained
         return [MsSqlConnectionLogger.SqlExecutionFailedWithMessage(logger, exception, text)];
     }
 
-    // Releases what a stream that did not open holds: the reader, the statement, then the connection.
-    private static async Task Release(SqlDataReader? reader, SqlCommand statement, SqlConnection? sqlConnection)
+    // Releases what a stream that did not open holds: the reader, the statement, then the session.
+    private static async Task Release(SqlDataReader? reader, SqlCommand statement, MsSqlSession? session)
     {
         if (reader is not null)
         {
@@ -195,9 +212,9 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintained
         }
 
         await statement.DisposeAsync().ConfigureAwait(false);
-        if (sqlConnection is not null)
+        if (session is not null)
         {
-            await sqlConnection.DisposeAsync().ConfigureAwait(false);
+            await session.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -215,10 +232,13 @@ public sealed class MsSqlScriptConnection : IScriptedDataConnection, IMaintained
 
         try
         {
-            var sqlConnection = _connection.CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await _connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<int>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
                 _connection.Attach(statement, sqlConnection);
 
                 var placed = await _connection.PlaceSessionContext(sqlConnection, statement, cancellationToken).ConfigureAwait(false);

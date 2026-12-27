@@ -84,6 +84,7 @@ public class CreateDataStoreEndpoint : CreateDataStoreEndpointBase<IDataStoreImp
             ConnectionName = savedConfig.ConnectionId is null ? null : request.ConnectionName,
             Description = savedConfig.Description,
             ClassificationId = savedConfig.ClassificationId,
+            ShowInLineage = savedConfig.ShowInLineage,
             WriteMode = savedConfig.WriteMode,
             Paths = savedConfig.Paths?.Select(p => new DataStorePathResponse
             {

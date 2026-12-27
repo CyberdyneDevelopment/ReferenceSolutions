@@ -8,6 +8,7 @@ using Fdw.Data.Abstractions;
 using Fdw.Results;
 using Fdw.Services.Connections;
 using Fdw.Services.Connections.Abstractions;
+using Fdw.Data.Sqlite.ErrorHandlers;
 using Fdw.Data.Sqlite.Logging;
 using Fdw.Services.Connections.Sql;
 using Fdw.Data.Sqlite.Results;
@@ -101,7 +102,7 @@ internal sealed class SqliteDataConnectionTransaction : IDataConnectionTransacti
         catch (SqliteException ex)
         {
             return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, _connectionName)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(_logger, ex, _connectionName)));
         }
         catch (Exception ex)
         {
@@ -171,7 +172,7 @@ internal sealed class SqliteDataConnectionTransaction : IDataConnectionTransacti
         catch (SqliteException ex)
         {
             return GenericResult<T>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, _connectionName)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(_logger, ex, _connectionName)));
         }
         catch (Exception ex)
         {
@@ -196,8 +197,9 @@ internal sealed class SqliteDataConnectionTransaction : IDataConnectionTransacti
         }
         catch (Exception ex)
         {
+            // Why here too: SQLite checks a deferred foreign key at the commit (FDW-10657).
             return GenericResult.Failure(
-                SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, _connectionName));
+                SqliteErrorHandlers.FailureMessage(_logger, ex, _connectionName));
         }
     }
 

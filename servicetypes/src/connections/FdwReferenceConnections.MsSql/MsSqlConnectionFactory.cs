@@ -80,6 +80,13 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
     /// to the factory when the type registers it (FDW-4959). Null when the factory was built without its type: a connection must then state its own.
     /// </summary>
     public bool? DefaultBulkCopyTableLock { get; init; }
+
+    /// <summary>
+    /// Gets the host's decisions about sessions limited to their own database (FDW-10829), handed to the factory when the type registers it. Null when the
+    /// factory was built without its type: its connections then keep no answer of the reach check, and none is listed.
+    /// </summary>
+    public MsSqlSessionLimits? SessionLimits { get; init; }
+
     private readonly ILogger<MsSqlConnection> _connectionLogger;
     // Why the ACCESSOR and not an IAuthenticationContext: this factory is registered Singleton (the
     // three-phase eager-resolve/cache pattern requires it), so any IAuthenticationContext captured
@@ -302,6 +309,7 @@ public sealed class MsSqlConnectionFactory : ServiceFactoryBase<IGenericConnecti
             ProbeTimeoutSeconds = probeTimeout.Value,
             SessionContextApplyTimeoutSeconds = applyTimeout.Value,
             BulkCopySettings = bulkCopy.Value!,
+            SessionLimits = SessionLimits,
         });
     }
 

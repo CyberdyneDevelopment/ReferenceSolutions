@@ -63,7 +63,7 @@ public sealed class MsSqlConnectionType
     /// which schema, how it authenticates, whether it trusts a certificate) has no default.
     /// </summary>
     public override IReadOnlyDictionary<string, object> DeclaredDefaults
-        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(MsSqlConnectionConfiguration.Port), 1433), (nameof(MsSqlConnectionConfiguration.Encrypt), true), (nameof(MsSqlConnectionConfiguration.EnableConnectionPooling), true), (nameof(MsSqlConnectionConfiguration.MinPoolSize), 0), (nameof(MsSqlConnectionConfiguration.MaxPoolSize), 100), (nameof(MsSqlConnectionConfiguration.EnableMultipleActiveResultSets), false), (nameof(MsSqlConnectionConfiguration.AutoDiscoverSchema), false), (nameof(IDatabaseConnectionConfiguration.MaxParametersBeforeTempTable), 50), (nameof(MsSqlConnectionConfiguration.CommandTimeoutSeconds), 30), (nameof(MsSqlConnectionConfiguration.ConnectionTimeoutSeconds), 15), (nameof(MsSqlConnectionConfiguration.ProbeTimeoutSeconds), 5), (nameof(MsSqlConnectionConfiguration.SessionContextApplyTimeoutSeconds), 5), (nameof(MsSqlConnectionConfiguration.BulkCopyBatchSize), 1000), (nameof(MsSqlConnectionConfiguration.BulkCopyTimeoutSeconds), 300), (nameof(MsSqlConnectionConfiguration.BulkCopyTableLock), false));
+        => _declaredDefaults ??= ServiceTypeDefaults.With(base.DeclaredDefaults, (nameof(MsSqlConnectionConfiguration.Port), 1433), (nameof(MsSqlConnectionConfiguration.Encrypt), true), (nameof(MsSqlConnectionConfiguration.EnableConnectionPooling), true), (nameof(MsSqlConnectionConfiguration.MinPoolSize), 0), (nameof(MsSqlConnectionConfiguration.MaxPoolSize), 100), (nameof(MsSqlConnectionConfiguration.EnableMultipleActiveResultSets), false), (nameof(MsSqlConnectionConfiguration.AutoDiscoverSchema), false), (nameof(IDatabaseConnectionConfiguration.MaxParametersBeforeTempTable), 50), (nameof(MsSqlConnectionConfiguration.CommandTimeoutSeconds), 30), (nameof(MsSqlConnectionConfiguration.ConnectionTimeoutSeconds), 15), (nameof(MsSqlConnectionConfiguration.ProbeTimeoutSeconds), 5), (nameof(MsSqlConnectionConfiguration.SessionContextApplyTimeoutSeconds), 5), (nameof(MsSqlConnectionConfiguration.BulkCopyBatchSize), 1000), (nameof(MsSqlConnectionConfiguration.BulkCopyTimeoutSeconds), 300), (nameof(MsSqlConnectionConfiguration.BulkCopyTableLock), false), (MsSqlSessionSettings.KeptSeconds, 300), (MsSqlSessionSettings.Listed, (IReadOnlyList<Guid>)[]));
 
     private IReadOnlyDictionary<string, object>? _declaredDefaults;
 
@@ -178,6 +178,20 @@ public sealed class MsSqlConnectionType
             var bulkTableLock = DeclaredSetting.Flag(this, nameof(MsSqlConnectionConfiguration.BulkCopyTableLock), registrationLogger);
             if (bulkTableLock.IsFailure) return bulkTableLock.ToNewResult<IHostApplicationBuilder>();
 
+            // Sessions limited to their own database (FDW-10829): the operator's list, and how long the answer of the reach check is kept.
+            var reachKept = DeclaredSetting.ConfiguredCount(builder, MsSqlSessionSettings.Section, this, MsSqlSessionSettings.KeptSeconds, registrationLogger);
+            if (reachKept.IsFailure) return reachKept.ToNewResult<IHostApplicationBuilder>();
+            var listed = MsSqlSessionSettings.ListedConnections(builder, this, registrationLogger);
+            if (listed.IsFailure || listed.Value is not { } listedConnections) return listed.ToNewResult<IHostApplicationBuilder>();
+            if (listedConnections.Count > 0)
+            {
+                builder.Services.AddSingleton<IHostedService>(sp => new MsSqlListedConnectionsReport(
+                    listedConnections,
+                    sp.GetRequiredService<IConnectionConfigurationProvider>(),
+                    sp.GetRequiredService<IAuthenticationContextAccessor>(),
+                    sp.GetRequiredService<ILogger<MsSqlListedConnectionsReport>>()));
+            }
+
             // Why Singleton: MsSqlConnectionFactory is itself Singleton (required for the three-phase
             // eager-resolve/cache pattern), so it cannot safely ctor-inject a Scoped IAuthenticationContext
             // (captive dependency). IAuthenticationContextAccessor is AsyncLocal-backed, so it is safe to
@@ -214,6 +228,7 @@ public sealed class MsSqlConnectionType
                     DefaultBulkCopyBatchSize = bulkBatchSize.Value,
                     DefaultBulkCopyTimeoutSeconds = bulkTimeout.Value,
                     DefaultBulkCopyTableLock = bulkTableLock.Value,
+                    SessionLimits = new MsSqlSessionLimits(TimeSpan.FromSeconds(reachKept.Value), listedConnections, TimeProvider.System),
                 },
                 ServiceLifetime.Singleton));
             builder.Services.TryAdd(new ServiceDescriptor(

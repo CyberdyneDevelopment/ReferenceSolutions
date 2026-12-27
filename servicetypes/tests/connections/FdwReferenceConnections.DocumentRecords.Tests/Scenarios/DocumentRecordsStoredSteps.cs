@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Fdw.Documents.Records.Abstractions;
 using Fdw.Documents.Records.Abstractions.Commands;
 using Fdw.Documents.Records.Abstractions.Definitions;
+using Fdw.Documents.Records.Abstractions.Links;
 using Fdw.Documents.Records.Abstractions.Results;
 using Fdw.Results;
 using FdwReferenceConnections.DocumentRecords.Rows;
@@ -33,6 +34,8 @@ internal sealed class DocumentRecordsStoredSteps
     private Guid _recordId;
     private Guid _ruleId;
     private long _revisionBeforeLastMove;
+    private Guid _workspaceId;
+    private Guid _linkedDocumentId;
     private readonly ScenarioRefusal _refusals;
     private IReminderEntry? _reminder;
     private IReadOnlyList<IWorkflowStageDefinition> _stages = [];
@@ -199,7 +202,7 @@ internal sealed class DocumentRecordsStoredSteps
         _recordId = Guid.CreateVersion7();
         _requirementId = Guid.CreateVersion7();
         _ruleId = Guid.CreateVersion7();
-        var started = await Connection.Execute<IOrganizationRevision>(new StartOrganizationRevisionCommand(_organization), CancellationToken.None).ConfigureAwait(false);
+        var started = await Connection.Execute<IOrganizationRevision>(new StartOrganizationRevisionCommand(_organization, _tenant), CancellationToken.None).ConfigureAwait(false);
         started.IsSuccess.ShouldBeTrue(started.CurrentMessage);
         _revision = started.Value.ShouldNotBeNull().Revision;
 
@@ -284,6 +287,75 @@ internal sealed class DocumentRecordsStoredSteps
         read.IsSuccess.ShouldBeTrue(read.CurrentMessage);
         read.Value.ShouldNotBeNull().ShouldBeEmpty();
     }
+
+    [Given("a workspace whose id the database made")]
+    public async Task AWorkspace()
+    {
+        _workspaceId = await ScratchDocumentRecordsDb.NewDatabaseId().ConfigureAwait(false);
+        _workspaceId.Version.ShouldBe(4);
+    }
+
+    [When("the document {string} is linked to the workspace")]
+    public async Task LinkToTheWorkspace(string title)
+    {
+        _linkedDocumentId = Guid.CreateVersion7();
+        var started = await Connection.Execute<IOrganizationRevision>(new StartOrganizationRevisionCommand(_organization, _tenant), CancellationToken.None).ConfigureAwait(false);
+        started.IsSuccess.ShouldBeTrue(started.CurrentMessage);
+        var saved = await Connection.Execute<long>(
+            new SaveDocumentRecordCommand(
+                _organization,
+                new DocumentRecordRow(_linkedDocumentId, _organization, "WorkspaceDocument", title, "WorkspaceDocumentActive", null, DateTimeOffset.UtcNow, null),
+                started.Value.ShouldNotBeNull().Revision),
+            CancellationToken.None).ConfigureAwait(false);
+        saved.IsSuccess.ShouldBeTrue(saved.CurrentMessage);
+        var linked = await Connection.Execute<long>(
+            new AddDocumentLinkCommand(
+                _organization,
+                new DocumentLinkRow(Guid.CreateVersion7(), _organization, _linkedDocumentId, "BelongsToWorkspace", "Workspace", _workspaceId),
+                saved.Value),
+            CancellationToken.None).ConfigureAwait(false);
+        linked.IsSuccess.ShouldBeTrue(linked.CurrentMessage);
+    }
+
+    [Then("the workspace's links hold the document {string}")]
+    public async Task WorkspaceLinksHold(string title)
+    {
+        var links = await LinksTo(_workspaceId).ConfigureAwait(false);
+        links.IsSuccess.ShouldBeTrue(links.CurrentMessage);
+        var link = links.Value.ShouldNotBeNull().ShouldHaveSingleItem();
+        link.DocumentId.ShouldBe(_linkedDocumentId);
+        link.TargetId.ShouldBe(_workspaceId);
+        var document = await Connection.Execute<IDocumentRecord>(new GetDocumentRecordCommand(_organization, link.DocumentId), CancellationToken.None).ConfigureAwait(false);
+        document.IsSuccess.ShouldBeTrue(document.CurrentMessage);
+        document.Value.ShouldNotBeNull().Title.ShouldBe(title);
+    }
+
+    [When("the links to a target with an empty id are listed")]
+    public async Task ListLinksToNoId()
+    {
+        var links = await LinksTo(Guid.Empty).ConfigureAwait(false);
+        _refusals.Refusal = links.IsFailure ? links : null;
+    }
+
+    [When("the organization's records are started")]
+    public async Task StartRecords()
+    {
+        var started = await Connection.Execute<IOrganizationRevision>(new StartOrganizationRevisionCommand(_organization, _tenant), CancellationToken.None).ConfigureAwait(false);
+        started.IsSuccess.ShouldBeTrue(started.CurrentMessage);
+    }
+
+    // No command reads the tenant back, so the step asks the table and fails when the row lacks it.
+    [Then("the database holds the organization's revision with its tenant")]
+    public Task RevisionHoldsItsTenant() =>
+        ScratchDocumentRecordsDb.Exec(
+            $"IF NOT EXISTS (SELECT 1 FROM doc.OrganizationRevision WHERE OrganizationId = '{_organization}' AND TenantId = '{_tenant}') "
+            + "THROW 50000, 'the revision does not hold the tenant of its organization', 1;");
+
+    [Then("the list is refused as DocumentRecordCommandRefused")]
+    public void ListRefused() => _refusals.Refused("DocumentRecordCommandRefused");
+
+    private Task<IGenericResult<IReadOnlyList<IDocumentLink>>> LinksTo(Guid targetId) =>
+        Connection.Execute<IReadOnlyList<IDocumentLink>>(new ListLinksToCommand(_organization, "Workspace", targetId), CancellationToken.None);
 
     private static IEnumerable<KeyValuePair<string, string>> Pairs(string list) =>
         list.Split(',').Select(pair => pair.Split('=')).Select(parts => new KeyValuePair<string, string>(parts[0], parts[1]));

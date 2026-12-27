@@ -130,6 +130,9 @@ public sealed class RecursiveComposeReadTests
 
         public IReadOnlyList<IDataStore> DataStores => _stores;
 
+        /// <inheritdoc/>
+        public Guid? SystemContextTenant => null;
+
         public void Seed(Type rowType, params object[] rows) => _childrenByType[rowType] = rows.ToList();
 
         public Task<IGenericResult<T>> Execute<T>(IDataCommand command, CancellationToken cancellationToken = default)

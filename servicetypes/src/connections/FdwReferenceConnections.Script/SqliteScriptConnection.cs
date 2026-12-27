@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.RowSources.Abstractions;
 using Fdw.Messages;
+using Fdw.Data.Sqlite.ErrorHandlers;
 using Fdw.Data.Sqlite.Logging;
 using Fdw.Results;
 using Fdw.Services.Connections.Abstractions;
@@ -20,7 +21,7 @@ namespace FdwReferenceConnections.Script;
 /// wrote with named parameters, as a query that answers its rows or as a command that answers the rows it affected. Values are
 /// driver parameters, never part of the text.
 /// </summary>
-public sealed class SqliteScriptConnection : IScriptedDataConnection
+public sealed class SqliteScriptConnection : IScriptedDataConnection, ILimitsScripts
 {
     private readonly FdwReferenceConnections.Sqlite.SqliteConnection _connection;
 
@@ -30,6 +31,10 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
     {
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
     }
+
+    /// <inheritdoc/>
+    /// <remarks>Every script runs under a <see cref="SqliteAttachLimit"/>.</remarks>
+    public IGenericResult ScriptsAreLimited() => GenericResult.Success();
 
     /// <inheritdoc/>
     public Task<IGenericResult<T>> Execute<T>(IScriptedDataCommand<T> command, CancellationToken cancellationToken = default)
@@ -58,6 +63,7 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
             await using (adoConnection.ConfigureAwait(false))
             {
                 await adoConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                using var limit = new SqliteAttachLimit(adoConnection);
                 using var statement = ScriptStatement(command);
                 statement.Connection = adoConnection;
                 SqliteConnectionLog.ExecutingCommand(logger, name, command.Text, statement.Parameters.Count);
@@ -69,7 +75,7 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
         catch (SqliteException ex)
         {
             return GenericResult<IReadOnlyList<IDictionary<string, object?>>>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(logger, ex, name)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(logger, ex, name)));
         }
         catch (Exception ex)
         {
@@ -87,20 +93,22 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
         var name = _connection.ScriptConnectionName;
         var statement = ScriptStatement(command);
         Microsoft.Data.Sqlite.SqliteConnection? adoConnection = null;
+        SqliteAttachLimit? limit = null;
         SqliteDataReader? reader = null;
         try
         {
             adoConnection = _connection.CreateAdoConnection();
             await adoConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            limit = new SqliteAttachLimit(adoConnection);
             statement.Connection = adoConnection;
             SqliteConnectionLog.ExecutingCommand(logger, name, command.Text, statement.Parameters.Count);
 
             reader = await statement.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            return ScriptedRows.Open(reader, [reader, statement, adoConnection], command.Take, ex => ReadFailed(ex, name), logger);
+            return ScriptedRows.Open(reader, [reader, statement, limit, adoConnection], command.Take, ex => ReadFailed(ex, name), logger);
         }
         catch (Exception ex)
         {
-            await Release(reader, statement, adoConnection).ConfigureAwait(false);
+            await Release(reader, statement, limit, adoConnection).ConfigureAwait(false);
             return GenericResult<IRecordSource<DataRecord>>.Failure(ReadFailed(ex, name));
         }
     }
@@ -110,12 +118,13 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
     {
         var logger = _connection.ScriptLogger;
         return exception is SqliteException sqlite
-            ? ExceptionResultExtensions.FlattenException(sqlite).Prepend(SqliteConnectionLog.ExecutionFailedWithException(logger, sqlite, name))
+            ? ExceptionResultExtensions.FlattenException(sqlite).Prepend(SqliteErrorHandlers.FailureMessage(logger, sqlite, name))
             : [SqliteConnectionLog.ExecutionFailedWithException(logger, exception, name)];
     }
 
-    // Releases what a stream that did not open holds: the reader, the statement, then the connection.
-    private static async Task Release(SqliteDataReader? reader, SqliteCommand statement, Microsoft.Data.Sqlite.SqliteConnection? adoConnection)
+    // Releases what a stream that did not open holds: the reader, the statement, the limit, then the connection.
+    private static async Task Release(
+        SqliteDataReader? reader, SqliteCommand statement, SqliteAttachLimit? limit, Microsoft.Data.Sqlite.SqliteConnection? adoConnection)
     {
         if (reader is not null)
         {
@@ -123,6 +132,7 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
         }
 
         await statement.DisposeAsync().ConfigureAwait(false);
+        limit?.Dispose();
         if (adoConnection is not null)
         {
             await adoConnection.DisposeAsync().ConfigureAwait(false);
@@ -139,6 +149,7 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
             await using (adoConnection.ConfigureAwait(false))
             {
                 await adoConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                using var limit = new SqliteAttachLimit(adoConnection);
                 using var statement = ScriptStatement(command);
                 statement.Connection = adoConnection;
                 SqliteConnectionLog.ExecutingCommand(logger, name, command.Text, statement.Parameters.Count);
@@ -151,7 +162,7 @@ public sealed class SqliteScriptConnection : IScriptedDataConnection
         catch (SqliteException ex)
         {
             return GenericResult<int>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(logger, ex, name)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(logger, ex, name)));
         }
         catch (Exception ex)
         {

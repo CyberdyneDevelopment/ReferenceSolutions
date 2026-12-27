@@ -185,14 +185,14 @@ internal sealed class OwedFireSteps
         _configured = [];
         var gone = new Mock<IGenericResult<IScheduleImplementationConfiguration>>();
         gone.SetupGet(r => r.IsSuccess).Returns(true);
-        _schedules.Setup(s => s.Get(ScheduleId, It.IsAny<CancellationToken>())).ReturnsAsync(gone.Object);
+        _schedules.Setup(s => s.Get(ScheduleId, ConfigurationLevels.WholeAggregate, It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(gone.Object);
     }
 
     [When("the nightly schedule is unreadable")]
     public void TheScheduleIsUnreadable()
     {
         _configured = [];
-        _schedules.Setup(s => s.Get(ScheduleId, It.IsAny<CancellationToken>()))
+        _schedules.Setup(s => s.Get(ScheduleId, ConfigurationLevels.WholeAggregate, It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IScheduleImplementationConfiguration>.Failure(new GenericMessage("The schedule row could not be read")));
     }
 
@@ -202,6 +202,9 @@ internal sealed class OwedFireSteps
         var rows = new Mock<IDomainConfigurationProvider<ISchedulerImplementationConfiguration>>();
         rows.Setup(r => r.Get(It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IReadOnlyList<ISchedulerImplementationConfiguration>>.Success([new Mock<ISchedulerImplementationConfiguration>().Object]));
+        // Reconciliation states WithoutFilledMembers now (FDW-10803); answer that GetAll overload with the no-argument setup above.
+        rows.Setup(r => r.Get(It.IsAny<int>(), It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((int level, ConfigurationReadOptions options, CancellationToken ct) => rows.Object.Get(ct));
         var factory = new Mock<IQuartzSchedulingFactory>();
         factory.Setup(f => f.Create(It.IsAny<IGenericConfiguration>())).Returns(GenericResult<IFrameworkSchedulingService>.Success(_service.Object));
         var role = new Mock<ISlotRole>();

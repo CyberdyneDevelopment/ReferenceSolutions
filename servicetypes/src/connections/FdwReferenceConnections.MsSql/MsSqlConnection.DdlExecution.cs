@@ -25,8 +25,12 @@ public sealed partial class MsSqlConnection
         var current = string.Empty;
         try
         {
-            await using var sqlConnection = CreatePooledConnection();
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is null)
+                return opened;
+
+            await using var session = opened.Value;
+            var sqlConnection = session.Connection;
             await using var transaction = (SqlTransaction)await sqlConnection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
             foreach (var statement in statements)

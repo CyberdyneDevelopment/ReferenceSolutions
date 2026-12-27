@@ -67,10 +67,13 @@ public sealed partial class MsSqlConnection : IVectorizedDataConnection
 
         try
         {
-            var sqlConnection = CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<object>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
                 Attach(command, sqlConnection);
 
                 var placed = await PlaceSessionContext(sqlConnection, command, cancellationToken).ConfigureAwait(false);

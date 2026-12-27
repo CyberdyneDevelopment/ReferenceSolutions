@@ -113,6 +113,9 @@ internal sealed class SchedulesHeldByIdSteps
         scheduler.SetupGet(s => s.ScheduleContainerName).Returns("Schedule");
         var schedulers = new Mock<IDomainConfigurationProvider<ISchedulerImplementationConfiguration>>();
         schedulers.Setup(r => r.Get(It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<IReadOnlyList<ISchedulerImplementationConfiguration>>.Success([scheduler.Object]));
+        // Reconciliation states WithoutFilledMembers now (FDW-10803); answer that GetAll overload with the no-argument setup above.
+        schedulers.Setup(r => r.Get(It.IsAny<int>(), It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((int level, ConfigurationReadOptions options, CancellationToken ct) => schedulers.Object.Get(ct));
         var schedules = new Mock<IScheduleConfigurationProvider>();
         schedules.Setup(s => s.Get(ConfigurationLevels.WholeAggregate, It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IReadOnlyList<IScheduleImplementationConfiguration>>.Success(_rows));

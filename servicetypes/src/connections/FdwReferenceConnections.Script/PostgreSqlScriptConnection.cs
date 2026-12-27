@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Data;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +12,7 @@ using Fdw.Services.Connections.Maintenance;
 using Fdw.Services.Connections.PostgreSql.Logging;
 using Fdw.Services.Connections.Scripts;
 using FdwReferenceConnections.PostgreSql;
+using FdwReferenceConnections.PostgreSql.Logging;
 using Npgsql;
 
 namespace FdwReferenceConnections.Script;
@@ -23,8 +23,16 @@ namespace FdwReferenceConnections.Script;
 /// parameters, never part of the text, and the script is one command on the connection's database. A maintenance command
 /// (FDW-10372) runs one statement at a time.
 /// </summary>
-public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaintainedDataConnection
+public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaintainedDataConnection, ILimitsScripts
 {
+    // Whether the login has, or can take, a right that reaches outside its database. By session_user, which a script cannot change without being a superuser.
+    private const string ServerRightsText = """
+        SELECT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_roles
+            WHERE (rolsuper OR rolname IN ('pg_execute_server_program', 'pg_read_server_files', 'pg_write_server_files'))
+              AND pg_catalog.pg_has_role(session_user, oid, 'MEMBER'))
+        """;
+
     private readonly PostgreSqlConnection _connection;
 
     /// <summary>Initializes a new instance of the <see cref="PostgreSqlScriptConnection"/> class.</summary>
@@ -33,6 +41,10 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaint
     {
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
     }
+
+    /// <inheritdoc/>
+    /// <remarks>A PostgreSQL session reaches its own database alone, unless its login has rights on the server; each script checks that before it runs.</remarks>
+    public IGenericResult ScriptsAreLimited() => GenericResult.Success();
 
     /// <inheritdoc/>
     public Task<IGenericResult<T>> Execute<T>(IScriptedDataCommand<T> command, CancellationToken cancellationToken = default)
@@ -77,8 +89,7 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaint
         var logger = _connection.ScriptLogger;
         try
         {
-            var inner = _connection.InnerConnection;
-            var own = inner.CloneWith(inner.ConnectionString);
+            var own = Clone();
             await using (own.ConfigureAwait(false))
             {
                 await own.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -124,7 +135,10 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaint
         try
         {
             using var statement = ScriptStatement(command);
-            await OpenForScript(statement, command.Text, cancellationToken).ConfigureAwait(false);
+            await using var own = Clone();
+            var opened = await OpenForScript(own, statement, command.Text, cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure)
+                return opened.ToNewResult<IReadOnlyList<IDictionary<string, object?>>>();
 
             using var reader = await statement.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             return await ScriptedRows.Read(reader, command.Take, logger, cancellationToken).ConfigureAwait(false);
@@ -141,7 +155,7 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaint
     }
 
     // Streams the rows (FDW-4903) on a clone of the connection: CloneWith keeps its password, SSL settings and command timeout,
-    // all of which are in its connection string. Why a clone and not the shared connection a read uses: the reader stays open
+    // all of which are in its connection string. Why a clone and not the shared connection: the reader stays open
     // while the rows are read, and an open reader would hold the shared connection from every other command until it ended. The
     // clone, the statement and the reader belong to the record source, which releases them when the read ends.
     private async Task<IGenericResult<IRecordSource<DataRecord>>> StreamScript(IScriptStreamCommand command, CancellationToken cancellationToken)
@@ -152,12 +166,13 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaint
         NpgsqlDataReader? reader = null;
         try
         {
-            var inner = _connection.InnerConnection;
-            streamConnection = inner.CloneWith(inner.ConnectionString);
-            await streamConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            PostgreSqlConnectionLog.ConnectionOpened(logger, _connection.ScriptConnectionName);
-            statement.Connection = streamConnection;
-            PostgreSqlConnectionLog.ExecutingSqlCommand(logger, command.Text, statement.Parameters.Count);
+            streamConnection = Clone();
+            var opened = await OpenForScript(streamConnection, statement, command.Text, cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure)
+            {
+                await Release(null, statement, streamConnection).ConfigureAwait(false);
+                return opened.ToNewResult<IRecordSource<DataRecord>>();
+            }
 
             reader = await statement.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             return ScriptedRows.Open(reader, [reader, statement, streamConnection], command.Take, ex => ReadFailed(ex, command.Text), logger);
@@ -201,7 +216,10 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaint
         try
         {
             using var statement = ScriptStatement(command);
-            await OpenForScript(statement, command.Text, cancellationToken).ConfigureAwait(false);
+            await using var own = Clone();
+            var opened = await OpenForScript(own, statement, command.Text, cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure)
+                return opened.ToNewResult<int>();
 
             var affected = await statement.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             PostgreSqlConnectionLog.SqlCommandExecuted(logger, command.Text, affected);
@@ -226,18 +244,29 @@ public sealed class PostgreSqlScriptConnection : IScriptedDataConnection, IMaint
         return PostgreSqlConnection.OutranCommandTimeout(exception) ? messages.Prepend(_connection.CommandTimedOut(text)) : messages;
     }
 
-    // The connection is opened on first use, as every other command on it does, and the script runs on it.
-    private async Task OpenForScript(NpgsqlCommand statement, string text, CancellationToken cancellationToken)
+    // A connection of the script's own, with the password, SSL settings and command timeout of the shared one. What a script leaves on a session (a role it
+    // took, a setting it changed) never meets the shared connection's commands.
+    private NpgsqlConnection Clone()
     {
         var inner = _connection.InnerConnection;
+        return inner.CloneWith(inner.ConnectionString);
+    }
+
+    // Opens the script's connection, and refuses the script when its login has rights outside the connection's database.
+    private async Task<IGenericResult> OpenForScript(NpgsqlConnection own, NpgsqlCommand statement, string text, CancellationToken cancellationToken)
+    {
         var logger = _connection.ScriptLogger;
-        if (inner.State != ConnectionState.Open)
+        await own.OpenAsync(cancellationToken).ConfigureAwait(false);
+        PostgreSqlConnectionLog.ConnectionOpened(logger, _connection.ScriptConnectionName);
+
+        using (var rights = new NpgsqlCommand(ServerRightsText, own))
         {
-            await inner.OpenAsync(cancellationToken).ConfigureAwait(false);
-            PostgreSqlConnectionLog.ConnectionOpened(logger, _connection.ScriptConnectionName);
+            if (await rights.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not false)
+                return GenericResult.Failure(PostgreSqlScriptLimitLogger.ServerRightsRefused(logger, _connection.ScriptConnectionName));
         }
 
-        statement.Connection = inner;
+        statement.Connection = own;
         PostgreSqlConnectionLog.ExecutingSqlCommand(logger, text, statement.Parameters.Count);
+        return GenericResult.Success();
     }
 }

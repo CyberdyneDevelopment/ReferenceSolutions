@@ -564,11 +564,12 @@ public static class MsSqlSchemaCommands
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        // For now, delegate to internal implementation
-        // MsSqlConnection exposes ConnectionString but not SqlConnection directly
-        // We can create a temporary SqlConnection for schema discovery
-        using var sqlConnection = connection.CreatePooledConnection();
-        await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var opened = await connection.OpenSession(cancellationToken).ConfigureAwait(false);
+        if (opened.IsFailure || opened.Value is null)
+            return opened.ToNewResult<List<string>>();
+
+        await using var session = opened.Value;
+        var sqlConnection = session.Connection;
         return await DiscoverSchemasInternal(sqlConnection, options, logger, cancellationToken).ConfigureAwait(false);
     }
 
@@ -579,8 +580,12 @@ public static class MsSqlSchemaCommands
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        using var sqlConnection = connection.CreatePooledConnection();
-        await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var opened = await connection.OpenSession(cancellationToken).ConfigureAwait(false);
+        if (opened.IsFailure || opened.Value is null)
+            return opened.ToNewResult<DiscoveredPath>();
+
+        await using var session = opened.Value;
+        var sqlConnection = session.Connection;
         return await DiscoverPathInternal(sqlConnection, schemaName, options, logger, cancellationToken).ConfigureAwait(false);
     }
 
@@ -591,8 +596,12 @@ public static class MsSqlSchemaCommands
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        using var sqlConnection = connection.CreatePooledConnection();
-        await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var opened = await connection.OpenSession(cancellationToken).ConfigureAwait(false);
+        if (opened.IsFailure || opened.Value is null)
+            return opened.ToNewResult<DiscoveredContainer>();
+
+        await using var session = opened.Value;
+        var sqlConnection = session.Connection;
         return await DiscoverContainerInternal(sqlConnection, schemaName, tableName, logger, cancellationToken).ConfigureAwait(false);
     }
 

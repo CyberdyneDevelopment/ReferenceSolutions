@@ -12,6 +12,7 @@ using Fdw.Data.Abstractions.Mappers.PocoMappers;
 using Fdw.Results;
 using Fdw.Services.Connections;
 using Fdw.Services.Connections.Abstractions;
+using Fdw.Data.Sqlite.ErrorHandlers;
 using Fdw.Data.Sqlite.Logging;
 using Fdw.Services.Connections.Sql;
 using Microsoft.Data.Sqlite;
@@ -131,7 +132,7 @@ public sealed partial class SqliteConnection
         catch (SqliteException ex)
         {
             return GenericResult<T>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, Configuration.Name)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(_logger, ex, Configuration.Name)));
         }
         catch (Exception ex)
         {
@@ -161,7 +162,7 @@ public sealed partial class SqliteConnection
         catch (SqliteException ex)
         {
             return GenericResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, Configuration.Name)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(_logger, ex, Configuration.Name)));
         }
         catch (Exception ex)
         {
@@ -213,7 +214,7 @@ public sealed partial class SqliteConnection
         catch (SqliteException ex)
         {
             return GenericResult<IEnumerable<object>>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, Configuration.Name)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(_logger, ex, Configuration.Name)));
         }
         catch (Exception ex)
         {
@@ -614,7 +615,7 @@ public sealed partial class SqliteConnection
             if (reader is not null) await reader.DisposeAsync().ConfigureAwait(false);
             if (adoConnection is not null) await adoConnection.DisposeAsync().ConfigureAwait(false);
             return GenericResult<IRecordSource<DataRecord>>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, Configuration.Name)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(_logger, ex, Configuration.Name)));
         }
     }
 }

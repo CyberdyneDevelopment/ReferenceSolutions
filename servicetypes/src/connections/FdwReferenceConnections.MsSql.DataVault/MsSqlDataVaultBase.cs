@@ -58,14 +58,14 @@ public abstract class MsSqlDataVaultBase : DataVaultBase
         if (connectionResult.Value is not IPooledConnectionSource msSqlConnection)
             return GenericResult<T>.Failure(MsSqlDataVaultLog.ConnectionNotMsSql(Logger, Name));
 
-        var openResult = await OpenConnection(msSqlConnection, cancellationToken).ConfigureAwait(false);
+        var openResult = await OpenSession(msSqlConnection, cancellationToken).ConfigureAwait(false);
         if (!openResult.IsSuccess || openResult.Value is null)
             return openResult.ToNewResult<T>();
 
-        var sqlConnection = openResult.Value;
-        await using (sqlConnection.ConfigureAwait(false))
+        var session = openResult.Value;
+        await using (session.ConfigureAwait(false))
         {
-            var command = new SqlCommand(sql, sqlConnection);
+            var command = new SqlCommand(sql, (SqlConnection)session.Connection);
             await using (command.ConfigureAwait(false))
             {
                 AddParameters(command, parameters);
@@ -95,14 +95,14 @@ public abstract class MsSqlDataVaultBase : DataVaultBase
         if (connectionResult.Value is not IPooledConnectionSource msSqlConnection)
             return GenericResult<int>.Failure(MsSqlDataVaultLog.ConnectionNotMsSql(Logger, Name));
 
-        var openResult = await OpenConnection(msSqlConnection, cancellationToken).ConfigureAwait(false);
+        var openResult = await OpenSession(msSqlConnection, cancellationToken).ConfigureAwait(false);
         if (!openResult.IsSuccess || openResult.Value is null)
             return openResult.ToNewResult<int>();
 
-        var sqlConnection = openResult.Value;
-        await using (sqlConnection.ConfigureAwait(false))
+        var session = openResult.Value;
+        await using (session.ConfigureAwait(false))
         {
-            var command = new SqlCommand(sql, sqlConnection);
+            var command = new SqlCommand(sql, (SqlConnection)session.Connection);
             await using (command.ConfigureAwait(false))
             {
                 AddParameters(command, parameters);
@@ -151,14 +151,14 @@ public abstract class MsSqlDataVaultBase : DataVaultBase
         if (connectionResult.Value is not IPooledConnectionSource msSqlConnection)
             return GenericResult<IReadOnlyList<T>>.Failure(MsSqlDataVaultLog.ConnectionNotMsSql(Logger, Name));
 
-        var openResult = await OpenConnection(msSqlConnection, cancellationToken).ConfigureAwait(false);
+        var openResult = await OpenSession(msSqlConnection, cancellationToken).ConfigureAwait(false);
         if (!openResult.IsSuccess || openResult.Value is null)
             return openResult.ToNewResult<IReadOnlyList<T>>();
 
-        var sqlConnection = openResult.Value;
-        await using (sqlConnection.ConfigureAwait(false))
+        var session = openResult.Value;
+        await using (session.ConfigureAwait(false))
         {
-            var command = new SqlCommand(sql, sqlConnection);
+            var command = new SqlCommand(sql, (SqlConnection)session.Connection);
             await using (command.ConfigureAwait(false))
             {
                 AddParameters(command, parameters);
@@ -191,26 +191,27 @@ public abstract class MsSqlDataVaultBase : DataVaultBase
         }
     }
 
-    // Why: the vault opens its OWN pooled SqlConnection from the resolved MsSql connection's
-    // internal connection-string factory. The shared MsSqlConnection.GetOpenSqlConnection seam was
+    // Why: the vault opens its OWN pooled session of the resolved MsSql connection. The shared MsSqlConnection.GetOpenSqlConnection seam was
     // removed; the vault's connection is resolved once in system context (no authenticated user), so
     // the per-user SESSION_CONTEXT that seam set was already a no-op here — RLS user-scoping does not
-    // apply to the system-context vault login. Caller MUST dispose the returned connection.
-    private async Task<IGenericResult<SqlConnection>> OpenConnection(
+    // apply to the system-context vault login. Caller MUST dispose the returned session.
+    private async Task<IGenericResult<IPooledSession>> OpenSession(
         IPooledConnectionSource connection, CancellationToken cancellationToken)
     {
         try
         {
             // Why: the seam returns DbConnection so the abstraction carries no driver dependency;
             // this vault is MsSql-specific ADO, so anything else here is a wiring defect.
-            if (connection.CreatePooledConnection() is not SqlConnection sqlConnection)
-                return GenericResult<SqlConnection>.Failure(MsSqlDataVaultLog.ConnectionNotMsSql(Logger, Name));
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            return GenericResult<SqlConnection>.Success(sqlConnection);
+            var opened = await connection.OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session || session.Connection is SqlConnection)
+                return opened;
+
+            await session.DisposeAsync().ConfigureAwait(false);
+            return GenericResult<IPooledSession>.Failure(MsSqlDataVaultLog.ConnectionNotMsSql(Logger, Name));
         }
         catch (SqlException ex)
         {
-            return GenericResult<SqlConnection>.Failure(ExceptionResultExtensions.FlattenException(ex).Prepend(MsSqlDataVaultLog.QueryFailed(Logger, ex, Name)));
+            return GenericResult<IPooledSession>.Failure(ExceptionResultExtensions.FlattenException(ex).Prepend(MsSqlDataVaultLog.QueryFailed(Logger, ex, Name)));
         }
     }
 

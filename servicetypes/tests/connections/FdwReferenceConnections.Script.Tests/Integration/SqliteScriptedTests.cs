@@ -1,4 +1,5 @@
 using Fdw.Data.Sqlite;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -133,6 +134,47 @@ public sealed class SqliteScriptedTests : IAsyncLifetime
 
         result.IsSuccess.ShouldBeFalse();
         result.CurrentMessage.ShouldNotBeNull();
+    }
+
+    // FDW-10829: ATTACH and VACUUM INTO are refused on every route, and the pooled connection attaches again after a script.
+    [Theory]
+    [InlineData("ATTACH DATABASE ':memory:' AS outside")]
+    [InlineData("VACUUM INTO '{0}'")]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "Security")]
+    public async Task AScriptReachesNoOtherFile(string text)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var file = Path.Combine(Path.GetTempPath(), $"fdw-10829-{Guid.NewGuid():N}.db");
+        var script = text.Replace("{0}", file, StringComparison.Ordinal);
+
+        var ran = await _connection!.Execute(new ScriptRunCommand(script, []), token);
+        var read = await _connection.Execute(new ScriptReadCommand(script, [], null), token);
+        var streamed = await _connection.Execute(new ScriptStreamCommand(script, [], null), token);
+
+        ran.IsFailure.ShouldBeTrue();
+        read.IsFailure.ShouldBeTrue();
+        streamed.IsFailure.ShouldBeTrue();
+        File.Exists(file).ShouldBeFalse();
+        (await Insert(1, "Bills", 1960)).ShouldBe(1);
+    }
+
+    [Fact]
+    [Trait("Priority", "P0")]
+    [Trait("Category", "DataIntegrity")]
+    public async Task TheLimitOfAScriptEndsWithIt()
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var attach = connection.CreateCommand();
+        attach.CommandText = "ATTACH DATABASE ':memory:' AS outside";
+
+        using (new SqliteAttachLimit(connection))
+        {
+            await Should.ThrowAsync<Microsoft.Data.Sqlite.SqliteException>(() => attach.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+        }
+
+        await attach.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
     // FDW-4903: a streamed read answers a record source that reads each row when it is asked for.

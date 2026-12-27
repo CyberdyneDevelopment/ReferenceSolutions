@@ -277,7 +277,7 @@ public sealed class MsSqlMaintenanceTests : IAsyncDisposable
         accessor.SetupGet(a => a.Current).Returns(caller);
         // A declared store has no stored row, which the real provider answers with a success that holds no value.
         var rows = new Mock<IDomainConfigurationProvider<IDataStoreImplementationConfiguration>>(MockBehavior.Strict);
-        rows.Setup(r => r.Get(DeclaredStore, ConfigurationLevels.RecordOnly, It.IsAny<CancellationToken>()))
+        rows.Setup(r => r.Get(DeclaredStore, ConfigurationLevels.RecordOnly, It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IDataStoreImplementationConfiguration>.Success(default!));
         // Strict and without an answer: such a store has no stored connection to ask about.
         var purposes = new Mock<IConnectionPurposeGate>(MockBehavior.Strict);

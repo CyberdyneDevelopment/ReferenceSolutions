@@ -123,6 +123,18 @@ internal static class ScratchDocumentRecordsDb
     /// <summary>Runs statements on the scratch database, for the setup and the checks of a scenario.</summary>
     internal static Task Exec(string sql) => Run(ScratchConnectionString(), sql);
 
+    /// <summary>Has SQL Server make an id, as the seeds do for a default workspace.</summary>
+    /// <returns>The id.</returns>
+    internal static async Task<Guid> NewDatabaseId()
+    {
+        await using var connection = new SqlConnection(ScratchConnectionString());
+        await connection.OpenAsync(CancellationToken.None).ConfigureAwait(false);
+        await using var command = new SqlCommand("SELECT NEWID()", connection);
+        return await command.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false) is Guid id
+            ? id
+            : throw new InvalidOperationException("SQL Server answered no id.");
+    }
+
     private static string ScratchConnectionString() =>
         new SqlConnectionStringBuilder(ServerConnection) { InitialCatalog = Database, Pooling = false }.ConnectionString;
 

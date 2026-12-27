@@ -76,6 +76,7 @@ public class UpdateDataStoreEndpoint : UpdateDataStoreEndpointBase<IDataStoreImp
             // (a PATCH that leaves the connection alone carries no name to echo).
             Description = savedConfig.Description,
             ClassificationId = savedConfig.ClassificationId,
+            ShowInLineage = savedConfig.ShowInLineage,
             WriteMode = savedConfig.WriteMode,
             Paths = savedConfig.Paths?.Select(p => new DataStorePathResponse
             {

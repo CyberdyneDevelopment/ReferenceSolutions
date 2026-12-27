@@ -292,18 +292,20 @@ internal static class WriteStatements
 
     /// <summary>Starts the organization's records at revision 1; writes nothing when they were already started.</summary>
     /// <param name="organizationId">The organization.</param>
+    /// <param name="tenantId">The organization's tenant.</param>
     /// <returns>The statements; the last answers 1 when this started them.</returns>
     /// <remarks>The revision has no public id of its own (one per organization), so its row's Id is the organization's id.</remarks>
-    public static IReadOnlyList<RecordStatement> StartRevision(Guid organizationId) =>
+    public static IReadOnlyList<RecordStatement> StartRevision(Guid organizationId, Guid tenantId) =>
     [
         RecordStatement.Of(
             "StartOrganizationRevision",
             """
-            INSERT INTO doc.OrganizationRevision (Id, OrganizationId, Revision)
-            SELECT @OrganizationId, @OrganizationId, 1
+            INSERT INTO doc.OrganizationRevision (Id, OrganizationId, Revision, TenantId)
+            SELECT @OrganizationId, @OrganizationId, 1, @TenantId
              WHERE NOT EXISTS (SELECT 1 FROM doc.OrganizationRevision WITH (UPDLOCK, HOLDLOCK) WHERE OrganizationId = @OrganizationId);
             """,
-            RecordStatement.Id("@OrganizationId", organizationId)),
+            RecordStatement.Id("@OrganizationId", organizationId),
+            RecordStatement.Id("@TenantId", tenantId)),
     ];
 
     /// <summary>Adds a link from a document, once FDW's link rule passed it.</summary>

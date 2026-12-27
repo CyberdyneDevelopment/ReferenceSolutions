@@ -91,6 +91,9 @@ internal sealed class FireOnDemandSteps
         var schedulerRows = new Mock<IDomainConfigurationProvider<ISchedulerImplementationConfiguration>>();
         schedulerRows.Setup(r => r.Get(It.IsAny<CancellationToken>()))
             .ReturnsAsync(GenericResult<IReadOnlyList<ISchedulerImplementationConfiguration>>.Success([new Mock<ISchedulerImplementationConfiguration>().Object]));
+        // Reconciliation states WithoutFilledMembers now (FDW-10803); answer that GetAll overload with the no-argument setup above.
+        schedulerRows.Setup(r => r.Get(It.IsAny<int>(), It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((int level, ConfigurationReadOptions options, CancellationToken ct) => schedulerRows.Object.Get(ct));
         var factory = new Mock<IQuartzSchedulingFactory>();
         factory.Setup(f => f.Create(It.IsAny<IGenericConfiguration>())).Returns(GenericResult<IFrameworkSchedulingService>.Success(service.Object));
         var schedules = new Mock<IScheduleConfigurationProvider>();

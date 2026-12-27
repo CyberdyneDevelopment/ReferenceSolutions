@@ -45,6 +45,10 @@ public sealed class QuartzReconciliationServiceTests
             SchedulerRows
                 .Setup(r => r.Get(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(GenericResult<IReadOnlyList<ISchedulerImplementationConfiguration>>.Success([new Mock<ISchedulerImplementationConfiguration>().Object]));
+            // Reconciliation states WithoutFilledMembers now (FDW-10803); answer that GetAll overload with the no-argument setup above.
+            SchedulerRows
+                .Setup(r => r.Get(It.IsAny<int>(), It.IsAny<ConfigurationReadOptions>(), It.IsAny<CancellationToken>()))
+                .Returns((int level, ConfigurationReadOptions options, CancellationToken ct) => SchedulerRows.Object.Get(ct));
             Factory
                 .Setup(f => f.Create(It.IsAny<IGenericConfiguration>()))
                 .Returns(GenericResult<IFrameworkSchedulingService>.Success(Service.Object));

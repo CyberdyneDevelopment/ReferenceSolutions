@@ -69,7 +69,7 @@ public sealed class MsSqlConnectionSessionContextPlacementTests
     public async Task TheDenyPrincipalIsCarriedToo()
     {
         // No accessor context at all resolves to the reserved deny principal, and a carried context must
-        // say so exactly as the separate apply does: a UserId key, and nothing that widens it.
+        // say so exactly as the separate apply does: a UserId key, and every other key closed (FDW-10789), so the command's own SQL cannot set one.
         var connection = Connection(null);
         var command = TextCommand();
         using var unopened = connection.CreatePooledConnection();
@@ -77,8 +77,13 @@ public sealed class MsSqlConnectionSessionContextPlacementTests
         var placed = await connection.PlaceSessionContext(unopened, command, TestContext.Current.CancellationToken);
 
         placed.IsSuccess.ShouldBeTrue();
-        command.CommandText.ShouldStartWith("BEGIN TRY EXEC sp_set_session_context @key = N'UserId', @value = @__fdwctx_userId, @read_only = 1;");
-        command.CommandText.ShouldNotContain("N'System'");
+        command.CommandText.ShouldBe(
+            "BEGIN TRY EXEC sp_set_session_context @key = N'UserId', @value = @__fdwctx_userId, @read_only = 1;"
+            + " EXEC sp_set_session_context @key = N'TenantId', @value = NULL, @read_only = 1;"
+            + " EXEC sp_set_session_context @key = N'System', @value = N'0', @read_only = 1;"
+            + " EXEC sp_set_session_context @key = N'TenantRun', @value = N'0', @read_only = 1;"
+            + " END TRY BEGIN CATCH THROW; END CATCH; " + Select);
+        command.CommandText.ShouldNotContain("@key = N'System', @value = N'1'");
         command.Parameters["@__fdwctx_userId"].Value.ShouldBe(AuthConstants.NoAccessPrincipalId);
         command.Parameters["@p0"].Value.ShouldBe("PlatformConfiguration");
     }

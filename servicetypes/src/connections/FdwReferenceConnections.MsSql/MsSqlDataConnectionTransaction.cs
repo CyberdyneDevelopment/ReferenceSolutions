@@ -54,6 +54,9 @@ internal sealed class MsSqlDataConnectionTransaction : IDataConnectionTransactio
     /// <summary>Gets how a bulk copy inside this unit of work runs: the connection's settings (FDW-4959).</summary>
     internal required MsSqlBulkCopySettings BulkCopySettings { get; init; }
 
+    /// <summary>Gets the session the unit of work runs on and gives back at its end; null when it was handed a connection alone.</summary>
+    internal MsSqlSession? Session { get; init; }
+
     /// <summary>Copies a planned bulk insert on the unit of work's connection and transaction; the default is <see cref="MsSqlBulkCopy.Write"/>.</summary>
     internal delegate Task<int> BulkCopyWriter(
         MsSqlBulkCopyPlan plan, MsSqlBulkCopySettings settings, SqlConnection connection, SqlTransaction? transaction, CancellationToken cancellationToken);
@@ -402,7 +405,10 @@ internal sealed class MsSqlDataConnectionTransaction : IDataConnectionTransactio
         finally
         {
             _transaction.Dispose();
-            await _connection.DisposeAsync().ConfigureAwait(false);
+            if (Session is { } session)
+                await session.DisposeAsync().ConfigureAwait(false);
+            else
+                await _connection.DisposeAsync().ConfigureAwait(false);
         }
     }
 }

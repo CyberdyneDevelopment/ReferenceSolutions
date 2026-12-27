@@ -44,7 +44,7 @@ internal sealed class DocumentRequirementReadSteps
         _second = Guid.CreateVersion7();
         foreach (var organization in new[] { _first, _second })
         {
-            var started = await Connection.Execute<IOrganizationRevision>(new StartOrganizationRevisionCommand(organization), CancellationToken.None).ConfigureAwait(false);
+            var started = await Connection.Execute<IOrganizationRevision>(new StartOrganizationRevisionCommand(organization, Guid.CreateVersion7()), CancellationToken.None).ConfigureAwait(false);
             started.IsSuccess.ShouldBeTrue(started.CurrentMessage);
             var record = Guid.CreateVersion7();
             var node = await Connection.Execute<long>(

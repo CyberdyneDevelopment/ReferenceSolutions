@@ -19208,6 +19208,14 @@
                     "IsNullable": false,
                     "IsSystemProvided": true,
                     "HasDefault": true
+                  },
+                  {
+                    "Name": "ShowInLineage",
+                    "Ordinal": 20,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
                   }
                 ],
                 "Keys": [
@@ -46543,6 +46551,87 @@
                     "IsNullable": false,
                     "IsSystemProvided": true,
                     "HasDefault": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "security",
+            "PathType": "DatabasePath",
+            "Containers": [
+              {
+                "Name": "VisibilityGroup",
+                "TypeId": "Table",
+                "Fields": [
+                  {
+                    "Name": "RowId",
+                    "Ordinal": 0,
+                    "DataType": "int",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "GroupId",
+                    "Ordinal": 1,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "GroupType",
+                    "Ordinal": 2,
+                    "DataType": "varchar",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "OrgId",
+                    "Ordinal": 3,
+                    "DataType": "uniqueidentifier",
+                    "IsNullable": true,
+                    "IsSystemProvided": false,
+                    "HasDefault": false
+                  },
+                  {
+                    "Name": "IsCurrent",
+                    "Ordinal": 4,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "IsDeleted",
+                    "Ordinal": 5,
+                    "DataType": "bit",
+                    "IsNullable": false,
+                    "IsSystemProvided": false,
+                    "HasDefault": true
+                  },
+                  {
+                    "Name": "CreateDate",
+                    "Ordinal": 6,
+                    "DataType": "datetimeoffset",
+                    "IsNullable": false,
+                    "IsSystemProvided": true,
+                    "HasDefault": true
+                  }
+                ],
+                "Keys": [
+                  {
+                    "Id": "824026D6-8032-AEA8-D6C6-1F086875CDEB",
+                    "Name": "PK_VisibilityGroup",
+                    "TypeId": "Physical",
+                    "KeyFields": [
+                      {
+                        "Name": "RowId",
+                        "Ordinal": 0
+                      }
+                    ]
                   }
                 ]
               }

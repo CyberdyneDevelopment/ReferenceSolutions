@@ -179,10 +179,13 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         try
         {
             // Open a pooled connection for this operation
-            var sqlConnection = CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<T>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
 
                 // Assign the connection to the command
                 Attach(command, sqlConnection);
@@ -304,10 +307,13 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         var copyText = $"BULK INSERT INTO {plan.Value.Destination}";
         try
         {
-            var sqlConnection = CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<T>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
                 var contextSet = await SetUserSessionContext(sqlConnection, cancellationToken).ConfigureAwait(false);
                 if (contextSet.IsFailure)
                     return contextSet.ToNewResult<T>();
@@ -355,12 +361,18 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         var commandText = sqlCommand.CommandText;
         var parameterCount = sqlCommand.Parameters.Count;
         var placement = SessionContextPlacement.Separate;
-        SqlConnection? sqlConnection = null;
+        MsSqlSession? session = null;
         SqlDataReader? reader = null;
         try
         {
-            sqlConnection = CreatePooledConnection();
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is null)
+            {
+                return opened.ToNewResult<IRecordSource<DataRecord>>();
+            }
+
+            session = opened.Value;
+            var sqlConnection = session.Connection;
             Attach(sqlCommand, sqlConnection);
 
             MsSqlConnectionLogger.ExecutingSqlCommand(Logger, commandText, parameterCount);
@@ -369,7 +381,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             var placed = await PlaceSessionContext(sqlConnection, sqlCommand, cancellationToken).ConfigureAwait(false);
             if (!placed.IsSuccess || placed.Value is not { } placedContext)
             {
-                await sqlConnection.DisposeAsync().ConfigureAwait(false);
+                await session.DisposeAsync().ConfigureAwait(false);
                 return placed.ToNewResult<IRecordSource<DataRecord>>();
             }
 
@@ -383,22 +395,22 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             // single object?[] — no per-row dictionary or repeated key strings. The returned source OWNS
             // the reader + connection (kept open while streaming) and releases them on Dispose.
             var cursor = new CursorRecordSource(new DataReaderRowSource(reader), recordFields, _logger);
-            var scoped = new ConnectionScopedRecordSource(cursor, sqlCommand, reader, sqlConnection);
+            var scoped = new ConnectionScopedRecordSource(cursor, sqlCommand, reader, session);
             reader = null;          // ownership transferred to 'scoped'; don't dispose in catch
-            sqlConnection = null;
+            session = null;
             return GenericResult<IRecordSource<DataRecord>>.Success(scoped);
         }
         catch (SqlException ex)
         {
             if (reader is not null) await reader.DisposeAsync().ConfigureAwait(false);
-            if (sqlConnection is not null) await sqlConnection.DisposeAsync().ConfigureAwait(false);
+            if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
             MsSqlConnectionLogger.SqlExecutionError(Logger, commandText, ex.Message, ex.Number);
             return GenericResult<IRecordSource<DataRecord>>.Failure(FailureMessages(sqlCommand, placement, ex, commandText));
         }
         catch (Exception ex)
         {
             if (reader is not null) await reader.DisposeAsync().ConfigureAwait(false);
-            if (sqlConnection is not null) await sqlConnection.DisposeAsync().ConfigureAwait(false);
+            if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
             return GenericResult<IRecordSource<DataRecord>>.Failure(MsSqlConnectionLogger.SqlExecutionFailedWithMessage(_logger, ex, commandText));
         }
     }
@@ -412,16 +424,16 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         private readonly IRecordSource<DataRecord> _inner;
         private readonly SqlCommand _command;
         private readonly SqlDataReader _reader;
-        private readonly SqlConnection _connection;
+        private readonly MsSqlSession _session;
         private bool _disposed;
 
         public ConnectionScopedRecordSource(
-            IRecordSource<DataRecord> inner, SqlCommand command, SqlDataReader reader, SqlConnection connection)
+            IRecordSource<DataRecord> inner, SqlCommand command, SqlDataReader reader, MsSqlSession session)
         {
             _inner = inner;
             _command = command;
             _reader = reader;
-            _connection = connection;
+            _session = session;
         }
 
         public RecordSchema Schema => _inner.Schema;
@@ -438,7 +450,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             _inner.Dispose();
             _reader.Dispose();
             _command.Dispose();
-            _connection.Dispose();
+            _session.Dispose();
         }
 
         public async ValueTask DisposeAsync()
@@ -448,7 +460,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             await _inner.DisposeAsync().ConfigureAwait(false);
             await _reader.DisposeAsync().ConfigureAwait(false);
             await _command.DisposeAsync().ConfigureAwait(false);
-            await _connection.DisposeAsync().ConfigureAwait(false);
+            await _session.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -465,10 +477,13 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         try
         {
             // Open a pooled connection for this operation (sets RLS SESSION_CONTEXT, like Execute<T>).
-            var sqlConnection = CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<global::System.Collections.Generic.IEnumerable<object>>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
                 Attach(command, sqlConnection);
 
                 MsSqlConnectionLogger.ExecutingSqlCommand(Logger, commandText, parameterCount);
@@ -531,10 +546,13 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         MsSqlConnectionLogger.TraceExecuteEntry(Logger, commandText);
         try
         {
-            var sqlConnection = CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened.ToNewResult<IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<string, object?>>>>();
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
                 Attach(command, sqlConnection);
                 MsSqlConnectionLogger.ExecutingSqlCommand(Logger, commandText, command.Parameters.Count);
 
@@ -1016,11 +1034,14 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
 
         try
         {
-            var sqlConnection = CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            MsSqlConnectionLogger.OpeningConnection(Logger, ConnectionType);
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened;
+
+            await using (session.ConfigureAwait(false))
             {
-                MsSqlConnectionLogger.OpeningConnection(Logger, ConnectionType);
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
 
                 // The context is the connectivity test here: one that did not land is a failed connect.
                 var contextSet = await SetUserSessionContext(sqlConnection, cancellationToken).ConfigureAwait(false);
@@ -1076,10 +1097,13 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
 
         try
         {
-            var sqlConnection = CreatePooledConnection();
-            await using (sqlConnection.ConfigureAwait(false))
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is not { } session)
+                return opened;
+
+            await using (session.ConfigureAwait(false))
             {
-                await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                var sqlConnection = session.Connection;
 
                 var contextSet = await SetUserSessionContext(sqlConnection, cancellationToken).ConfigureAwait(false);
                 if (contextSet.IsFailure)
@@ -1124,12 +1148,7 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     /// Authentication=ActiveDirectoryDefault in the connection string —
     /// no manual AccessToken assignment needed.
     /// </summary>
-    /// <inheritdoc />
-    // Why: explicit implementation so the raw-ADO seam is reachable through IPooledConnectionSource
-    // by callers in other assemblies (the data vault) without widening this class's own surface.
-    System.Data.Common.DbConnection IPooledConnectionSource.CreatePooledConnection()
-        => CreatePooledConnection();
-
+    // Unopened. A caller that runs a command takes OpenSession instead.
     internal SqlConnection CreatePooledConnection()
     {
         return new SqlConnection(_connectionString);
@@ -1143,17 +1162,22 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
         // Cast once and cache to avoid repeated boxing.
         var connectionName = Configuration.Name;
         MsSqlConnectionLogger.TransactionStarted(_logger, connectionName);
+        MsSqlSession? session = null;
         try
         {
-            var sqlConnection = CreatePooledConnection();
-            await sqlConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+            if (opened.IsFailure || opened.Value is null)
+                return opened.ToNewResult<IDataConnectionTransaction>();
+
+            session = opened.Value;
+            var sqlConnection = session.Connection;
 
             // Set once for the whole unit. One that did not land is a connection nothing may run on, and it
             // is not handed to a transaction that would hold it open.
             var contextSet = await SetUserSessionContext(sqlConnection, cancellationToken).ConfigureAwait(false);
             if (contextSet.IsFailure)
             {
-                await sqlConnection.DisposeAsync().ConfigureAwait(false);
+                await session.DisposeAsync().ConfigureAwait(false);
                 return contextSet.ToNewResult<IDataConnectionTransaction>();
             }
 
@@ -1162,10 +1186,11 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
             // Why: BeginTransactionAsync on SqlConnection always returns SqlTransaction;
             // the cast is safe and avoids an interface indirection in the hot path.
             return GenericResult<IDataConnectionTransaction>.Success(
-                new MsSqlDataConnectionTransaction(sqlConnection, transaction!, _logger, connectionName, Configuration.MaxSerialInsert, _commandTimeoutSeconds) { TranslationSettings = TranslationSettings, BulkCopySettings = BulkCopySettings });
+                new MsSqlDataConnectionTransaction(sqlConnection, transaction!, _logger, connectionName, Configuration.MaxSerialInsert, _commandTimeoutSeconds) { TranslationSettings = TranslationSettings, BulkCopySettings = BulkCopySettings, Session = session });
         }
         catch (Exception ex)
         {
+            if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
             return GenericResult<IDataConnectionTransaction>.Failure(
                 MsSqlConnectionLogger.TransactionStartFailed(_logger, connectionName, ex.Message));
         }
@@ -1425,10 +1450,13 @@ public sealed partial class MsSqlConnection : ConnectionBase<SqlCommand, MsSqlCo
     {
         var results = new List<Dictionary<string, object?>>();
 
-        var connection = CreatePooledConnection();
-        await using (connection.ConfigureAwait(false))
+        var opened = await OpenSession(cancellationToken).ConfigureAwait(false);
+        if (opened.IsFailure || opened.Value is not { } session)
+            return opened.ToNewResult<List<Dictionary<string, object?>>>();
+
+        await using (session.ConfigureAwait(false))
         {
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var connection = session.Connection;
 
             var contextSet = await SetUserSessionContext(connection, cancellationToken).ConfigureAwait(false);
             if (contextSet.IsFailure)

@@ -27,7 +27,7 @@ public sealed class StartOrganizationRevisionHandler : DocumentRecordCommandHand
     {
         var organizationId = command.OrganizationId;
         var started = await connection.Sql.Unrevised(
-            command.CommandType, organizationId, WriteStatements.StartRevision(organizationId), cancellationToken).ConfigureAwait(false);
+            command.CommandType, organizationId, WriteStatements.StartRevision(organizationId, command.TenantId), cancellationToken).ConfigureAwait(false);
         if (started.IsFailure)
             return started.ToNewResult<IOrganizationRevision>();
 

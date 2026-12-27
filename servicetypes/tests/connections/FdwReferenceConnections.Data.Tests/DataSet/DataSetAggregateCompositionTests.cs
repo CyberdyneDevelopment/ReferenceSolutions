@@ -204,6 +204,9 @@ public sealed class DataSetAggregateCompositionTests
 
         public IReadOnlyList<IDataStore> DataStores => _stores;
 
+        /// <inheritdoc/>
+        public Guid? SystemContextTenant => null;
+
         public Task<IGenericResult<T>> Execute<T>(IDataCommand command, DataStoreTarget target, bool useCache, CancellationToken cancellationToken = default)
             // Why: test double — useCache not exercised in dataset composition tests; delegates to existing implementation.
             => Execute<T>(command, target, cancellationToken);

@@ -17,8 +17,8 @@ namespace FdwReferenceDataStores.Endpoints.Validators;
 /// is a row here with what counts as stated for it, and a test requires every public property of the request to be on this list, on <see cref="Unapplied"/>, or the route's name.
 /// </para>
 /// <para>
-/// What counts as stated is what the update applies: a supplied value, whatever it is. An empty list of paths or working areas is a statement too, because a supplied list
-/// replaces what the store has, so an empty one clears it. Not a member: the store's name (the route's). <see cref="UpdateDataStoreRequest.DisplayName"/> is read by neither
+/// What counts as stated is what the update applies: a supplied value, whatever it is. An empty list of paths, working areas or organizations is a statement too, because a supplied
+/// list replaces what the store has, so an empty one clears it. Not a member: the store's name (the route's). <see cref="UpdateDataStoreRequest.DisplayName"/> is read by neither
 /// update endpoint, so a body that states only it would be accepted and change nothing; it is on <see cref="Unapplied"/> and does not count.
 /// </para>
 /// </remarks>
@@ -32,6 +32,8 @@ public static class UpdateDataStoreChanges
         new(nameof(UpdateDataStoreRequest.WriteMode), request => request.WriteMode is not null),
         new(nameof(UpdateDataStoreRequest.IsActive), request => request.IsActive.HasValue),
         new(nameof(UpdateDataStoreRequest.ClassificationId), request => request.ClassificationId.HasValue),
+        new(nameof(UpdateDataStoreRequest.ShowInLineage), request => request.ShowInLineage.HasValue),
+        new(nameof(UpdateDataStoreRequest.VisibleToOrganizations), request => request.VisibleToOrganizations is not null),
         new(nameof(UpdateDataStoreRequest.Paths), request => request.Paths is not null),
         new(nameof(UpdateDataStoreRequest.WorkingPaths), request => request.WorkingPaths is not null),
     ];

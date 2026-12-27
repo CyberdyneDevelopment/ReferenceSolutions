@@ -18,7 +18,8 @@ namespace FdwReferenceConnections.Bootstrap.Tests.RealSql;
 
 /// <summary>
 /// A scratch ConfigurationDb with the setting tables and their row filter as the databases repository declares them, one platform setting, and each of two
-/// tenants' own tenant, organization and role rows of that setting. It is read by a login that is not the owner, as an application is.
+/// tenants' own tenant, organization and role rows of that setting. It also holds the data store and visibility group tables, empty. It is read by a login that
+/// is not the owner, as an application is.
 /// </summary>
 /// <remarks>
 /// <c>FDW_TEST_MSSQL_CONNECTION</c> is a dev SQL Server login that may create a database and a login; <c>FDW_TEST_DATABASES_PATH</c> is the databases checkout.
@@ -114,6 +115,7 @@ public sealed class SettingRowsDatabase : IAsyncLifetime
             "settings/Tables/settings.TenantSetting.sql", "settings/Tables/settings.TenantSettingConfiguration.sql",
             "settings/Tables/settings.OrganizationSetting.sql", "settings/Tables/settings.OrganizationSettingConfiguration.sql",
             "settings/Tables/settings.RoleSetting.sql", "settings/Tables/settings.RoleSettingConfiguration.sql",
+            "data/data.sql", "data/Tables/data.DataStore.sql",
         })
         {
             var script = await File.ReadAllTextAsync(Ddl(file));

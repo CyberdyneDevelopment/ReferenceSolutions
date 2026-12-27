@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Fdw.Commands.Data.Abstractions;
 using Fdw.Data.Abstractions;
 using Fdw.Data.Abstractions.Mappers.PocoMappers;
+using Fdw.Data.Sqlite.ErrorHandlers;
 using Fdw.Data.Sqlite.Logging;
 using Fdw.Results;
 using Fdw.Services.Connections;
@@ -69,7 +70,7 @@ public sealed partial class SqliteConnection
         catch (SqliteException ex)
         {
             return GenericResult<T>.Failure(
-                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteConnectionLog.ExecutionFailedWithException(_logger, ex, Configuration.Name)));
+                ExceptionResultExtensions.FlattenException(ex).Prepend(SqliteErrorHandlers.FailureMessage(_logger, ex, Configuration.Name)));
         }
         catch (Exception ex)
         {
