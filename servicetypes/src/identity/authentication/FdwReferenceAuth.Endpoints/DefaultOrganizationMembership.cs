@@ -40,9 +40,11 @@ internal static class DefaultOrganizationMembership
                     changeKind, "UserDefaultOrganization", userId.ToString(), AdministrativeLevels.ByName("Tenant"), null, null, organizationId?.ToString(), null),
                 cancellationToken)
             .ConfigureAwait(false);
+
+        // The default is saved already, so this failure comes first: the audit's own, answered alone, would say that nothing was changed.
         return recorded.IsSuccess
             ? recorded
-            : GenericResult.Failure(TenantLog.DefaultOrganizationNotAudited(logger, userId.ToString(), tenantId, recorded.CurrentMessage));
+            : GenericResult.Failure([TenantLog.DefaultOrganizationNotAudited(logger, userId.ToString(), tenantId, recorded.CurrentMessage), .. recorded.Messages]);
     }
 
     // Clears the person's default only when it is this organization; a person with no membership row or another default is left as they are.
@@ -96,6 +98,6 @@ internal static class DefaultOrganizationMembership
             .ConfigureAwait(false);
         return saved.IsSuccess
             ? saved
-            : GenericResult.Failure(TenantLog.DefaultOrganizationNotSaved(logger, userId.ToString(), tenantId, saved.CurrentMessage));
+            : GenericResult.Caused(saved, TenantLog.DefaultOrganizationNotSaved(logger, userId.ToString(), tenantId, saved.CurrentMessage));
     }
 }

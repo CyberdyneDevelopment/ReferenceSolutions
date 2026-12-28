@@ -107,27 +107,20 @@ public class GetMyMembershipsEndpoint : EndpointWithoutRequest<MembershipsRespon
 
         var held = await _userRoles.Get(userId, ct).ConfigureAwait(false);
         var roles = await _roles.Get(ct).ConfigureAwait(false);
+        var tenants = await _tenants.Get(ct).ConfigureAwait(false);
         // Roles are part of the membership, not decoration: a membership listed with no roles when
         // the roles could not be read would say "a member holding nothing", which is a real and
-        // different state.
-        if (held.IsFailure)
+        // different state. Selectable is part of it too -- which tenants the console's picker offers.
+        // So a read that failed fails the answer, with its own failure.
+        if (Array.Find<IGenericResult>([held, roles, tenants], read => read.IsFailure) is { } failed)
         {
-            await Send.ResultAsync(ResultHttpStatusMapper.Answer(held, HttpContext)).ConfigureAwait(false);
+            await Send.ResultAsync(ResultHttpStatusMapper.Answer(failed, HttpContext)).ConfigureAwait(false);
             return;
         }
 
-        if (held.Value is null || !roles.IsSuccess || roles.Value is null)
+        if (held.Value is null || roles.Value is null)
         {
             await Send.ResultAsync(ResultHttpStatusMapper.Answer(GenericResult.Failure(FdwReferenceAuthAnswerLog.GetMyMembershipsHeldOrRolesReturnedNothing(Logger)), HttpContext)).ConfigureAwait(false);
-            return;
-        }
-
-        var tenants = await _tenants.Get(ct).ConfigureAwait(false);
-        // Selectable is part of the membership the console acts on -- which tenants its picker offers
-        // -- so unlike the names it cannot be decoration: a failed tenant read fails the answer.
-        if (tenants.IsFailure)
-        {
-            await Send.ResultAsync(ResultHttpStatusMapper.Answer(tenants, HttpContext)).ConfigureAwait(false);
             return;
         }
 

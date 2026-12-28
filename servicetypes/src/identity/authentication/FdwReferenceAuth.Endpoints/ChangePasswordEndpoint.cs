@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Results;
@@ -49,7 +48,7 @@ public class ChangePasswordEndpoint : ChangePasswordEndpointBase
             ? await _userProvider.Get(callerId, ct).ConfigureAwait(false)
             : await _userProvider.Get(username, ct).ConfigureAwait(false);
         if (!userResult.IsSuccess)
-            return GenericResult.Failure(userResult.Messages.ToArray());
+            return userResult;
         if (userResult.Value is null)
             return GenericResult.Failure(AuthenticationLog.AuthenticationFailed(EndpointLogger, username));
 

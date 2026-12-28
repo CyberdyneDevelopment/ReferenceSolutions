@@ -1,5 +1,6 @@
 using Fdw.Messages;
 using Fdw.Results;
+using Fdw.Services.Results;
 using Fdw.Services.Users;
 using Fdw.Services.Users.Configuration;
 using Fdw.Services.Users.Endpoints;
@@ -71,6 +72,20 @@ public sealed class UpdateUserEndpointChangeTests
         _users.Verify(
             u => u.Change(_stored.Id, It.IsAny<Func<IUserImplementationConfiguration, IGenericResult>>(), It.IsAny<CancellationToken>()),
             Times.Once);
+        ShouldNotHaveUpdatedWhole();
+    }
+
+    [Fact]
+    [Trait("Priority", "P1")]
+    public async Task ALookupThatFailsKeepsItsCode()
+    {
+        var code = ServicesResultCodes.ByName("ConfigurationNotFound");
+        _users.Setup(u => u.Get("dana", It.IsAny<CancellationToken>())).ReturnsAsync(GenericResult<IUserImplementationConfiguration>.Failure(code));
+
+        var updated = await Send("new@example.test", null);
+
+        updated.IsFailure.ShouldBeTrue();
+        updated.Code.ShouldBe(code);
         ShouldNotHaveUpdatedWhole();
     }
 

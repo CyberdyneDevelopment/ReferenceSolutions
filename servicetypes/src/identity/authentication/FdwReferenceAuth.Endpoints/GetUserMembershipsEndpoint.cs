@@ -152,10 +152,22 @@ public sealed class GetUserMembershipsEndpoint : Endpoint<UserScopedRequest, Mem
             return held.ToNewResult<MembershipsResponse>();
         }
 
-        if (!memberships.IsSuccess || memberships.Value is null
-            || held.Value is null
-            || !roles.IsSuccess || roles.Value is null
-            || !tenants.IsSuccess || tenants.Value is null)
+        if (memberships.IsFailure)
+        {
+            return memberships.ToNewResult<MembershipsResponse>();
+        }
+
+        if (roles.IsFailure)
+        {
+            return roles.ToNewResult<MembershipsResponse>();
+        }
+
+        if (tenants.IsFailure)
+        {
+            return tenants.ToNewResult<MembershipsResponse>();
+        }
+
+        if (memberships.Value is null || held.Value is null || roles.Value is null || tenants.Value is null)
         {
             return GenericResult<MembershipsResponse>.Failure(FdwReferenceAuthAnswerLog.GetUserMembershipsHeldOrRolesReturnedNothing(_logger));
         }

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace FdwReferenceAuthentication.ForeignToken;
 
 /// <summary>Supplies the configured ForeignAuthority members.</summary>
+[NotLimitedToTenant("The server has one set of these for all tenants.")]
 public sealed class ForeignAuthorityConfigurationProvider
     : DomainConfigurationProviderBase<IForeignAuthorityImplementationConfiguration>,
       IForeignAuthorityConfigurationProvider

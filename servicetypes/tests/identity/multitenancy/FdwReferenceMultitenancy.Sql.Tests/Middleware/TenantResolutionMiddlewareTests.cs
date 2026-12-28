@@ -5,6 +5,7 @@ using Fdw.Results;
 using Fdw.Services.Multitenancy.Abstractions;
 using FdwReferenceMultitenancy.Middleware;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 
 namespace FdwReferenceMultitenancy.Sql.Tests.Middleware;
 
@@ -123,6 +124,31 @@ public sealed class TenantResolutionMiddlewareTests
         nextCalled.Called.ShouldBeTrue();
     }
 
+    [Theory]
+    [Trait("Priority", "P1")]
+    [InlineData("TEST-71001", "could not be read")]
+    [InlineData("TEST-31001", "not found")]
+    public async Task InvokeLogsAFailedReadAsOneAndAMissingTenantAsNotFound(string code, string expected)
+    {
+        // Arrange
+        var tenantId = Guid.NewGuid();
+        var (context, nextCalled) = CreateContext(BuildPrincipal((TenantClaimType, tenantId.ToString())));
+        var lines = new Lines();
+        var tenantProviderMock = new Mock<ITenantProvider>();
+        tenantProviderMock
+            .Setup(p => p.Get(tenantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GenericResult<ITenant>.Failure(new GenericMessage(MessageSeverity.Error, "the read's own text", code, "Test")));
+
+        // Act
+        await new TenantResolutionMiddleware(nextCalled.Delegate, lines)
+            .Invoke(context, Mock.Of<IMutableTenantContext>(), tenantProviderMock.Object);
+
+        // Assert
+        nextCalled.Called.ShouldBeTrue();
+        lines.Written.ShouldHaveSingleItem().ShouldContain(expected);
+        lines.Written[0].Contains("the read's own text", StringComparison.Ordinal).ShouldBe(string.Equals(expected, "could not be read", StringComparison.Ordinal));
+    }
+
     [Fact]
     [Trait("Priority", "P0")]
     [Trait("Category", "Security")]
@@ -177,6 +203,19 @@ public sealed class TenantResolutionMiddlewareTests
         }
 
         return (context, new NextSpy());
+    }
+
+    /// <summary>Keeps the text of every log line.</summary>
+    private sealed class Lines : ILogger<TenantResolutionMiddleware>
+    {
+        public List<string> Written { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Written.Add(formatter(state, exception));
     }
 
     /// <summary>Captures whether the <see cref="RequestDelegate"/> passed to the middleware was invoked.</summary>

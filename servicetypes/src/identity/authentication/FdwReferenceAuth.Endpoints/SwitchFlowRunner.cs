@@ -51,7 +51,13 @@ internal sealed class SwitchFlowRunner
 
         var flowName = _sessions.IsSessionRequest(httpContext) ? SessionFlowName : FlowName;
         var flow = await _flows.Get(flowName, cancellationToken).ConfigureAwait(false);
-        if (flow.IsFailure || flow.Value is null)
+        if (flow.IsFailure)
+        {
+            return GenericResult.Caused(flow, TenantLog.TenantSwitchNotIssued(_logger, userId, tenantId, flow.FailureReason().Message))
+                .ToNewResult<(string, DateTimeOffset)>();
+        }
+
+        if (flow.Value is null)
         {
             return GenericResult<(string, DateTimeOffset)>.Failure(
                 TenantLog.TenantSwitchNotIssued(_logger, userId, tenantId, $"no flow named '{flowName}' is configured"));

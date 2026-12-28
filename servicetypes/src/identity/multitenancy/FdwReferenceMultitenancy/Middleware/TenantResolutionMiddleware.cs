@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Fdw.Results;
 using Fdw.Services.Multitenancy.Abstractions;
 using FdwReferenceMultitenancy.Logging;
 using Fdw.Claims.Abstractions;
@@ -78,6 +79,10 @@ public sealed class TenantResolutionMiddleware
             // enforced by RLS.
             tenantContext.SetTenant(result.Value);
             TenantMiddlewareLog.ResolvedTenantFromJwtClaim(_logger, tenantId);
+        }
+        else if (result.IsFailure && !FailureCategory.IsMissing(result))
+        {
+            TenantMiddlewareLog.TenantFromJwtClaimNotRead(_logger, tenantId, result.FailureReason().Message);
         }
         else
         {

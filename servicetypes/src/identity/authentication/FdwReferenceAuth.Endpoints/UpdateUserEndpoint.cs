@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Fdw.Results;
@@ -75,7 +74,7 @@ public class UpdateUserEndpoint : UpdateUserEndpointBase<UpdateUserRequest>
             : await UserProvider.Get(request.IdOrName, ct).ConfigureAwait(false);
         if (userResult.IsFailure)
         {
-            return GenericResult.Failure(userResult.Messages.ToArray());
+            return userResult;
         }
 
         // Why its own message: a lookup that succeeds with no user carries no message to pass on, and a failure always

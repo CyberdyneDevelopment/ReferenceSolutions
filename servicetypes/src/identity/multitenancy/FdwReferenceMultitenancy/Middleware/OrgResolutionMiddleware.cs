@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Fdw.Results;
 using Fdw.Services.Multitenancy.Abstractions;
 using FdwReferenceMultitenancy.Logging;
 using Fdw.Claims.Abstractions;
@@ -63,7 +64,10 @@ public sealed class OrgResolutionMiddleware
                 return;
             }
 
-            TenantMiddlewareLog.OrgFromJwtClaimNotFound(_logger, claimOrgId);
+            if (result.IsFailure && !FailureCategory.IsMissing(result))
+                TenantMiddlewareLog.OrgFromJwtClaimNotRead(_logger, claimOrgId, result.FailureReason().Message);
+            else
+                TenantMiddlewareLog.OrgFromJwtClaimNotFound(_logger, claimOrgId);
         }
 
         var defaultResult = await orgProvider.GetDefault(tenantId, context.RequestAborted).ConfigureAwait(false);
@@ -71,6 +75,10 @@ public sealed class OrgResolutionMiddleware
         {
             orgContext.SetOrg(defaultResult.Value);
             TenantMiddlewareLog.ResolvedDefaultOrg(_logger, defaultResult.Value.Id, tenantId);
+        }
+        else if (defaultResult.IsFailure && !FailureCategory.IsMissing(defaultResult))
+        {
+            TenantMiddlewareLog.DefaultOrgNotRead(_logger, tenantId, defaultResult.FailureReason().Message);
         }
         else
         {

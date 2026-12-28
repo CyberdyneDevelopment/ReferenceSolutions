@@ -155,10 +155,16 @@ public sealed class ListSignInFlowsEndpoint : Endpoint<ListSignInFlowsRequest, S
             return NotOffered(flow, returnUrl, "its ReturnUrls do not list this page");
 
         var authority = await federating.GetAuthorityName(ct).ConfigureAwait(false);
-        if (authority.IsFailure || string.IsNullOrWhiteSpace(authority.Value))
+        if (authority.IsFailure)
         {
-            return GenericResult<SignInFlowDto?>.Failure(AuthenticationLog.SignInFlowAuthorityUnreadable(
-                _log, flow.Name, stepName, authority.IsFailure ? "the step could not read it" : "the step returned no name"));
+            return GenericResult.Caused(authority, AuthenticationLog.SignInFlowAuthorityUnreadable(_log, flow.Name, stepName, "the step could not read it"))
+                .ToNewResult<SignInFlowDto?>();
+        }
+
+        if (string.IsNullOrWhiteSpace(authority.Value))
+        {
+            return GenericResult<SignInFlowDto?>.Failure(
+                AuthenticationLog.SignInFlowAuthorityUnreadable(_log, flow.Name, stepName, "the step returned no name"));
         }
 
         return GenericResult<SignInFlowDto?>.Success(
@@ -172,11 +178,16 @@ public sealed class ListSignInFlowsEndpoint : Endpoint<ListSignInFlowsRequest, S
             return NotOffered(flow, returnUrl, "it issues a bearer token, which a browser page cannot hold");
 
         var service = await _services.Get(serviceName, ct).ConfigureAwait(false);
-        if (service.IsFailure || service.Value is not ISessionAuthenticationConfiguration session)
+        if (service.IsFailure)
         {
-            return GenericResult<SignInFlowDto?>.Failure(AuthenticationLog.SignInFlowSessionServiceUnreadable(
-                _log, flow.Name, serviceName,
-                service.IsFailure ? "the service could not be read" : "the service is not a Session implementation"));
+            return GenericResult.Caused(service, AuthenticationLog.SignInFlowSessionServiceUnreadable(_log, flow.Name, serviceName, "the service could not be read"))
+                .ToNewResult<SignInFlowDto?>();
+        }
+
+        if (service.Value is not ISessionAuthenticationConfiguration session)
+        {
+            return GenericResult<SignInFlowDto?>.Failure(
+                AuthenticationLog.SignInFlowSessionServiceUnreadable(_log, flow.Name, serviceName, "the service is not a Session implementation"));
         }
 
         // Split the way OriginCheck splits it, so the list offers exactly what the session will accept.
